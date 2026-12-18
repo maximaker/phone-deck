@@ -50,3 +50,11 @@ Key names: letters, digits, `f1`–`f24`, `enter esc tab space backspace delete 
 - Only phones on your home network (private IP addresses) are answered, and each needs the PIN once. Five wrong PINs and the PIN changes.
 - Keys can't reach apps running as administrator unless Phone Deck runs as administrator too.
 - Port: 8777 (set `PORT` to change).
+
+## Tray icon
+
+Phone Deck lives in the system tray (a 2×2 keypad: coloured when running, grey when stopped).
+Double-click it to open the pairing page. Right-click for **Pair a phone**, **Stop/Start**,
+**Restart**, **Start with Windows**, **Open log**, **Open folder** and **Quit** (stops the server too).
+If the icon is hidden, it's in the ^ overflow area: drag it onto the taskbar to keep it visible.
+To start it by hand, run `start-hidden.vbs`.
