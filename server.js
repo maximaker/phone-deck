@@ -9,8 +9,13 @@ const QRCode = require('qrcode');
 
 const PORT = Number(process.env.PORT) || 8777;
 const DIR = __dirname;
-const CFG = path.join(DIR, 'config.json');
-const TOK = path.join(DIR, 'tokens.json');
+// Your layout, pairings and toggle states live in DATA: next to the code when run from the
+// repo, or in %APPDATA%\\Phone Deck when installed (the tray sets PHONE_DECK_DATA).
+const DATA = process.env.PHONE_DECK_DATA || DIR;
+fs.mkdirSync(DATA, { recursive: true });
+const CFG = path.join(DATA, 'config.json');
+const TOK = path.join(DATA, 'tokens.json');
+if (!fs.existsSync(CFG) && fs.existsSync(path.join(DIR, 'config.default.json'))) fs.copyFileSync(path.join(DIR, 'config.default.json'), CFG);
 const PUB = path.join(DIR, 'public');
 // Lucide icons (ISC licence), one consistent line-icon set
 const ICONS = path.join(DIR, 'node_modules', 'lucide-static', 'icons');
@@ -23,7 +28,7 @@ function iconNames() {
 let config = JSON.parse(fs.readFileSync(CFG, 'utf8'));
 let tokens = fs.existsSync(TOK) ? JSON.parse(fs.readFileSync(TOK, 'utf8')) : [];
 // on/off state of toggle buttons, by button id
-const STATE = path.join(DIR, 'state.json');
+const STATE = path.join(DATA, 'state.json');
 let toggles = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : {};
 function setToggle(id, on) {
   if (!/^[\w-]{1,40}$/.test(id || '')) return;

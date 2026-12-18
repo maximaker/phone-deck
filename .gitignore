@@ -2,3 +2,4 @@ node_modules/
 tokens.json
 phone-deck.log
 state.json
+dist/

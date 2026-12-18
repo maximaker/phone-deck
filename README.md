@@ -58,3 +58,15 @@ Double-click it to open the pairing page. Right-click for **Pair a phone**, **St
 **Restart**, **Start with Windows**, **Open log**, **Open folder** and **Quit** (stops the server too).
 If the icon is hidden, it's in the ^ overflow area: drag it onto the taskbar to keep it visible.
 To start it by hand, run `start-hidden.vbs`.
+
+## Installer (to share it)
+
+`installer\build.ps1` builds `dist\PhoneDeckSetup.exe` (about 41 MB) with IExpress, which comes with Windows.
+It bundles Node, so the other PC needs nothing else. The installer:
+- installs for the current user in `%LOCALAPPDATA%\Programs\Phone Deck` (no admin)
+- adds Start menu and Start with Windows shortcuts and an Apps & features entry (uninstall asks whether to keep your buttons)
+- keeps layout, pairings and logs in `%APPDATA%\Phone Deck`, starting from `config.default.json`
+- starts the tray icon and opens the pairing page
+
+It is not code-signed: SmartScreen shows "Windows protected your PC". Choose **More info → Run anyway**.
+Windows may also ask once to allow Node on private networks: choose **Allow**.

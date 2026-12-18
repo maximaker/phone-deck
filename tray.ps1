@@ -11,6 +11,14 @@ $dir  = $PSScriptRoot
 $port = 8777
 $url  = "http://localhost:$port/pc"
 $lnk  = Join-Path ([Environment]::GetFolderPath('Startup')) 'Phone Deck.lnk'
+# Installed copy: Node is bundled in .\node and your data lives in %APPDATA%\Phone Deck.
+# Repo copy: system Node, data next to the code.
+$installed = Test-Path (Join-Path $dir 'node\node.exe')
+$node = if ($installed) { Join-Path $dir 'node\node.exe' } else { 'node' }
+$data = if ($installed) { Join-Path $env:APPDATA 'Phone Deck' } else { $dir }
+New-Item -ItemType Directory -Force $data | Out-Null
+$env:PHONE_DECK_DATA = $data
+$logFile = Join-Path $data 'phone-deck.log'
 
 function Test-Running {
   $c = New-Object Net.Sockets.TcpClient
@@ -18,7 +26,7 @@ function Test-Running {
 }
 function Start-Deck {
   if (Test-Running) { return }
-  Start-Process cmd.exe -ArgumentList '/c', 'node server.js > phone-deck.log 2>&1' -WorkingDirectory $dir -WindowStyle Hidden
+  Start-Process $node -ArgumentList 'server.js' -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput $logFile -RedirectStandardError (Join-Path $data 'phone-deck-errors.log')
 }
 function Stop-Deck {
   foreach ($x in Get-NetTCPConnection -LocalPort $port -State Listen) {
@@ -59,7 +67,7 @@ $restart = $menu.Items.Add('Restart')
 [void]$menu.Items.Add('-')
 $auto = $menu.Items.Add('Start with Windows'); $auto.Checked = Test-Path $lnk
 $log = $menu.Items.Add('Open log')
-$folder = $menu.Items.Add('Open folder')
+$folder = $menu.Items.Add('Open data folder')
 [void]$menu.Items.Add('-')
 $quit = $menu.Items.Add('Quit Phone Deck')
 $tray.ContextMenuStrip = $menu
@@ -82,8 +90,8 @@ $auto.add_Click({
   if (Test-Path $lnk) { Remove-Item $lnk } else { & (Join-Path $dir 'install-startup.ps1') -NoStart | Out-Null }
   $auto.Checked = Test-Path $lnk
 })
-$log.add_Click({ Start-Process notepad.exe (Join-Path $dir 'phone-deck.log') })
-$folder.add_Click({ Start-Process explorer.exe $dir })
+$log.add_Click({ Start-Process notepad.exe $logFile })
+$folder.add_Click({ Start-Process explorer.exe $data })
 $quit.add_Click({ Stop-Deck; $tray.Visible = $false; [Windows.Forms.Application]::Exit() })
 
 $timer = New-Object Windows.Forms.Timer
