@@ -69,6 +69,28 @@ public static class PD {
     }
     return "";
   }
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  // "chrome" (process name) or "- Visual Studio Code" (part of a window title). "" when nothing matches.
+  public static string Focus(string name) {
+    Process hit = null;
+    foreach (var p in Process.GetProcesses()) {
+      try {
+        if (p.MainWindowHandle == IntPtr.Zero) continue;
+        if (string.Equals(p.ProcessName, name, StringComparison.OrdinalIgnoreCase)) { hit = p; break; }
+        if (hit == null && p.MainWindowTitle.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0) hit = p;
+      } catch { }
+    }
+    if (hit == null) return "";
+    var h = hit.MainWindowHandle;
+    if (IsIconic(h)) ShowWindow(h, 9);
+    // Windows only lets the app that last got input bring a window forward; a tap of Alt counts as input.
+    keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    SetForegroundWindow(h);
+    return hit.ProcessName;
+  }
   public static string Fg() {
     uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
     try { return Process.GetProcessById((int)pid).ProcessName; } catch { return ""; }
@@ -143,18 +165,22 @@ public static class Snd {
   public static string Set(int pct) { return Mta(() => SetI(pct)); }
   public static string Mute() { return Mta(MuteI); }
   public static string AppGet(string name) { return Mta(() => AppGetI(name)); }
+  public static string MicGet() { return Mta(() => { var v = Ep(1); float f; bool m; v.GetMasterVolumeLevelScalar(out f); v.GetMute(out m); return Math.Round(f * 100) + " " + (m ? 1 : 0); }); }
+  public static string MicSet(int pct) { return Mta(() => { var v = Ep(1); v.SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(100, pct)) / 100f, IntPtr.Zero); return "ok"; }) == "ok" ? MicGet() : "-1 0"; }
+  public static string MicMute() { return Mta(() => { var v = Ep(1); bool m; v.GetMute(out m); v.SetMute(!m, IntPtr.Zero); return "ok"; }) == "ok" ? MicGet() : "-1 0"; }
   public static string AppSet(string name, int pct) { return Mta(() => AppSetI(name, pct)); }
   public static string AppMute(string name) { return Mta(() => AppMuteI(name)); }
 
-  static IMMDevice Dev() {
+  static IMMDevice Dev(int flow = 0) {
     var e = (IMMDeviceEnumerator)new MMDeviceEnumeratorCo();
-    IMMDevice d; Marshal.ThrowExceptionForHR(e.GetDefaultAudioEndpoint(0, 1, out d)); return d;
+    IMMDevice d; Marshal.ThrowExceptionForHR(e.GetDefaultAudioEndpoint(flow, 1, out d)); return d;
   }
-  static T Act<T>(string iid) {
+  static T Act<T>(string iid, int flow = 0) {
     var g = new Guid(iid); object o;
-    Marshal.ThrowExceptionForHR(Dev().Activate(ref g, 23, IntPtr.Zero, out o)); return (T)o;
+    Marshal.ThrowExceptionForHR(Dev(flow).Activate(ref g, 23, IntPtr.Zero, out o)); return (T)o;
   }
-  static IAudioEndpointVolume Ep() { return Act<IAudioEndpointVolume>("5CDF2C82-841E-4546-9722-0CF74078229A"); }
+  // flow 0 = speakers (render), 1 = microphone (capture)
+  static IAudioEndpointVolume Ep(int flow = 0) { return Act<IAudioEndpointVolume>("5CDF2C82-841E-4546-9722-0CF74078229A", flow); }
 
   // "volume muted": e.g. "42 0"
   static string GetI() { var v = Ep(); float f; bool m; v.GetMasterVolumeLevelScalar(out f); v.GetMute(out m); return Math.Round(f * 100) + " " + (m ? 1 : 0); }
@@ -196,6 +222,30 @@ function Set-Bright([int]$v) {
         Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{ Timeout = 1; Brightness = [byte][Math]::Max(0, [Math]::Min(100, $v)) } | Out-Null } catch { }
   Get-Bright
 }
+# What is playing right now, from Windows' media controls. One line: "np <base64 JSON>".
+$script:gsmtc = $null
+function Reply-NowPlaying {
+  $info = @{}
+  try {
+    if (-not $script:gsmtc) {
+      Add-Type -AssemblyName System.Runtime.WindowsRuntime
+      $script:asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+      $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+      $op = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()
+      $t = $script:asTask.MakeGenericMethod([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]).Invoke($null, @($op)); $t.Wait(3000) | Out-Null
+      $script:gsmtc = $t.Result
+    }
+    $s = $script:gsmtc.GetCurrentSession()
+    if ($s) {
+      $op = $s.TryGetMediaPropertiesAsync()
+      $t = $script:asTask.MakeGenericMethod([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]).Invoke($null, @($op)); $t.Wait(2000) | Out-Null
+      $p = $t.Result
+      $info = @{ title = $p.Title; artist = $p.Artist; app = $s.SourceAppUserModelId; playing = ($s.GetPlaybackInfo().PlaybackStatus -eq 'Playing') }
+    }
+  } catch { [Console]::Error.WriteLine("helper np: $_") }
+  [Console]::Out.WriteLine('np ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($info | ConvertTo-Json -Compress))))
+  [Console]::Out.Flush()
+}
 function Reply($s) { [Console]::Out.WriteLine("res $s"); [Console]::Out.Flush() }
 
 # Level commands (each answers with one "res <value> <muted>" line; value -1 = not available):
@@ -205,6 +255,8 @@ function Do-Level($cmd, $rest) {
   $target, $val = $rest -split ' ', 2
   if ($target -eq 'volume') {
     switch ($cmd) { 'lg' { [Snd]::Get() } 'ls' { [Snd]::Set([int]$val) } 'lm' { [Snd]::Mute() } }
+  } elseif ($target -eq 'mic') {
+    switch ($cmd) { 'lg' { [Snd]::MicGet() } 'ls' { [Snd]::MicSet([int]$val) } 'lm' { [Snd]::MicMute() } }
   } elseif ($target -eq 'brightness') {
     switch ($cmd) { 'lg' { Get-Bright } 'ls' { Set-Bright ([int]$val) } 'lm' { Get-Bright } }
   } elseif ($target.StartsWith('app:')) {
@@ -223,6 +275,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($line -eq 'r') { [Console]::Out.WriteLine('rec ' + [PD]::Record(8000)); [Console]::Out.Flush() }
     elseif ($line -eq 'f') { [Console]::Out.WriteLine('fg ' + [PD]::Fg()); [Console]::Out.Flush() }
     elseif ($line.StartsWith('k ')) { [PD]::Combo([int[]]($line.Substring(2).Split(',') | ForEach-Object { [int]$_ })) }
+    elseif ($line.StartsWith('w ')) { [void][PD]::Focus([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
+    elseif ($line -eq 'np') { Reply-NowPlaying }
     elseif ($line.StartsWith('t ')) { [PD]::Text([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
   } catch { [Console]::Error.WriteLine("helper: $_") }
 }

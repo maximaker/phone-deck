@@ -9,7 +9,7 @@
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
-<link rel="stylesheet" href="/style.css?v=30">
+<link rel="stylesheet" href="/style.css?v=32">
 </head>
 <body>
 <section id="pair" hidden>
@@ -56,6 +56,7 @@
       <label><input type="radio" name="kind" value="slider"><span>Slider</span></label>
       <label><input type="radio" name="kind" value="toggle"><span>Toggle</span></label>
       <label><input type="radio" name="kind" value="dial"><span>Dial</span></label>
+      <label><input type="radio" name="kind" value="status"><span>Live</span></label>
     </div>
     <p class="hint kindhint" id="kindHint"></p>
     <label>Label <input id="edLabel" required maxlength="30"></label>
@@ -74,12 +75,19 @@
         <button type="button" class="chip" data-add="type">Text</button>
         <button type="button" class="chip" data-add="open">Open</button>
         <button type="button" class="chip" data-add="wait">Pause</button>
+        <button type="button" class="chip" data-add="focus">Switch to</button>
+        <button type="button" class="chip" data-add="run">Command</button>
+        <button type="button" class="chip" data-add="web">Web call</button>
+        <button type="button" class="chip" data-add="obs">OBS</button>
       </div>
       <button type="button" class="btn ghost wide rec" data-for="edDo">Record keys from the PC keyboard</button>
       <label class="rawdo">As text <input id="edDo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ctrl+l ; type:github.com ; enter"></label>
       <details class="hint"><summary>Macros: how steps work</summary>
         Steps run top to bottom. <b>Keys</b>: <code>ctrl+shift+t</code>, or a chord <code>ctrl+k s</code>. <b>Text</b> types what you write.
-        <b>Open</b> a link, file or app. <b>Pause</b> waits (ms) for an app to catch up.<br>
+        <b>Open</b> a link, file or app. <b>Pause</b> waits (ms) for an app to catch up.
+        <b>Switch to</b> brings an app's window forward. <b>Command</b> runs a command on the PC.
+        <b>Web call</b> calls an address from the PC (Home Assistant, smart lights): <code>POST https://… {"on":true}</code>.
+        <b>OBS</b>: <code>scene Gameplay</code>, <code>record</code>, <code>stream</code>, <code>mute Mic/Aux</code> (set OBS up on the PC page first).<br>
         Example, “open GitHub in a new tab”: Keys <code>ctrl+t</code> → Text <code>github.com</code> → Keys <code>enter</code>.
       </details>
     </div>
@@ -88,10 +96,22 @@
       <button type="button" class="btn ghost wide rec" data-for="edOff">Record from the PC keyboard</button>
       <label class="check"><input type="checkbox" id="edIsOn"> It's on right now (fixes the light without sending keys)</label>
     </div>
+    <div id="statusBox" hidden>
+      <label>Shows
+        <select id="edSource">
+          <option value="clock">Time and date</option>
+          <option value="timer">Countdown timer</option>
+          <option value="nowplaying">What's playing (tap: play/pause)</option>
+          <option value="mic">Microphone (tap: mute)</option>
+        </select>
+      </label>
+      <label id="timerRow">Minutes <input id="edMinutes" type="number" min="1" max="240" inputmode="numeric" value="5"></label>
+    </div>
     <div id="sliderBox" hidden>
       <label>Controls
         <select id="edTarget">
           <option value="volume">PC volume</option>
+          <option value="mic">Microphone level</option>
           <option value="brightness">Screen brightness (laptop screen)</option>
         </select>
       </label>
@@ -173,6 +193,6 @@
     </div>
   </form>
 </dialog>
-<script src="/app.js?v=29"></script>
+<script src="/app.js?v=31"></script>
 </body>
 </html>

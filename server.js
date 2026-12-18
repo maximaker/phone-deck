@@ -27,7 +27,21 @@ function iconNames() {
 }
 
 let config = JSON.parse(fs.readFileSync(CFG, 'utf8'));
-let tokens = fs.existsSync(TOK) ? JSON.parse(fs.readFileSync(TOK, 'utf8')) : [];
+// Paired phones: [{ t: token, name, added, seen }]. Older files held bare tokens.
+let phones = (fs.existsSync(TOK) ? JSON.parse(fs.readFileSync(TOK, 'utf8')) : [])
+  .map((p, i) => typeof p === 'string' ? { t: p, name: 'Phone ' + (i + 1), added: 0, seen: 0 } : p);
+const savePhones = () => fs.writeFileSync(TOK, JSON.stringify(phones, null, 1));
+const phoneId = t => crypto.createHash('sha256').update(t).digest('hex').slice(0, 10);
+function deviceName(ua = '') {
+  const a = ua.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/);
+  if (a && a[1] && !/^K$/.test(a[1].trim())) return a[1].trim();
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua)) return 'iPad';
+  if (/Android/.test(ua)) return 'Android phone';
+  return 'Phone';
+}
+let seenDirty = false;
+setInterval(() => { if (seenDirty) { seenDirty = false; savePhones(); } }, 60000);
 // on/off state of toggle buttons, by button id
 const STATE = path.join(DATA, 'state.json');
 // A stable id so the phone can tell this PC apart from others when it searches the network.
@@ -86,6 +100,9 @@ helper.stdout.on('data', d => {
     if (line.startsWith('fg ')) {
       const name = line.slice(3);
       if (name && name !== fgApp) { fgApp = name; broadcast(); }
+    } else if (line.startsWith('np ')) {
+      let v = {}; try { v = JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8') || '{}'); } catch {}
+      if (npWaiter) { const w = npWaiter; npWaiter = null; w(v); }
     } else if (line.startsWith('res ')) {
       const w = resWaiters.shift();
       if (w) { const [v, m] = line.slice(4).split(' ').map(Number); w({ value: v, muted: m === 1 }); }
@@ -100,7 +117,7 @@ const resWaiters = [];
 function query(line) { return new Promise(ok => { resWaiters.push(ok); toHelper(line); }); }
 
 // ---------- levels (sliders) ----------
-const TARGET = /^(volume|brightness|app:[\w .-]{1,60})$/;
+const TARGET = /^(volume|mic|brightness|app:[\w .-]{1,60})$/;
 const latest = {};   // target -> value waiting to be set
 const busy = {};     // target -> a set is in flight
 async function setLevel(target, value) {
@@ -171,10 +188,22 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 //   type:hello      types text
 //   open:https://…  opens a link, file or app
 //   wait:200        pauses (milliseconds)
+//   run:command     runs a command on the PC, hidden (cmd.exe on Windows, sh on Mac)
+//   web:https://…   calls a web address from the PC; "web:POST https://… {json}" sends data
+//   focus:chrome    brings a window forward, by app name or part of its title
+//   obs:scene Live  OBS Studio: scene <name>, record, stream, pause, replay, mute <source>, raw <Request> {json}
+const STEPS = /^(type|open|wait|run|web|focus|obs):([\s\S]*)$/;
+const OBS_CMDS = /^(scene\s+\S.*|record|stream|pause|replay|mute\s+\S.*|raw\s+\w+[\s\S]*)$/i;
 function check(action) {
   for (const step of String(action).split(/\s*;\s*/).filter(Boolean)) {
-    const m = step.match(/^(type|open|wait):/);
-    if (m) continue;
+    const m = step.match(STEPS);
+    if (m) {
+      const v = m[2].trim();
+      if (m[1] === 'web' && !/^(?:(GET|POST|PUT|PATCH|DELETE)\s+)?https?:\/\/\S+/i.test(v)) return 'web: needs an address starting with http:// or https://';
+      if (m[1] === 'obs' && !OBS_CMDS.test(v)) return 'obs: use scene <name>, record, stream, pause, replay, mute <source> or raw <Request>';
+      if ((m[1] === 'run' || m[1] === 'focus') && !v) return m[1] + ': needs something after the colon';
+      continue;
+    }
     for (const combo of step.trim().split(/\s+/)) if (!parseCombo(combo)) return 'Unknown key: ' + combo;
   }
   return null;
@@ -185,6 +214,7 @@ function checkButtons(list, depth = 0) {
     let e;
     if (b.folder) { e = checkButtons(b.buttons, depth + 1); if (e) return e; continue; }
     if (b.kind === 'slider') e = TARGET.test(b.target || '') ? null : 'unknown slider target';
+    else if (b.kind === 'status') e = /^(clock|timer|nowplaying|mic)$/.test(b.source || '') ? null : 'unknown status';
     else if (b.kind === 'dial') e = check(b.left || '') || check(b.right || '') || (!b.left || !b.right ? 'needs both directions' : null);
     else if (b.kind === 'toggle') e = check(b.do || '') || (b.off ? check(b.off) : null) || (!b.id ? 'missing id' : null);
     else e = check(b.do || '');
@@ -196,12 +226,114 @@ async function run(action) {
   const err = check(action);
   if (err) throw new Error(err);
   for (const step of String(action).split(/\s*;\s*/).filter(Boolean)) {
-    const m = step.match(/^(type|open|wait):([\s\S]*)$/);
+    const m = step.match(STEPS);
     if (!m) {
       for (const combo of step.trim().split(/\s+/)) { toHelper('k ' + parseCombo(combo).join(',')); await sleep(60); }
     } else if (m[1] === 'type') toHelper('t ' + Buffer.from(m[2], 'utf8').toString('base64'));
     else if (m[1] === 'wait') await sleep(Math.min(Number(m[2]) || 0, 10000));
     else if (m[1] === 'open') { const t = m[2].trim().replace(/"/g, ''); exec(MAC ? `open "${t}"` : `start "" "${t}"`); }
+    else if (m[1] === 'run') exec(m[2].trim(), { windowsHide: true, cwd: os.homedir() });
+    else if (m[1] === 'focus') {
+      const name = m[2].trim();
+      if (MAC) exec(`osascript -e 'tell application "${name.replace(/["'\\]/g, '')}" to activate'`);
+      else toHelper('w ' + Buffer.from(name, 'utf8').toString('base64'));
+      await sleep(150);
+    }
+    else if (m[1] === 'obs') await obsStep(m[2]);
+    else if (m[1] === 'web') {
+      const w = m[2].trim().match(/^(?:(GET|POST|PUT|PATCH|DELETE)\s+)?(\S+)\s*([\s\S]*)$/i);
+      const body = w[3] || undefined;
+      const r = await fetch(w[2], { method: (w[1] || (body ? 'POST' : 'GET')).toUpperCase(), body,
+        headers: body ? { 'content-type': /^[[{]/.test(body) ? 'application/json' : 'text/plain' } : undefined, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error(`The web address answered ${r.status}`);
+    }
+  }
+}
+
+// ---------- version and updates (checks GitHub once in a while) ----------
+const VERSION = require('./package.json').version;
+let update = null; // { version, url, exe } when a newer release exists
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function checkUpdate() {
+  try {
+    const r = await fetch('https://api.github.com/repos/maximaker/phone-deck/releases/latest', { headers: { 'user-agent': 'phone-deck', accept: 'application/vnd.github+json' } });
+    if (!r.ok) return;
+    const j = await r.json();
+    const v = String(j.tag_name || '').replace(/^v/, '');
+    const exe = (j.assets || []).find(a => /\.exe$/i.test(a.name));
+    update = v && newer(v, VERSION) ? { version: v, url: j.html_url, exe: exe && exe.browser_download_url } : null;
+  } catch {}
+}
+if (process.env.PHONE_DECK_NO_UPDATE_CHECK !== '1') { setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 6 * 3600 * 1000); }
+
+// ---------- OBS Studio (obs-websocket 5, built into OBS 28+) ----------
+const OBSF = path.join(DATA, 'obs.json');
+let obsCfg = fs.existsSync(OBSF) ? JSON.parse(fs.readFileSync(OBSF, 'utf8')) : { url: 'ws://127.0.0.1:4455', password: '' };
+let obsSock = null, obsReady = null, obsSeq = 0;
+const obsWait = new Map();
+function obsConnect() {
+  if (obsReady) return obsReady;
+  obsReady = new Promise((ok, bad) => {
+    let ws;
+    try { ws = new WebSocket(obsCfg.url || 'ws://127.0.0.1:4455'); } catch (e) { obsReady = null; return bad(new Error('Bad OBS address')); }
+    let settled = false;
+    const fail = msg => {
+      if (settled) return; settled = true;
+      obsReady = null; obsSock = null;
+      ws.onerror = ws.onclose = ws.onmessage = null;   // closing fires these again; stop here
+      try { ws.close(); } catch {}
+      bad(new Error(msg));
+    };
+    const t = setTimeout(() => fail('OBS did not answer. Is it open, with the WebSocket server on?'), 4000);
+    ws.onerror = () => { clearTimeout(t); fail('Could not reach OBS. Is it open, with the WebSocket server on?'); };
+    ws.onclose = ev => {
+      clearTimeout(t); const was = settled; settled = true; obsReady = null; obsSock = null;
+      for (const w of obsWait.values()) w.bad(new Error("OBS closed the connection")); obsWait.clear();
+      if (!was) bad(new Error(ev.code === 4009 ? "Wrong OBS password" : "OBS closed the connection"));
+    };
+    ws.onmessage = ev => {
+      const m = JSON.parse(ev.data);
+      if (m.op === 0) { // Hello
+        const ident = { rpcVersion: 1 };
+        const a = m.d.authentication;
+        if (a) {
+          if (!obsCfg.password) { clearTimeout(t); return fail('OBS wants a password. Copy it from OBS into the PC page.'); }
+          const secret = crypto.createHash('sha256').update(obsCfg.password + a.salt).digest('base64');
+          ident.authentication = crypto.createHash('sha256').update(secret + a.challenge).digest('base64');
+        }
+        ws.send(JSON.stringify({ op: 1, d: ident }));
+      } else if (m.op === 2) { clearTimeout(t); obsSock = ws; ok(ws); } // Identified
+      else if (m.op === 7) { // RequestResponse
+        const w = obsWait.get(m.d.requestId); if (!w) return;
+        obsWait.delete(m.d.requestId);
+        if (m.d.requestStatus.result) w.ok(m.d.responseData || {}); else w.bad(new Error(m.d.requestStatus.comment || 'OBS refused: ' + m.d.requestType));
+      }
+    };
+  });
+  return obsReady;
+}
+async function obs(requestType, requestData) {
+  const ws = await obsConnect();
+  const requestId = 'r' + (++obsSeq);
+  return new Promise((ok, bad) => {
+    obsWait.set(requestId, { ok, bad });
+    setTimeout(() => { if (obsWait.delete(requestId)) bad(new Error('OBS did not answer')); }, 5000);
+    ws.send(JSON.stringify({ op: 6, d: { requestType, requestId, requestData } }));
+  });
+}
+// obs:scene Gameplay · obs:record · obs:stream · obs:mute Mic/Aux · obs:pause · obs:replay · obs:raw RequestType {json}
+async function obsStep(arg) {
+  const [cmd, ...rest] = arg.trim().split(/\s+/);
+  const name = rest.join(' ');
+  switch ((cmd || '').toLowerCase()) {
+    case 'scene': return obs('SetCurrentProgramScene', { sceneName: name });
+    case 'record': return obs('ToggleRecord');
+    case 'stream': return obs('ToggleStream');
+    case 'pause': return obs('ToggleRecordPause');
+    case 'replay': return obs('SaveReplayBuffer');
+    case 'mute': return obs('ToggleInputMute', { inputName: name });
+    case 'raw': { const m = name.match(/^(\w+)\s*([\s\S]*)$/); return obs(m[1], m[2] ? JSON.parse(m[2]) : undefined); }
+    default: throw new Error('Unknown OBS command: ' + cmd);
   }
 }
 
@@ -212,7 +344,23 @@ function pageFor(app) {
   const hit = config.pages.find(p => (p.apps || []).some(x => x.toLowerCase() === a));
   return (hit || config.pages.find(p => !(p.apps || []).length) || config.pages[0] || {}).id || null;
 }
-function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles }); }
+let status = {}; // { np: { title, artist, playing }, mic: { level, muted } }
+function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles, status }); }
+function usesSource(src) {
+  const walk = list => (list || []).some(b => (b.kind === 'status' && b.source === src) || (b.folder && walk(b.buttons)));
+  return config.pages.some(p => walk(p.buttons));
+}
+let npWaiter = null;
+async function pollStatus() {
+  if (!clients.size) return;
+  const next = {};
+  if (usesSource('nowplaying')) {
+    next.np = await new Promise(ok => { npWaiter = ok; toHelper('np'); setTimeout(() => { if (npWaiter === ok) { npWaiter = null; ok(status.np || {}); } }, 4000); });
+  }
+  if (usesSource('mic')) { const r = await query('lg mic'); next.mic = { level: r.value, muted: r.muted }; }
+  if (JSON.stringify(next) !== JSON.stringify(status)) { status = next; broadcast(); }
+}
+setInterval(() => { pollStatus().catch(() => {}); }, 2000);
 function broadcast() { const s = 'data: ' + state() + '\n\n'; for (const res of clients) res.write(s); }
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000);
 
@@ -227,7 +375,9 @@ function readBody(req) {
 }
 function authed(req, url) {
   const t = req.headers['x-token'] || url.searchParams.get('token');
-  return !!t && tokens.includes(t);
+  const ph = t && phones.find(p => p.t === t);
+  if (ph) { ph.seen = Date.now(); seenDirty = true; }
+  return !!ph;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -240,7 +390,45 @@ const server = http.createServer(async (req, res) => {
       if (!isLocalhost(ip)) { res.writeHead(403); return res.end('Open this on the PC'); }
       if (p === '/pc') return serve(res, path.join(PUB, 'pc.html'));
       const link = `http://${lanAddress()}:${PORT}/`;
-      return json(res, 200, { link, nameLink: `http://${PC_NAME}:${PORT}/`, pin, app: fgApp, qr: await QRCode.toDataURL(link, { margin: 1, width: 320 }), phones: tokens.length });
+      return json(res, 200, { link, nameLink: `http://${PC_NAME}:${PORT}/`, pin, app: fgApp, qr: await QRCode.toDataURL(link, { margin: 1, width: 320 }), phones: phones.length, version: VERSION, update,
+        list: phones.map(p => ({ id: phoneId(p.t), name: p.name, added: p.added, seen: p.seen, live: [...clients].some(c => c.token === p.t) })) });
+    }
+    if (p === '/api/phones/remove' && req.method === 'POST') {
+      if (!isLocalhost(ip)) { res.writeHead(403); return res.end('Open this on the PC'); }
+      const body = await readBody(req);
+      const gone = phones.filter(x => phoneId(x.t) === body.id);
+      phones = phones.filter(x => phoneId(x.t) !== body.id); savePhones();
+      for (const c of [...clients]) if (gone.some(g => g.t === c.token)) { c.end(); clients.delete(c); }
+      return json(res, 200, { ok: true, removed: gone.length });
+    }
+    if (p === '/api/update' || p === '/api/obs' || p === '/api/restore') {
+      if (!isLocalhost(ip)) { res.writeHead(403); return res.end('Open this on the PC'); }
+      if (p === '/api/update') { if (url.searchParams.get('check')) await checkUpdate(); return json(res, 200, { version: VERSION, update }); }
+      if (p === '/api/obs' && req.method === 'GET') return json(res, 200, { url: obsCfg.url, hasPassword: !!obsCfg.password });
+      if (p === '/api/obs') {
+        const b = await readBody(req);
+        obsCfg = { url: String(b.url || obsCfg.url || 'ws://127.0.0.1:4455'), password: b.password !== undefined ? String(b.password) : obsCfg.password };
+        fs.writeFileSync(OBSF, JSON.stringify(obsCfg));
+        if (obsSock) { try { obsSock.close(); } catch {} } obsReady = null; obsSock = null;
+        try {
+          const v = await obs('GetVersion'); const sc = await obs('GetSceneList');
+          return json(res, 200, { ok: true, version: v.obsVersion, scenes: (sc.scenes || []).map(x => x.sceneName).reverse() });
+        } catch (e) { return json(res, 200, { ok: false, error: e.message }); }
+      }
+      if (p === '/api/restore' && req.method === 'POST') {
+        const b = await readBody(req);
+        const pages = b && (b.config || b).pages;
+        if (!Array.isArray(pages) || !pages.length) return json(res, 400, { ok: false, error: "That file isn't a Phone Deck layout." });
+        for (const pg of pages) { const e = checkButtons(pg.buttons); if (e) return json(res, 400, { ok: false, error: 'Problem in the file: ' + e }); }
+        config = b.config || b; fs.writeFileSync(CFG, JSON.stringify(config, null, 2));
+        broadcast();
+        return json(res, 200, { ok: true, pages: pages.length });
+      }
+    }
+    if (p === '/api/backup') {
+      if (!isLocalhost(ip) && !authed(req, url)) return json(res, 401, { error: 'Not paired' });
+      res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': 'attachment; filename="phone-deck-layout.json"', 'cache-control': 'no-store' });
+      return res.end(JSON.stringify({ app: 'phone-deck', version: VERSION, saved: new Date().toISOString(), config }, null, 2));
     }
     if (p === '/api/hello') {
       // Open to other origins on the home network: a phone that lost its PC asks every address
@@ -256,12 +444,19 @@ const server = http.createServer(async (req, res) => {
       }
       wrongPins = 0;
       const t = crypto.randomBytes(24).toString('hex');
-      tokens.push(t); fs.writeFileSync(TOK, JSON.stringify(tokens));
+      const base = String(body.name || '').trim().slice(0, 40) || deviceName(req.headers['user-agent']);
+      const same = phones.filter(x => x.name === base || x.name.startsWith(base + ' (')).length;
+      phones.push({ t, name: same ? `${base} (${same + 1})` : base, added: Date.now(), seen: Date.now() }); savePhones();
       return json(res, 200, { token: t });
     }
     if (p.startsWith('/api/')) {
       if (!authed(req, url)) return json(res, 401, { error: 'Not paired' });
       if (p === '/api/config' && req.method === 'GET') return json(res, 200, config);
+      if (p === '/api/me') {
+        const me = phones.find(x => x.t === (req.headers['x-token'] || url.searchParams.get('token')));
+        if (req.method === 'POST') { const b = await readBody(req); const n = String(b.name || '').trim().slice(0, 40); if (n) { me.name = n; savePhones(); } }
+        return json(res, 200, { name: me.name, added: me.added });
+      }
       if (p === '/api/config' && req.method === 'POST') {
         const body = await readBody(req);
         if (!Array.isArray(body.pages)) return json(res, 400, { error: 'pages missing' });
@@ -289,6 +484,7 @@ const server = http.createServer(async (req, res) => {
         if (!TARGET.test(target)) return json(res, 400, { error: 'Unknown target' });
         if (req.method === 'GET') return json(res, 200, await query(`lg ${target}`));
         if (body.mute) return json(res, 200, await query(`lm ${target}`));
+        if (!Number.isFinite(Number(body.value)) || body.value === '' || body.value == null) return json(res, 200, await query(`lg ${target}`));
         return json(res, 200, (await setLevel(target, body.value)) || { pending: true });
       }
       if (p === '/api/record' && req.method === 'POST') {
@@ -301,6 +497,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
         res.write('data: ' + state() + '\n\n');
+        res.token = req.headers['x-token'] || url.searchParams.get('token');
         clients.add(res); req.on('close', () => clients.delete(res));
         return;
       }

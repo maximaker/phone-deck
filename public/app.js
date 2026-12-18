@@ -385,7 +385,7 @@ function render() {
     const { b, i } = it;
     if (b.kind === 'slider') { grid.append(sliderTile(b, list, i)); continue; }
     if (b.kind === 'dial') { grid.append(dialTile(b, list, i)); continue; }
-    const t = tile(b);
+    const t = b.kind === 'status' ? statusTile(b) : tile(b);
     t.dataset.i = i;
     if (editing) {
       const rz = document.createElement('button');
@@ -405,6 +405,7 @@ function render() {
         if (editing) return openEditor(list, i);
         if (b.folder) { haptic(10); enterDir = 'in'; path.push(i); render(); return; }
         if (b.kind === 'toggle') return pressToggle(t, b);
+        if (b.kind === 'status') return pressStatus(t, b);
         press(t, b, page);
       },
       onLong: editing ? null : () => openEditor(list, i),
@@ -588,6 +589,73 @@ function tile(b) {
   return t;
 }
 
+// A live button shows something that changes: the time, a countdown, what's playing, the mic.
+const timers = JSON.parse(localStorage.getItem('pdTimers') || '{}'); // label -> end time (ms)
+function statusText(b) {
+  const st = live.status || {};
+  if (b.source === 'clock') {
+    const d = new Date();
+    return { big: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), small: d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }) };
+  }
+  if (b.source === 'timer') {
+    const mins = Number(b.minutes) || 5;
+    const end = timers[b.label];
+    if (!end) return { big: `${mins}:00`, small: 'Tap to start' };
+    const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+    if (!left) return { big: '0:00', small: 'Done · tap to reset', done: true };
+    return { big: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, small: 'Tap to stop' };
+  }
+  if (b.source === 'nowplaying') {
+    const np = st.np || {};
+    if (!np.title) return { big: 'Nothing on', small: 'Tap to play', idle: true };
+    return { big: np.title, small: (np.artist || '') + (np.playing ? '' : ' · paused'), idle: !np.playing };
+  }
+  if (b.source === 'mic') {
+    const m = st.mic;
+    if (!m || m.level < 0) return { big: 'Mic', small: '…', idle: true };
+    return { big: m.muted ? 'Muted' : 'Live', small: 'Microphone', on: !m.muted };
+  }
+  return { big: '', small: '' };
+}
+function statusTile(b) {
+  const t = document.createElement('button');
+  t.className = 'tile live ' + (b.color || 'slate') + ' src-' + b.source;
+  t.dataset.src = b.source;
+  t.innerHTML = '<span class="ic"></span><span class="lv"><b></b><small></small></span>';
+  setIcon(t.querySelector('.ic'), b.icon, { clock: 'clock', timer: 'timer', nowplaying: 'music', mic: 'mic' }[b.source] || 'circle');
+  t.setAttribute('aria-label', b.label);
+  t._b = b;
+  paintStatus(t);
+  return t;
+}
+function paintStatus(t) {
+  const v = statusText(t._b);
+  t.querySelector('b').textContent = v.big;
+  t.querySelector('small').textContent = v.small;
+  t.classList.toggle('idle', !!v.idle);
+  t.classList.toggle('done', !!v.done);
+  t.classList.toggle('on', !!v.on);
+  if (t._b.source === 'mic') t.classList.toggle('muted', !v.on && !v.idle);
+}
+setInterval(() => document.querySelectorAll('.tile.live').forEach(t => {
+  const was = t.classList.contains('done');
+  paintStatus(t);
+  if (!was && t.classList.contains('done')) haptic([200, 100, 200, 100, 200]);
+}), 1000);
+async function pressStatus(t, b) {
+  haptic(12);
+  t.classList.add('sent'); setTimeout(() => t.classList.remove('sent'), 250);
+  if (b.source === 'timer') {
+    if (timers[b.label]) delete timers[b.label]; else timers[b.label] = Date.now() + (Number(b.minutes) || 5) * 60000;
+    localStorage.setItem('pdTimers', JSON.stringify(timers));
+  } else if (b.source === 'nowplaying') {
+    try { await api('/api/press', { do: 'playpause' }); } catch (e) { toast(e.message); }
+  } else if (b.source === 'mic') {
+    try { const r = await api('/api/level', { target: 'mic', mute: true }); (live.status || (live.status = {})).mic = { level: r.value, muted: r.muted }; } catch (e) { toast(e.message); }
+  }
+  paintStatus(t);
+}
+
 async function press(t, b, page) {
   haptic(12);
   t.classList.add('sent');
@@ -746,6 +814,8 @@ function showKind() {
   $('#doLabel').textContent = k === 'toggle' ? 'When turned on' : 'What it does';
   $('#folderBox').hidden = k !== 'folder';
   $('#sliderBox').hidden = k !== 'slider';
+  $('#statusBox').hidden = k !== 'status';
+  $('#timerRow').hidden = k !== 'status' || $('#edSource').value !== 'timer';
   $('#dialBox').hidden = k !== 'dial';
   $('#sizeBox').hidden = k === 'slider' || k === 'dial';
   $('#edDo').required = k === 'button' || k === 'toggle';
@@ -756,6 +826,7 @@ function showKind() {
     toggle: 'Remembers on/off and lights up when on. Can send different keys to turn on and off.',
     slider: 'A full-width slider. Tap its icon to mute.',
     dial: 'A full-width strip: drag left or right, each notch sends a key. Good for zoom, scrolling, seeking, undo/redo.',
+    status: 'Shows something live: the time, a countdown, what is playing, or whether your mic is muted.',
   }[k];
   showTarget();
 }
@@ -767,6 +838,13 @@ function showTarget() {
   $('#edUseApp').textContent = `Use the app in front now: ${live.app}`;
 }
 $('#edTarget').onchange = showTarget;
+$('#edSource').onchange = () => {
+  showKind();
+  // a sensible label and icon when they are still empty
+  const d = { clock: ['Time', 'clock'], timer: ['Timer', 'timer'], nowplaying: ['Now playing', 'music'], mic: ['Mic', 'mic'] }[$('#edSource').value];
+  if (!$('#edLabel').value.trim()) $('#edLabel').value = d[0];
+  if (!$('#edIcon').value.trim()) { $('#edIcon').value = d[1]; $('#edIcon').dispatchEvent(new Event('input')); }
+};
 $('#edUseApp').onclick = () => { $('#edApp').value = live.app; };
 document.querySelectorAll('input[name=kind]').forEach(r => r.onchange = showKind);
 
@@ -795,6 +873,7 @@ function openEditor(list, index) {
   $('#edTarget').value = tg.startsWith('app:') ? 'app' : tg;
   $('#edApp').value = tg.startsWith('app:') ? tg.slice(4) : '';
   $('#edLeft').value = b.left || ''; $('#edRight').value = b.right || '';
+  $('#edSource').value = b.source || 'clock'; $('#edMinutes').value = b.minutes || 5;
   // a folder with things in it can't turn into a button
   document.querySelectorAll('input[name=kind]').forEach(r => { r.disabled = !!(b.folder && b.buttons && b.buttons.length); });
   (document.querySelector(`input[name=size][value="${b.size || '1x1'}"]`) || {}).checked = true;
@@ -827,9 +906,13 @@ const STEP = {
   type: { label: 'Type text', ph: 'Text to type' },
   open: { label: 'Open', ph: 'https://…, a file, or an app' },
   wait: { label: 'Pause', ph: 'milliseconds, e.g. 300' },
+  focus: { label: 'Switch to', ph: 'app name (chrome) or part of a window title' },
+  run: { label: 'Command', ph: 'a command, e.g. shutdown /h' },
+  web: { label: 'Web call', ph: 'https://…   or   POST https://… {"on":true}' },
+  obs: { label: 'OBS', ph: 'scene Gameplay · record · stream · mute Mic/Aux' },
 };
 const parseSteps = str => String(str || '').split(/\s*;\s*/).filter(Boolean).map(x => {
-  const m = x.match(/^(type|open|wait):([\s\S]*)$/);
+  const m = x.match(/^(type|open|wait|focus|run|web|obs):([\s\S]*)$/);
   return m ? { t: m[1], v: m[2] } : { t: 'keys', v: x.trim() };
 });
 const joinSteps = list => list.filter(x => String(x.v).trim()).map(x => x.t === 'keys' ? x.v.trim() : x.t + ':' + x.v).join(' ; ');
@@ -899,6 +982,9 @@ $('#editForm').onsubmit = async e => {
   else if (k === 'slider') {
     b.kind = 'slider';
     b.target = $('#edTarget').value === 'app' ? 'app:' + $('#edApp').value.trim() : $('#edTarget').value;
+  } else if (k === 'status') {
+    b.kind = 'status'; b.source = $('#edSource').value;
+    if (b.source === 'timer') b.minutes = Math.max(1, Math.min(240, Number($('#edMinutes').value) || 5));
   } else if (k === 'dial') {
     b.kind = 'dial';
     b.left = $('#edLeft').value.trim(); b.right = $('#edRight').value.trim();

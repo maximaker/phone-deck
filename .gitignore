@@ -9,3 +9,6 @@ demo-video/.hyperframes/
 demo-video/node_modules/
 .thumbnails/
 .taste-skill/
+id.txt
+obs.json
+phone-deck-errors.log
