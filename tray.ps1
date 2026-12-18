@@ -44,7 +44,8 @@ $tray = New-Object Windows.Forms.NotifyIcon
 $menu = New-Object Windows.Forms.ContextMenuStrip
 $status = $menu.Items.Add('Phone Deck'); $status.Enabled = $false
 [void]$menu.Items.Add('-')
-$open = $menu.Items.Add('Pair a phone (QR code and PIN)')
+$update = $menu.Items.Add('Update available'); $update.Visible = $false
+$open = $menu.Items.Add('Pair a phone, settings, backup')
 $open.Font = New-Object Drawing.Font($open.Font, [Drawing.FontStyle]::Bold)
 $toggle = $menu.Items.Add('Stop')
 $restart = $menu.Items.Add('Restart')
@@ -78,9 +79,37 @@ $log.add_Click({ Start-Process notepad.exe $logFile })
 $folder.add_Click({ Start-Process explorer.exe $data })
 $quit.add_Click({ Stop-Deck; $tray.Visible = $false; [Windows.Forms.Application]::Exit() })
 
+# new version check: the server asks GitHub; the tray offers it once per version
+$script:ticks = 0; $script:told = ''; $script:upd = $null
+function Check-Update {
+  try {
+    $r = Invoke-RestMethod "http://127.0.0.1:$port/api/update" -TimeoutSec 5
+    $script:upd = $r.update
+    if ($r.update) {
+      $update.Text = "Update to version $($r.update.version)"; $update.Visible = $true
+      if ($script:told -ne $r.update.version) {
+        $script:told = $r.update.version
+        $tray.ShowBalloonTip(5000, 'Phone Deck', "Version $($r.update.version) is out. Right-click the tray icon, then Update.", 'Info')
+      }
+    } else { $update.Visible = $false }
+  } catch { }
+}
+$update.add_Click({
+  $u = $script:upd; if (-not $u) { return }
+  if (-not $u.exe) { Start-Process $u.url; return }
+  $tray.ShowBalloonTip(3000, 'Phone Deck', 'Downloading the update. The installer opens when it is ready.', 'Info')
+  $tmp = Join-Path $env:TEMP "PhoneDeckSetup-$($u.version).exe"
+  $cmd = "try { Invoke-WebRequest -UseBasicParsing '$($u.exe)' -OutFile '$tmp'; Start-Process '$tmp' } catch { Start-Process '$($u.url)' }"
+  Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $cmd
+})
+
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 4000
-$timer.add_Tick({ Update-State })
+$timer.add_Tick({
+  Update-State
+  $script:ticks++
+  if ($script:ticks -eq 10 -or $script:ticks % 2700 -eq 0) { Check-Update }   # 40 s after start, then every 3 hours
+})
 
 Start-Deck
 Start-Sleep -Milliseconds 1500
