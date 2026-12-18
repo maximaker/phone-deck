@@ -36,7 +36,6 @@ header .btn.icon { width: 40px; padding: 0; font-size: 17px; }
 #crumb span { color: #fff; font-weight: 600; }
 #crumb i { font-style: normal; color: #5b616a; }
 
-#offline { margin: 4px 12px; padding: 8px 12px; border-radius: 10px; background: #3a2a12; color: #fcd9a8; font-size: 13px; }
 
 #grid { --cols: 3; --th: calc((100vw - 24px - (var(--cols) - 1) * 10px) / var(--cols) * .88); flex: 1; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 10px; padding: 8px 12px 14px; overflow-y: auto; align-content: start; touch-action: pan-y; }
 #grid.off .tile { opacity: .45; }
@@ -436,3 +435,25 @@ dialog[open] form > :nth-child(n+6) { animation-delay: .16s; }
 #sizeBox .sizes label { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; min-width: 56px; height: 56px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.04); font-size: 12px; color: var(--muted); }
 #sizeBox .sizes input { position: absolute; opacity: 0; pointer-events: none; }
 #sizeBox .sizes label:has(input:checked) { border-color: #eef0f3; color: var(--text); background: rgba(255,255,255,.1); }
+
+/* ---------- connection status sheet + tips ---------- */
+.sheet { position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 40; max-width: 460px; margin: 0 auto;
+  padding: 12px 14px; border-radius: 18px; background: #1d222c; color: #eef0f3; box-shadow: 0 18px 50px -12px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.07);
+  animation: sheetIn .35s cubic-bezier(.2,.8,.2,1); }
+@keyframes sheetIn { from { opacity: 0; transform: translateY(16px); } }
+.ol-head { display: flex; align-items: center; gap: 12px; }
+.ol-head b { display: block; font-size: 15px; }
+.ol-head small { display: block; font-size: 12.5px; color: #aab1bd; margin-top: 1px; }
+.ol-spin { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2.5px solid rgba(240,138,36,.25); border-top-color: #f08a24; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+#offline.full { padding: 16px 16px 14px; }
+#offline.full .ol-head b { font-size: 17px; }
+#olSteps { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: c; }
+#olSteps li { counter-increment: c; display: grid; grid-template-columns: 24px 1fr; gap: 10px; font-size: 14px; line-height: 1.4; color: #d5d9e0; }
+#olSteps li::before { content: counter(c); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.08); }
+.ol-actions { display: flex; gap: 8px; margin-top: 14px; }
+.ol-actions .btn { flex: 1; }
+.sheet .btn.primary { background: #f08a24; color: #1b0f02; }
+#olNote { margin: 10px 2px 0; font-size: 12.5px; color: #aab1bd; min-height: 1.3em; }
+#tip p { margin: 2px 2px 0; font-size: 14px; line-height: 1.45; }
+@media (prefers-reduced-motion: reduce) { .sheet, .ol-spin { animation: none; } }

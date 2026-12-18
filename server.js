@@ -30,6 +30,12 @@ let config = JSON.parse(fs.readFileSync(CFG, 'utf8'));
 let tokens = fs.existsSync(TOK) ? JSON.parse(fs.readFileSync(TOK, 'utf8')) : [];
 // on/off state of toggle buttons, by button id
 const STATE = path.join(DATA, 'state.json');
+// A stable id so the phone can tell this PC apart from others when it searches the network.
+const IDF = path.join(DATA, 'id.txt');
+const SERVER_ID = fs.existsSync(IDF) ? fs.readFileSync(IDF, 'utf8').trim() : (() => { const v = crypto.randomBytes(8).toString('hex'); fs.writeFileSync(IDF, v); return v; })();
+// The PC's name on the home network (Windows and macOS answer to <name>.local).
+const HOST = os.hostname().toLowerCase().replace(/\.local$/, '').replace(/[^a-z0-9-]/g, '-');
+const PC_NAME = HOST + '.local';
 let toggles = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : {};
 function setToggle(id, on) {
   if (!/^[\w-]{1,40}$/.test(id || '')) return;
@@ -234,7 +240,13 @@ const server = http.createServer(async (req, res) => {
       if (!isLocalhost(ip)) { res.writeHead(403); return res.end('Open this on the PC'); }
       if (p === '/pc') return serve(res, path.join(PUB, 'pc.html'));
       const link = `http://${lanAddress()}:${PORT}/`;
-      return json(res, 200, { link, pin, app: fgApp, qr: await QRCode.toDataURL(link, { margin: 1, width: 320 }), phones: tokens.length });
+      return json(res, 200, { link, nameLink: `http://${PC_NAME}:${PORT}/`, pin, app: fgApp, qr: await QRCode.toDataURL(link, { margin: 1, width: 320 }), phones: tokens.length });
+    }
+    if (p === '/api/hello') {
+      // Open to other origins on the home network: a phone that lost its PC asks every address
+      // "are you Phone Deck?" and moves to the one that answers with the same id.
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
+      return res.end(JSON.stringify({ app: 'phone-deck', id: SERVER_ID, name: PC_NAME, ip: lanAddress(), port: PORT, pc: os.hostname() }));
     }
     if (p === '/api/pair' && req.method === 'POST') {
       const body = await readBody(req);

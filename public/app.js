@@ -70,13 +70,27 @@ $('#pairForm').onsubmit = async e => {
 // ---------- connection ----------
 async function start() {
   $('#pair').hidden = true;
-  try { cfg = await api('/api/config'); } catch { return; }
+  try { cfg = await api('/api/config'); }
+  catch (e) {
+    if (!token) return;               // 401: the pairing screen is already up
+    setOnline(false);                 // PC not reachable: show the status card and keep trying
+    clearTimeout(conn.retry); conn.retry = setTimeout(start, 4000);
+    return;
+  }
   $('#deck').hidden = false;
   render();
+  listen();
+  sayHello();
+}
+function listen() {
   if (es) es.close();
   es = new EventSource('/api/events?token=' + encodeURIComponent(token));
   es.onopen = () => setOnline(true);
-  es.onerror = () => setOnline(false);
+  es.onerror = () => {
+    setOnline(false);
+    // the browser retries by itself, except when the connection was refused outright
+    if (es.readyState === 2) { clearTimeout(conn.retry); conn.retry = setTimeout(listen, 3000); }
+  };
   es.onmessage = async ev => {
     setOnline(true);
     live = JSON.parse(ev.data);
@@ -84,11 +98,156 @@ async function start() {
     if (!anyDialogOpen()) render(); else renderStatus();
   };
 }
+
+// ---------- when the PC can't be reached: say what's going on, what to try, and look for it ----------
+// The phone remembers who its PC is (an id, the PC's name and last address). If the PC comes back
+// under another address, "Find my PC" asks the PC's name first, then every address on this Wi-Fi,
+// and moves this page to the one that answers with the same id.
+const conn = { online: null, since: 0, timer: null, tick: null, retry: null, finding: false };
+let hello = JSON.parse(localStorage.getItem('pdHello') || 'null');
+const PORT = location.port || '80';
+const isIP = h => /^\d+\.\d+\.\d+\.\d+$/.test(h);
+
+async function sayHello() {
+  try {
+    const h = await (await fetch('/api/hello', { cache: 'no-store' })).json();
+    if (h.app !== 'phone-deck') return;
+    hello = h; localStorage.setItem('pdHello', JSON.stringify(h));
+    offerName();
+  } catch {}
+}
 function setOnline(on) {
   $('#dot').classList.toggle('on', on);
-  $('#offline').hidden = on;
   $('#grid').classList.toggle('off', !on);
+  if (on) localStorage.setItem('pdSeen', Date.now());
+  if (on === conn.online) return;
+  conn.online = on;
+  clearTimeout(conn.timer); clearInterval(conn.tick);
+  if (on) {
+    if (!$('#offline').hidden) { haptic([10, 40, 10]); toast('Connected to your PC again'); }
+    $('#offline').hidden = true; conn.finding = false; conn.note = '';
+    return;
+  }
+  conn.since = Date.now();
+  document.body.classList.remove('idle');
+  paintOffline(false);
+  $('#offline').hidden = false;
+  conn.timer = setTimeout(() => paintOffline(true), 6000);   // a short blip stays a quiet line
+  conn.tick = setInterval(() => { if (!conn.finding) paintOffline(!$('#olMore').hidden); }, 1000);
 }
+function ago(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return s + ' s';
+  const m = Math.round(s / 60);
+  return m < 60 ? m + ' min' : Math.round(m / 60) + ' h';
+}
+function paintOffline(full) {
+  const phoneOff = navigator.onLine === false;
+  const seen = Number(localStorage.getItem('pdSeen')) || 0;
+  $('#offline').classList.toggle('full', full);
+  $('#olMore').hidden = !full;
+  $('#olTitle').textContent = phoneOff ? 'Your phone is offline' : full ? "Can't reach your PC" : 'Reconnecting to your PC…';
+  $('#olSub').textContent = phoneOff ? 'Turn on Wi‑Fi on the phone.'
+    : (seen ? `Last connected ${ago(Date.now() - seen)} ago · ` : '') + 'Trying again by itself';
+  if (!full) return;
+  const pc = hello && hello.pc ? `“${hello.pc}”` : 'your PC';
+  $('#olSteps').innerHTML = [
+    `Is ${pc} on and awake? A sleeping PC can't hear the phone.`,
+    `Is this phone on the same Wi‑Fi as the PC, not on mobile data?`,
+    `Is Phone Deck running? Look for its icon in the tray by the clock.`,
+  ].map(t => `<li>${t}</li>`).join('');
+  if (!conn.finding) $('#olNote').textContent = conn.note || 'If your router gave the PC a new address, “Find my PC” moves this page to it.';
+}
+$('#olRetry').onclick = () => {
+  haptic(10);
+  $('#olTitle').textContent = 'Trying now…';
+  clearTimeout(conn.retry);
+  if ($('#deck').hidden) start(); else listen();
+};
+$('#olFind').onclick = findPC;
+addEventListener('online', () => { if (conn.online === false) { paintOffline(!$('#olMore').hidden); $('#olRetry').click(); } });
+addEventListener('offline', () => { if (conn.online !== false) setOnline(false); });
+
+// ask one address "are you my PC?"; answers within ms on a home network
+async function probe(base, ms = 1500) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const h = await (await fetch(base + '/api/hello', { signal: ctl.signal, cache: 'no-store' })).json();
+    return h && h.app === 'phone-deck' && (!hello || h.id === hello.id) ? h : null;
+  } catch { return null; } finally { clearTimeout(t); }
+}
+function moveTo(base, how) {
+  $('#olTitle').textContent = 'Found your PC';
+  $('#olSub').textContent = how;
+  // carry the pairing and this phone's settings to the new address (each address keeps its own storage)
+  const keep = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('pd')) keep[k] = localStorage.getItem(k); }
+  keep.pdMoved = '1';
+  setTimeout(() => { location.href = base + '/#carry=' + encodeURIComponent(JSON.stringify(keep)); }, 600);
+}
+async function findPC() {
+  if (conn.finding) return;
+  conn.finding = true; haptic(10);
+  $('#olFind').disabled = $('#olRetry').disabled = true;
+  const done = msg => { conn.note = msg; conn.finding = false; $('#olFind').disabled = $('#olRetry').disabled = false; if (msg) $('#olNote').textContent = msg; };
+  const here = location.hostname;
+  // 1. by name: survives any change of address
+  const name = hello && hello.name;
+  if (name && name !== here) {
+    $('#olNote').textContent = `Looking for ${name}…`;
+    const h = await probe(`http://${name}:${PORT}`, 2500);
+    if (h) return moveTo(`http://${name}:${PORT}`, `Found it by name: ${name}`);
+  }
+  // 2. every address on this Wi-Fi (the last one the PC had tells us which network)
+  const last = isIP(here) ? here : hello && hello.ip;
+  if (!last || !isIP(last)) return done("Couldn't find your PC by name. Pair again: on the PC, open Phone Deck from the tray and scan the QR code.");
+  const net = last.split('.').slice(0, 3).join('.');
+  const all = []; for (let i = 1; i < 255; i++) if (`${net}.${i}` !== here) all.push(`${net}.${i}`);
+  let checked = 0, found = null;
+  const worker = async () => {
+    while (all.length && !found) {
+      const ip = all.shift();
+      const h = await probe(`http://${ip}:${PORT}`);
+      checked++;
+      if (h && !found) found = ip;
+      $('#olNote').textContent = `Looking on this Wi‑Fi… ${Math.round(checked / 2.53)}%`;
+    }
+  };
+  await Promise.all(Array.from({ length: 24 }, worker));
+  if (found) return moveTo(`http://${found}:${PORT}`, `It's now at ${found}`);
+  done(navigator.onLine === false ? 'The phone is offline. Turn on Wi‑Fi and try again.'
+    : "Couldn't find your PC on this Wi‑Fi. Check the three things above, then tap Try again.");
+}
+
+// arriving from another address: take the pairing and settings along
+(function takeCarry() {
+  const m = location.hash.match(/^#carry=(.+)$/);
+  if (!m) return;
+  try { const data = JSON.parse(decodeURIComponent(m[1])); for (const [k, v] of Object.entries(data)) if (k.startsWith('pd')) localStorage.setItem(k, v); } catch {}
+  history.replaceState(null, '', location.pathname);
+  token = localStorage.getItem('pdToken');
+  hello = JSON.parse(localStorage.getItem('pdHello') || 'null');
+})();
+
+// When this page was opened by number (e.g. 192.168.1.23) and the PC also answers by name,
+// offer the name once: a home-screen shortcut made from the name keeps working when the number changes.
+async function offerName() {
+  if (localStorage.getItem('pdMoved') === '1') {
+    localStorage.removeItem('pdMoved');
+    if (!isIP(location.hostname)) return showTip(`Now connected by name (${location.hostname}). If you use a home-screen shortcut, add this page again so the shortcut keeps working when the PC's address changes.`);
+    return;
+  }
+  if (!isIP(location.hostname) || !hello || !hello.name || localStorage.getItem('pdNameAsked')) return;
+  const base = `http://${hello.name}:${PORT}`;
+  if (!(await probe(base, 2500))) return;      // this phone can't use names on this network: stay on the number
+  localStorage.setItem('pdNameAsked', '1');
+  showTip(`Use your PC's name (${hello.name}) instead of its number, so the deck still finds it if the address changes?`, 'Switch', () => moveTo(base, 'Switching to the name'));
+}
+function showTip(text, action, fn) {
+  $('#tipText').textContent = text;
+  $('#tipGo').hidden = !action; if (action) { $('#tipGo').textContent = action; $('#tipGo').onclick = () => { $('#tip').hidden = true; fn(); }; }
+  $('#tip').hidden = false;
+}
+$('#tipClose').onclick = () => { $('#tip').hidden = true; };
 
 // ---------- model helpers ----------
 function currentPage() {
