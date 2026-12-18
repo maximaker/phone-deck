@@ -172,29 +172,47 @@ function render() {
   grid.classList.toggle('editing', editing);
   grid.style.setProperty('--cols', settings.cols);
   grid.style.setProperty('--rows', settings.rows);
+  delete grid.append;
   grid.innerHTML = '';
   $('#editHint').hidden = !editing;
   levelViews = [];
 
-  // Lay the items out in fixed screens of cols x rows. Sliders and dials take a whole row.
+  // Pack the items into fixed screens of cols x rows. Each item has a size (1x1, 2x1, 1x2, 2x2);
+  // sliders and dials take a whole row. Items go in list order into the first free spot of the
+  // current screen; when one does not fit, a new screen starts.
+  const { cols, rows } = settings;
+  const sizeOf = it => {
+    if (it.back || it.add) return [1, 1];
+    if (it.wide) return [cols, 1];
+    const [w, h] = (it.b.size || '1x1').split('x').map(Number);
+    return [Math.min(w || 1, cols), Math.min(h || 1, rows)];
+  };
   const items = list.map((b, i) => ({ b, i, wide: b.kind === 'slider' || b.kind === 'dial' }));
   if (editing) items.push({ add: true });
   const screens = [];
-  let cur, row, col;
-  const newScreen = () => { cur = []; screens.push(cur); row = 0; col = 0; if (path.length) { cur.push({ back: true }); col = 1; } };
+  let cur, occ;
+  const fits = (r, c, w, h) => { if (r + h > rows || c + w > cols) return false; for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (occ[y][x]) return false; return true; };
+  const put = (it, r, c, w, h) => { for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) occ[y][x] = true; Object.assign(it, { r, c, w, h }); cur.push(it); };
+  const spot = (w, h) => { for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (fits(r, c, w, h)) return [r, c]; return null; };
+  const newScreen = () => { cur = []; screens.push(cur); occ = Array.from({ length: rows }, () => Array(cols).fill(false)); if (path.length) put({ back: true }, 0, 0, 1, 1); };
   newScreen();
   for (const it of items) {
-    if (it.wide && col > 0) { row++; col = 0; }
-    if (row >= settings.rows) { newScreen(); if (it.wide && col > 0) { row++; col = 0; } }
-    cur.push(it);
-    if (it.wide) { row++; col = 0; } else if (++col >= settings.cols) { row++; col = 0; }
+    const [w, h] = sizeOf(it);
+    let at = spot(w, h);
+    if (!at) { newScreen(); at = spot(w, h) || [0, 0]; }
+    put(it, at[0], at[1], w, h);
   }
   const where = page.id + '/' + path.join('.');
   if (where !== screenOf) { screenOf = where; screen = 0; }
   screenCount = screens.length;
   screen = Math.min(screen, screenCount - 1);
 
+  const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); return el; };
+  // while laying out this screen, everything appended to the grid goes onto its packed cells
+  let curIt;
+  grid.append = el => Element.prototype.append.call(grid, place(el, curIt));
   for (const it of screens[screen]) {
+    curIt = it;
     if (it.back) {
       const back = tile({ icon: 'arrow-left', label: 'Back', color: 'back' });
       bindPress(back, { onTap: () => { path.pop(); render(); } });
@@ -210,6 +228,19 @@ function render() {
     if (b.kind === 'dial') { grid.append(dialTile(b, list, i)); continue; }
     const t = tile(b);
     t.dataset.i = i;
+    if (editing) {
+      const rz = document.createElement('button');
+      rz.className = 'rz'; rz.setAttribute('aria-label', 'Change size');
+      rz.addEventListener('pointerdown', e => e.stopPropagation());
+      rz.onclick = e => {
+        e.stopPropagation();
+        const order = ['1x1', '2x1', '1x2', '2x2'];
+        const next = order[(order.indexOf(b.size || '1x1') + 1) % 4];
+        if (next === '1x1') delete b.size; else b.size = next;
+        haptic(8); saveCfg(); render();
+      };
+      t.append(rz);
+    }
     bindPress(t, {
       onTap: () => {
         if (editing) return openEditor(list, i);
@@ -223,6 +254,7 @@ function render() {
     grid.append(t);
   }
 
+  delete grid.append;
   fitGrid();
   const dots = $('#dots');
   dots.hidden = screenCount < 2;
@@ -420,7 +452,7 @@ async function pressToggle(t, b) {
 
 // ---------- touch: tap, long press, drag to reorder ----------
 function bindPress(el, { onTap, onLong, drag }) {
-  let sx, sy, timer, moved, long, dragging, target;
+  let sx, sy, timer, moved, long, dragging, target, mode;
   const clear = () => { clearTimeout(timer); el.classList.remove('down'); };
   el.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
@@ -437,9 +469,19 @@ function bindPress(el, { onTap, onLong, drag }) {
       el.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
       const under = document.elementFromPoint(e.clientX, e.clientY);
       const t = under && under.closest('.tile[data-i]');
-      if (target && target !== t) target.classList.remove('drop');
+      if (target && target !== t) target.classList.remove('drop', 'merge');
       target = t && t !== el ? t : null;
-      if (target) target.classList.add('drop');
+      if (target) {
+        // middle of a button = make a group (or put it in the folder); near the edge = reorder
+        const r = target.getBoundingClientRect();
+        const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+        const middle = fx > .25 && fx < .75 && fy > .25 && fy < .75;
+        const next = middle && !target.classList.contains('wide') ? 'merge' : 'drop';
+        if (next !== mode) haptic(next === 'merge' ? 12 : 4);
+        mode = next;
+        target.classList.toggle('merge', mode === 'merge');
+        target.classList.toggle('drop', mode === 'drop');
+      }
     }
   });
   const end = cancelled => {
@@ -447,13 +489,16 @@ function bindPress(el, { onTap, onLong, drag }) {
     clear();
     if (dragging) {
       el.classList.remove('dragging'); el.style.transform = '';
+      if (target) target.classList.remove('drop', 'merge');
       if (target && !cancelled) {
-        target.classList.remove('drop');
         const to = Number(target.dataset.i);
-        const [item] = drag.list.splice(drag.i, 1);
-        drag.list.splice(to, 0, item);
-        haptic(15);
-        saveCfg();
+        if (mode === 'merge') mergeInto(drag.list, drag.i, to);
+        else {
+          const [item] = drag.list.splice(drag.i, 1);
+          drag.list.splice(to, 0, item);
+          haptic(15);
+          saveCfg();
+        }
       }
     } else if (!cancelled && !moved && !long && onTap) onTap();
     sx = undefined;
@@ -461,6 +506,24 @@ function bindPress(el, { onTap, onLong, drag }) {
   el.addEventListener('pointerup', () => end(false));
   el.addEventListener('pointercancel', () => end(true));
   el.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+// Drop a button on another: the two become a group (a folder). Drop it on a folder: it goes inside.
+function mergeInto(list, from, to) {
+  const before = JSON.stringify(list);
+  const undo = async () => { list.splice(0, list.length, ...JSON.parse(before)); await saveCfg(); };
+  const a = list[from], b = list[to];
+  if (b.folder) {
+    list.splice(from, 1);
+    b.buttons.push(a);
+    toast(`Moved into “${b.label}”`, undo);
+  } else {
+    list[to] = { label: 'Group', icon: 'folder', color: b.color || 'slate', folder: true, autoBack: false, size: b.size, buttons: [b, a] };
+    list.splice(from, 1);
+    toast('Made a group. Tap it to rename.', undo);
+  }
+  haptic([12, 40, 12]);
+  saveCfg();
 }
 
 // swipe left/right on the grid to change page
@@ -475,6 +538,7 @@ function bindPress(el, { onTap, onLong, drag }) {
     if (sx === undefined || editing) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
     sx = undefined;
+    if (Math.abs(dy) > 70 && Math.abs(dx) < 50) { showBar(dy > 0); return; }
     if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
     haptic(8);
     // first move between this page's screens, then on to the next page
@@ -489,7 +553,7 @@ function bindPress(el, { onTap, onLong, drag }) {
 
 // ---------- header ----------
 $('#editBtn').onclick = async () => {
-  editing = !editing;
+  editing = !editing; showBar(editing);
   $('#editBtn').classList.toggle('active', editing);
   $('#editBtn').textContent = editing ? 'Done' : 'Edit';
   if (!editing) { try { cfg = await api('/api/config'); } catch {} }
@@ -515,6 +579,7 @@ function showKind() {
   $('#folderBox').hidden = k !== 'folder';
   $('#sliderBox').hidden = k !== 'slider';
   $('#dialBox').hidden = k !== 'dial';
+  $('#sizeBox').hidden = k === 'slider' || k === 'dial';
   $('#edDo').required = k === 'button' || k === 'toggle';
   $('#edLeft').required = $('#edRight').required = k === 'dial';
   $('#kindHint').textContent = {
@@ -564,6 +629,7 @@ function openEditor(list, index) {
   $('#edLeft').value = b.left || ''; $('#edRight').value = b.right || '';
   // a folder with things in it can't turn into a button
   document.querySelectorAll('input[name=kind]').forEach(r => { r.disabled = !!(b.folder && b.buttons && b.buttons.length); });
+  (document.querySelector(`input[name=size][value="${b.size || '1x1'}"]`) || {}).checked = true;
   $('#edLabel').value = b.label; $('#edIcon').value = b.icon || '';
   (document.querySelector(`input[name=color][value=${b.color || 'slate'}]`) || document.querySelector('input[name=color]')).checked = true;
   $('#edDo').value = b.do || '';
@@ -608,6 +674,8 @@ $('#editForm').onsubmit = async e => {
     icon: $('#edIcon').value.trim(),
     color: document.querySelector('input[name=color]:checked').value,
   };
+  const size = document.querySelector('input[name=size]:checked').value;
+  if (size !== '1x1' && k !== 'slider' && k !== 'dial') b.size = size;
   if (isIconName(b.icon) && ICONS && !ICONS.has(b.icon)) { $('#edErr').textContent = `There is no icon called “${b.icon}”. Pick one from the list.`; return; }
   const checkKeys = async (v, what) => {
     const { error } = await api('/api/check', { do: v });
@@ -827,5 +895,14 @@ new ResizeObserver(fitGrid).observe($('#grid'));
 const applyLabels = () => document.body.classList.toggle('no-labels', !settings.labels);
 $('#setLabels').onchange = e => { settings.labels = e.target.checked; localStorage.setItem('pdLabels', e.target.checked ? '1' : '0'); applyLabels(); };
 applyLabels();
+
+// top bar (status, settings, Edit, page tabs): hidden by default, pull down to show, push up or wait to hide
+let barTimer;
+function showBar(on) {
+  clearTimeout(barTimer);
+  document.body.classList.toggle('bar', on);
+  if (on) { haptic(8); barTimer = setTimeout(() => { if (!editing && !document.querySelector('dialog[open]')) showBar(false); }, 6000); }
+}
+document.addEventListener('pointerdown', e => { if (e.target.closest('header, #tabs') && document.body.classList.contains('bar')) showBar(true); }, true);
 
 if (token) start(); else showPair();

@@ -8,7 +8,7 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <title>Phone Deck</title>
-<link rel="stylesheet" href="/style.css?v=14">
+<link rel="stylesheet" href="/style.css?v=15">
 </head>
 <body>
 <section id="pair" hidden>
@@ -91,6 +91,15 @@
     <div id="folderBox" hidden>
       <label class="check"><input type="checkbox" id="edAutoBack"> Go back after a button inside is pressed</label>
     </div>
+    <div id="sizeBox">
+      <span class="glabel">Size</span>
+      <div class="seg sizes">
+        <label><input type="radio" name="size" value="1x1" checked><i class="sz s11"></i>1×1</label>
+        <label><input type="radio" name="size" value="2x1"><i class="sz s21"></i>Wide</label>
+        <label><input type="radio" name="size" value="1x2"><i class="sz s12"></i>Tall</label>
+        <label><input type="radio" name="size" value="2x2"><i class="sz s22"></i>Big</label>
+      </div>
+    </div>
     <label id="moveRow">Put it in <select id="edWhere"></select></label>
     <p id="edErr" class="err"></p>
     <div class="row">
@@ -146,6 +155,6 @@
     </div>
   </form>
 </dialog>
-<script src="/app.js?v=14"></script>
+<script src="/app.js?v=15"></script>
 </body>
 </html>

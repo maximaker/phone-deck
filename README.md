@@ -23,6 +23,8 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Sliders** (full width): PC volume or laptop screen brightness, showing the real level. Tap the icon to mute.
 - **Dials** (full width): drag left/right and each notch sends a key (or tap a side for one step). Good for zoom, seeking, undo/redo, an app's own volume keys.
 - **Screens**: every page is split into screens of the grid you choose (⚙ → Grid, 2–6 across × 2–8 down). Swipe to the next screen, then to the next page; dots show where you are.
+- **Groups and sizes**: in Edit mode, drop a button on the middle of another to group them (or into a folder); drop near an edge to reorder. Buttons and groups can be 1×1, wide, tall or big (2×2): the corner handle cycles sizes, or pick one in the editor.
+- **Top bar**: hidden by default; pull down on the buttons to show it, push up (or wait 6 s) to hide.
 - **Toggles**: buttons that remember on/off and light up when on; they can send different keys for on and off.
 - **Quiet mode**: after 5 s without a touch, the header, tabs and dots fade to 10% (the first tap on them only wakes them).
 - **⚙ Settings**: grid size, show or hide labels, keep the screen on, vibration, unpair.
