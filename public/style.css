@@ -360,3 +360,17 @@ body:not(.bar) #tabs { padding-bottom: 10px; }
 /* buttons square in any orientation */
 #grid { grid-template-columns: repeat(var(--cols), var(--colw, minmax(0, 1fr))); justify-content: center; }
 @media (orientation: landscape) { #grid { grid-template-columns: repeat(var(--cols), var(--colw, minmax(0, 1fr))); } }
+
+/* corners scale with the button so small buttons stay squarish, not round */
+.tile { border-radius: min(var(--r), 22cqmin); }
+/* dials in short rows: keep the name pill centred and inside */
+.dial { flex-direction: row; align-items: stretch; }
+.dial .dl-label, .dial .dl-label .lb { margin: 0; }
+.dial .dl-label { max-height: calc(100% - 8px); }
+@container (max-height: 72px) {
+  .dl-label { padding: 2px 10px; gap: 6px; }
+  .dl-label .ic.lu { width: 18px; height: 18px; }
+  .dl-label .lb { font-size: 13px; }
+  .dl-arrow .ic.lu { width: 20px; height: 20px; }
+  .dl-ticks { inset: 6px 0; }
+}
