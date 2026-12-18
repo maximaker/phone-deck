@@ -35,26 +35,10 @@ function Stop-Deck {
   }
 }
 
-# icon: a 2x2 keypad, coloured when running, grey when stopped
-function New-DeckIcon([bool]$on) {
-  $bmp = New-Object Drawing.Bitmap 32, 32
-  $g = [Drawing.Graphics]::FromImage($bmp)
-  $g.SmoothingMode = 'AntiAlias'
-  $cols = if ($on) { '#3B82F6', '#8B5CF6', '#22A06B', '#F08A24' } else { '#6B7280', '#6B7280', '#6B7280', '#6B7280' }
-  $i = 0
-  foreach ($p in @(@(2, 2), @(17, 2), @(2, 17), @(17, 17))) {
-    $path = New-Object Drawing.Drawing2D.GraphicsPath
-    $r = 4; $x = $p[0]; $y = $p[1]; $s = 13
-    $path.AddArc($x, $y, $r * 2, $r * 2, 180, 90); $path.AddArc($x + $s - $r * 2, $y, $r * 2, $r * 2, 270, 90)
-    $path.AddArc($x + $s - $r * 2, $y + $s - $r * 2, $r * 2, $r * 2, 0, 90); $path.AddArc($x, $y + $s - $r * 2, $r * 2, $r * 2, 90, 90)
-    $path.CloseFigure()
-    $g.FillPath((New-Object Drawing.SolidBrush ([Drawing.ColorTranslator]::FromHtml($cols[$i++]))), $path)
-  }
-  $g.Dispose()
-  [Drawing.Icon]::FromHandle($bmp.GetHicon())
-}
-$iconOn = New-DeckIcon $true
-$iconOff = New-DeckIcon $false
+# icon: the Phone Deck logo, in colour when running, grey when stopped
+$small = [Windows.Forms.SystemInformation]::SmallIconSize
+$iconOn  = New-Object Drawing.Icon ((Join-Path $dir 'brand\tray-on.ico'), $small)
+$iconOff = New-Object Drawing.Icon ((Join-Path $dir 'brand\tray-off.ico'), $small)
 
 $tray = New-Object Windows.Forms.NotifyIcon
 $menu = New-Object Windows.Forms.ContextMenuStrip

@@ -13,16 +13,10 @@ Copy-Item (Join-Path $root 'public') $stage -Recurse
 Push-Location $stage; npm install --omit=dev --no-audit --no-fund --silent | Out-Null; Pop-Location
 Copy-Item (Get-Command node).Source (Join-Path $stage 'node\node.exe')
 
-# icon (same 2x2 keypad as the tray)
-Add-Type -AssemblyName System.Drawing
-$bmp = New-Object Drawing.Bitmap 64, 64; $g = [Drawing.Graphics]::FromImage($bmp); $g.SmoothingMode = 'AntiAlias'
-$i = 0; foreach ($p in @(@(4,4), @(34,4), @(4,34), @(34,34))) {
-  $c = @('#3B82F6', '#8B5CF6', '#22A06B', '#F08A24')[$i++]
-  $path = New-Object Drawing.Drawing2D.GraphicsPath; $x = $p[0]; $y = $p[1]; $s = 26; $r = 7
-  $path.AddArc($x, $y, $r*2, $r*2, 180, 90); $path.AddArc($x+$s-$r*2, $y, $r*2, $r*2, 270, 90)
-  $path.AddArc($x+$s-$r*2, $y+$s-$r*2, $r*2, $r*2, 0, 90); $path.AddArc($x, $y+$s-$r*2, $r*2, $r*2, 90, 90); $path.CloseFigure()
-  $g.FillPath((New-Object Drawing.SolidBrush ([Drawing.ColorTranslator]::FromHtml($c))), $path) }
-$ico = [Drawing.Icon]::FromHandle($bmp.GetHicon()); $fs = [IO.File]::Create((Join-Path $stage 'phone-deck.ico')); $ico.Save($fs); $fs.Close()
+# icons: the logo (app icon for shortcuts and Apps & features, tray icons for running/stopped)
+Copy-Item (Join-Path $root 'brand\phone-deck.ico') $stage
+New-Item -ItemType Directory -Force (Join-Path $stage 'brand') | Out-Null
+Copy-Item (Join-Path $root 'brand\tray-on.ico'), (Join-Path $root 'brand\tray-off.ico') (Join-Path $stage 'brand')
 
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $pack 'app.zip') -CompressionLevel Optimal
 Copy-Item (Join-Path $PSScriptRoot 'install.ps1') $pack

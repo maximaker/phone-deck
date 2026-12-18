@@ -23,6 +23,15 @@ cp "$ROOT"/{server.js,helper-mac.js,package.json,package-lock.json,config.defaul
 cp -R "$ROOT/public" "$R/app/"
 (cd "$R/app" && npm install --omit=dev --no-audit --no-fund --silent)
 
+echo "Icons..."
+cp "$ROOT/brand/menubar.png" "$R/menubar.png"; cp "$ROOT/brand/menubar@2x.png" "$R/menubar@2x.png"
+mkdir -p "$OUT/tmp/AppIcon.iconset"
+for s in 16 32 128 256 512; do
+  sips -z $s $s "$ROOT/brand/app-icon-1024.png" --out "$OUT/tmp/AppIcon.iconset/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s*2)) $((s*2)) "$ROOT/brand/app-icon-1024.png" --out "$OUT/tmp/AppIcon.iconset/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns "$OUT/tmp/AppIcon.iconset" -o "$R/AppIcon.icns"
+
 VERSION=$(node -p "require('$ROOT/package.json').version")
 cat > "$C/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -32,6 +41,7 @@ cat > "$C/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>Phone Deck</string>
   <key>CFBundleIdentifier</key><string>app.phonedeck.mac</string>
   <key>CFBundleExecutable</key><string>Phone Deck</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>

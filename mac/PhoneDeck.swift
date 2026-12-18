@@ -56,7 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func refresh() {
     let on = server?.isRunning == true
-    let img = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "Phone Deck")
+    let img = NSImage(contentsOf: res.appendingPathComponent("menubar.png")) ?? NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "Phone Deck")
+    img?.size = NSSize(width: 18, height: 18)
     img?.isTemplate = true
     item.button?.image = img
     item.button?.appearsDisabled = !on

@@ -1,8 +1,28 @@
-# Phone Deck
+<p align="center"><img src="brand/app-icon-1024.png" width="128" alt="Phone Deck logo"></p>
 
-Your Android phone as a Stream Deck for this PC, over home Wi‑Fi. The buttons change to match the app in front (Chrome, VS Code, …).
+<h1 align="center">Phone Deck</h1>
 
-## Start
+<p align="center"><b>Turn your phone into a free Stream Deck.</b><br>
+Big, colourful shortcut buttons on your phone that press keys on your PC, over your home Wi‑Fi.<br>
+The buttons change to match the app you are using (Chrome, VS Code, Spotify, …).</p>
+
+<p align="center"><a href="https://github.com/maximaker/phone-deck/releases/latest"><b>Download for Windows</b></a></p>
+
+- **No app to install on the phone:** open a web page, scan a QR code, done (Android; iPhone browsers work too).
+- **Buttons, toggles, folders, sliders and dials:** volume, zoom, tab switching, seeking, undo/redo.
+- **Your layout, your grid:** pick 2–6 × 2–8 buttons per screen, drag to reorder, drop one on another to make a group.
+- **Private:** works only on your home network, each phone pairs once with a PIN; nothing goes to the internet.
+- **Free and open source.** Windows today; a Mac version is in the repo but still untested.
+
+## Install (Windows)
+1. Download **PhoneDeckSetup.exe** from the [latest release](https://github.com/maximaker/phone-deck/releases/latest) and run it.
+   It is not code-signed, so Windows may say "Windows protected your PC": choose **More info → Run anyway**.
+2. The pairing page opens. Scan the QR code with your phone (same Wi‑Fi) and type the PIN.
+3. If Windows asks to allow it on your network, choose **Allow** (private networks).
+
+Phone Deck then lives in the tray by the clock: right-click it to pair another phone, stop, restart or quit.
+
+## Run from source
 - First time: `npm install`
 - Start with Windows (hidden): `powershell -File install-startup.ps1` (undo: `-Remove`)
 - Or by hand: `npm start`
