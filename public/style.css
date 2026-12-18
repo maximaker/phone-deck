@@ -357,3 +357,6 @@ body:not(.bar) header, body:not(.bar) #tabs {
 body:not(.bar) header { padding-top: calc(10px + env(safe-area-inset-top)); }
 body:not(.bar) #tabs { padding-bottom: 10px; }
 #grid { padding-top: calc(18px + env(safe-area-inset-top)); }
+/* buttons square in any orientation */
+#grid { grid-template-columns: repeat(var(--cols), var(--colw, minmax(0, 1fr))); justify-content: center; }
+@media (orientation: landscape) { #grid { grid-template-columns: repeat(var(--cols), var(--colw, minmax(0, 1fr))); } }

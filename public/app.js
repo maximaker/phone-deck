@@ -170,8 +170,8 @@ function render() {
 
   const grid = $('#grid');
   grid.classList.toggle('editing', editing);
-  grid.style.setProperty('--cols', settings.cols);
-  grid.style.setProperty('--rows', settings.rows);
+  grid.style.setProperty('--cols', dims().cols);
+  grid.style.setProperty('--rows', dims().rows);
   delete grid.append;
   grid.innerHTML = '';
   $('#editHint').hidden = !editing;
@@ -180,7 +180,7 @@ function render() {
   // Pack the items into fixed screens of cols x rows. Each item has a size (1x1, 2x1, 1x2, 2x2);
   // sliders and dials take a whole row. Items go in list order into the first free spot of the
   // current screen; when one does not fit, a new screen starts.
-  const { cols, rows } = settings;
+  const { cols, rows } = dims();
   const sizeOf = it => {
     if (it.back || it.add) return [1, 1];
     if (it.wide) return [cols, 1];
@@ -880,7 +880,7 @@ function fitGrid() {
   const w = g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const h = g.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   if (w <= 0 || h <= 0) return;
-  const { cols, rows } = settings, GAP = 14, MAX_GAP = 28;
+  const { cols, rows } = dims(), GAP = 14, MAX_GAP = 28;
   // Buttons are as wide as the screen allows and never taller than wide.
   const colW = (w - (cols - 1) * GAP) / cols;
   const rowH = Math.max(44, Math.min((h - (rows - 1) * GAP) / rows, colW));
@@ -888,6 +888,8 @@ function fitGrid() {
   const rowGap = rows > 1 ? Math.max(GAP, Math.min(MAX_GAP, (h - rows * rowH) / (rows - 1))) : GAP;
   g.style.setProperty('--rgap', rowGap + 'px');
   g.style.setProperty('--rowh', rowH + 'px');
+  // landscape: rows are the short side, so columns shrink to match and the grid sits in the middle
+  g.style.setProperty('--colw', Math.min(colW, Math.max(rowH, 44)) + 'px');
 }
 new ResizeObserver(fitGrid).observe($('#grid'));
 
@@ -904,5 +906,11 @@ function showBar(on) {
   if (on) { haptic(8); barTimer = setTimeout(() => { if (!editing && !document.querySelector('dialog[open]')) showBar(false); }, 6000); }
 }
 document.addEventListener('pointerdown', e => { if (e.target.closest('header, #tabs') && document.body.classList.contains('bar')) showBar(true); }, true);
+
+// the grid turns with the phone: 3 x 5 upright is 5 x 3 sideways
+const landscape = () => innerWidth > innerHeight;
+function dims() { return landscape() ? { cols: settings.rows, rows: settings.cols } : { cols: settings.cols, rows: settings.rows }; }
+let wasLandscape = landscape();
+addEventListener('resize', () => { if (landscape() !== wasLandscape) { wasLandscape = landscape(); render(); } });
 
 if (token) start(); else showPair();
