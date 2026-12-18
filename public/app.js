@@ -222,6 +222,7 @@ function render() {
     grid.append(t);
   }
 
+  fitGrid();
   const dots = $('#dots');
   dots.hidden = screenCount < 2;
   dots.innerHTML = '';
@@ -800,5 +801,19 @@ document.addEventListener('pointerdown', e => {
   }
 }, true);
 wake();
+
+// Rows fill the screen but never get taller than a button is wide (square, like Stream Deck keys);
+// spare height is split above and below the grid.
+function fitGrid() {
+  const g = $('#grid'), cs = getComputedStyle(g);
+  const w = g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const h = g.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  if (w <= 0 || h <= 0) return;
+  const gap = parseFloat(cs.rowGap) || 14;
+  const colW = (w - (settings.cols - 1) * gap) / settings.cols;
+  const fill = (h - (settings.rows - 1) * gap) / settings.rows;
+  g.style.setProperty('--rowh', Math.max(44, Math.min(fill, colW)) + 'px');
+}
+new ResizeObserver(fitGrid).observe($('#grid'));
 
 if (token) start(); else showPair();
