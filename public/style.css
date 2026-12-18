@@ -336,3 +336,5 @@ header, #tabs { transition: max-height .32s cubic-bezier(.2,.9,.3,1.15), opacity
 body:not(.bar) header, body:not(.bar) #tabs { transform: translateY(-14px); transition-duration: .2s; transition-timing-function: ease-in; transition-delay: 0s; }
 body:not(.bar)::before { transition: opacity .2s; }
 @media (prefers-reduced-motion: reduce) { header, #tabs { transition: opacity .15s !important; transform: none !important; } }
+/* the grid handles every gesture itself (swipes, drags); stops Chrome from taking vertical swipes as scrolling */
+#grid { touch-action: none; }
