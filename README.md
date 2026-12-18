@@ -9,9 +9,10 @@ The buttons change to match the app you are using (Chrome, VS Code, Spotify, …
 <p align="center"><a href="https://github.com/maximaker/phone-deck/releases/latest"><b>Download for Windows</b></a> · <a href="https://maximaker.github.io/phone-deck/">Website and demo</a></p>
 
 - **No app to install on the phone:** open a web page, scan a QR code, done (Android; iPhone browsers work too).
-- **Macros:** chain key combos, typed text, links and pauses, built step by step on the phone.
+- **Macros:** chain key combos, typed text, links and pauses, built step by step on the phone (add, reorder, record keys).
 - **Buttons, toggles, folders, sliders and dials:** volume, zoom, tab switching, seeking, undo/redo.
 - **Your layout, your grid:** pick 2–6 × 2–8 buttons per screen, drag to reorder, drop one on another to make a group.
+- **Finds your PC again:** if the PC is off or its address changes, a status card says what to check, and **Find my PC** reconnects by name or by searching your Wi‑Fi, with no re-pairing.
 - **Private:** works only on your home network, each phone pairs once with a PIN; nothing goes to the internet.
 - **Free and open source.** Windows today; a Mac version is in the repo but still untested.
 
@@ -33,12 +34,22 @@ Phone Deck then lives in the tray by the clock: right-click it to pair another p
 2. Scan the QR with the phone (same Wi‑Fi), type the PIN. The phone remembers it.
 3. Chrome menu ⋮ → **Add to Home screen** to get an app icon.
 
+The pairing page also shows a **name link** (`http://<your-pc>.local:8777/`). It keeps working when the router gives the PC a new address. If the phone can use it, the deck offers once to switch to it; add the page to the home screen again afterwards.
+
 To unpair every phone, delete `tokens.json` and restart.
+
+## When the PC can't be reached
+- The buttons dim and a card at the bottom shows **Reconnecting to your PC…** with when it last connected. Short blips stay a quiet line.
+- After 6 s it becomes **Can't reach your PC** with three things to check (PC awake, same Wi‑Fi, Phone Deck in the tray), **Try again** and **Find my PC**. If the phone itself is offline, it says so.
+- **Find my PC** tries the PC's name, then every address on the Wi‑Fi, and moves the deck to the PC that answers (each PC has its own id), keeping the pairing and settings.
+- Taps made while offline are dropped, not sent later. When the PC is back, the deck reconnects by itself and says so.
+- A phone browser can't open the page at all while the PC is unreachable, so a home-screen shortcut then shows the browser's error. The name link, or a fixed address for the PC (DHCP reservation in the router), avoids that.
 
 ## Using it
 - **Tap** a button to send it. **Long-press** any button to edit it right away.
 - **Swipe left/right** on the buttons to change page; tap **Auto** to follow the app in front again.
 - **Folders** hold more buttons (and other folders). Tap to open, **Back** or the path at the top to leave. A folder can go back by itself after a button inside is pressed.
+- **Macros**: in the button editor, add steps (**Keys**, **Text**, **Open**, **Pause**), reorder or delete them, or switch to *As text* to type them.
 - **Edit** mode: tap a button to change it, drag to reorder, **＋** to add a button or folder, tap a page name to rename it or change its apps, **＋ Page** for a new page. Deleting shows **Undo**.
 - **Record keys**: in the button editor, tap *Record keys from the PC keyboard* and press the combo on the PC.
 - **Sliders** (full width): PC volume or laptop screen brightness, showing the real level. Tap the icon to mute.
@@ -71,6 +82,7 @@ Key names: letters, digits, `f1`–`f24`, `enter esc tab space backspace delete 
 - Only phones on your home network (private IP addresses) are answered, and each needs the PIN once. Five wrong PINs and the PIN changes.
 - Keys can't reach apps running as administrator unless Phone Deck runs as administrator too.
 - Port: 8777 (set `PORT` to change).
+- `/api/hello` answers without pairing (home network only) with the PC's id, name and address, so a phone can find it again.
 
 ## Tray icon
 
