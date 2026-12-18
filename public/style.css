@@ -304,3 +304,10 @@ dialog::backdrop { background: rgba(5,6,8,.65); backdrop-filter: blur(3px); }
 .tile.toggle.on { box-shadow: inset 0 0 0 2px var(--acc), inset 0 1px 0 rgba(255,255,255,.18), 0 10px 26px -8px var(--c1); }
 /* rows: square at most, sized by fitGrid(); the grid itself takes the leftover height */
 #grid { min-height: 0; grid-template-rows: repeat(var(--rows), var(--rowh, minmax(0, 1fr))); align-content: center; }
+/* spare height: wider gaps first (set by fitGrid), then empty space above; buttons sit low, near the thumb */
+#grid { gap: var(--g, var(--gap)); align-content: end; }
+#grid { column-gap: var(--gap); row-gap: var(--rgap, var(--gap)); }
+/* labels off: icon only, a touch bigger (sliders and dials keep their names) */
+body.no-labels .tile:not(.wide) .lb { display: none; }
+body.no-labels .tile:not(.wide) .ic.lu { width: 34px; height: 34px; }
+body.no-labels .tile:not(.wide):not(.lu) .ic { font-size: 34px; }

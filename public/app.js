@@ -16,6 +16,7 @@ const settings = {
   wake: localStorage.getItem('pdWake') === '1',
   haptic: localStorage.getItem('pdHaptic') !== '0',
   fade: localStorage.getItem('pdFade') !== '0',
+  labels: localStorage.getItem('pdLabels') !== '0',
 };
 
 const $ = s => document.querySelector(s);
@@ -378,6 +379,7 @@ function tile(b) {
     t.insertAdjacentHTML('beforeend', '<span class="led" aria-hidden="true"></span>');
   }
   setIcon(t.querySelector('.ic'), b.icon, b.folder ? 'folder' : 'circle');
+  t.setAttribute('aria-label', b.label); // keeps its name when labels are hidden
   t.querySelector('.lb').textContent = b.label;
   if (b.folder) {
     const n = document.createElement('span');
@@ -731,6 +733,7 @@ $('#setBtn').onclick = () => {
   $('#setWake').checked = settings.wake;
   $('#setHaptic').checked = settings.haptic;
   $('#setFade').checked = settings.fade;
+  $('#setLabels').checked = settings.labels;
   $('#settings').showModal();
 };
 // grid size: columns 2-6, rows 2-8
@@ -809,11 +812,20 @@ function fitGrid() {
   const w = g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const h = g.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   if (w <= 0 || h <= 0) return;
-  const gap = parseFloat(cs.rowGap) || 14;
-  const colW = (w - (settings.cols - 1) * gap) / settings.cols;
-  const fill = (h - (settings.rows - 1) * gap) / settings.rows;
-  g.style.setProperty('--rowh', Math.max(44, Math.min(fill, colW)) + 'px');
+  const { cols, rows } = settings, GAP = 14, MAX_GAP = 28;
+  // Buttons are as wide as the screen allows and never taller than wide.
+  const colW = (w - (cols - 1) * GAP) / cols;
+  const rowH = Math.max(44, Math.min((h - (rows - 1) * GAP) / rows, colW));
+  // Spare height first spaces the rows apart (up to 28px); anything left stays above the grid.
+  const rowGap = rows > 1 ? Math.max(GAP, Math.min(MAX_GAP, (h - rows * rowH) / (rows - 1))) : GAP;
+  g.style.setProperty('--rgap', rowGap + 'px');
+  g.style.setProperty('--rowh', rowH + 'px');
 }
 new ResizeObserver(fitGrid).observe($('#grid'));
+
+// labels on/off
+const applyLabels = () => document.body.classList.toggle('no-labels', !settings.labels);
+$('#setLabels').onchange = e => { settings.labels = e.target.checked; localStorage.setItem('pdLabels', e.target.checked ? '1' : '0'); applyLabels(); };
+applyLabels();
 
 if (token) start(); else showPair();
