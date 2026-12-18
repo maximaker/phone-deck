@@ -198,3 +198,10 @@ footer { padding: 0 var(--pad) 48px; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
 }
+
+/* darker tile fills so white labels pass contrast */
+.t.blue { background: linear-gradient(160deg, #3574e0, #2459c2); }
+.t.purple { background: linear-gradient(160deg, #7c52e0, #5f35c8); }
+.t.green { background: linear-gradient(160deg, #1d8a5c, #146b46); }
+.t.red { background: linear-gradient(160deg, #cf4544, #a92e30); }
+.t.orange { background: linear-gradient(160deg, #c96812, #a8540c); }
