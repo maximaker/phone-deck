@@ -63,6 +63,7 @@ $('#pairForm').onsubmit = async e => {
   try {
     const { token: t } = await api('/api/pair', { pin: $('#pin').value });
     token = t; localStorage.setItem('pdToken', t);
+    rememberPC();
     start();
   } catch (err) { $('#pairErr').textContent = err.message; }
 };
@@ -113,9 +114,87 @@ async function sayHello() {
     const h = await (await fetch('/api/hello', { cache: 'no-store' })).json();
     if (h.app !== 'phone-deck') return;
     hello = h; localStorage.setItem('pdHello', JSON.stringify(h));
+    rememberPC();
     offerName();
   } catch {}
 }
+// ---------- several PCs ----------
+// Each PC serves its own copy of this app, so switching PCs means opening the other PC's address.
+// The list of PCs and each one's pairing travel along (see moveTo / takeCarry).
+const pcs = () => JSON.parse(localStorage.getItem('pdPCs') || '{}');
+function rememberPC() {
+  if (!hello || !token) return;
+  const all = pcs();
+  all[hello.id] = { name: hello.pc || hello.name, base: location.origin, token };
+  localStorage.setItem('pdPCs', JSON.stringify(all));
+  $('#pcSwitch').hidden = Object.keys(all).length < 2;
+}
+function switchPC(id, base) {
+  const all = pcs();
+  const keep = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('pd')) keep[k] = localStorage.getItem(k); }
+  delete keep.pdHello; delete keep.pdPinned; delete keep.pdNameAsked;
+  keep.pdToken = (all[id] && all[id].token) || '';
+  location.href = base + '/#carry=' + encodeURIComponent(JSON.stringify(keep));
+}
+// any Phone Deck on this Wi-Fi (not only ours): used by "Find other PCs"
+async function scanAll(onHit, onProgress) {
+  const here = location.hostname;
+  const last = isIP(here) ? here : hello && hello.ip;
+  if (!last) return;
+  const net = last.split('.').slice(0, 3).join('.');
+  const all = []; for (let i = 1; i < 255; i++) all.push(`${net}.${i}`);
+  let checked = 0;
+  const worker = async () => {
+    while (all.length) {
+      const ip = all.shift();
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 1500);
+      try {
+        const h = await (await fetch(`http://${ip}:${PORT}/api/hello`, { signal: ctl.signal, cache: 'no-store' })).json();
+        if (h && h.app === 'phone-deck') onHit(h, `http://${ip}:${PORT}`);
+      } catch {} finally { clearTimeout(t); }
+      onProgress(++checked / 254);
+    }
+  };
+  await Promise.all(Array.from({ length: 24 }, worker));
+}
+function drawPCs(found = {}) {
+  const ul = $('#pcList'); ul.innerHTML = '';
+  const all = pcs();
+  const rows = Object.entries(all).map(([id, p]) => ({ id, ...p, known: true }));
+  for (const [id, f] of Object.entries(found)) if (!all[id]) rows.push({ id, ...f, known: false });
+  for (const p of rows) {
+    const here = hello && p.id === hello.id;
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="pcname"><b></b><small></small></span>';
+    li.querySelector('b').textContent = p.name;
+    li.querySelector('small').textContent = here ? 'This one' : p.known ? 'Paired' : 'Found on this Wi‑Fi · needs its PIN';
+    if (!here) {
+      const go = document.createElement('button');
+      go.type = 'button'; go.className = 'btn ' + (p.known ? 'ghost' : 'primary');
+      go.textContent = p.known ? 'Switch' : 'Connect';
+      go.onclick = () => switchPC(p.id, p.base);
+      li.append(go);
+      if (p.known) {
+        const x = document.createElement('button');
+        x.type = 'button'; x.className = 'btn ghost icon'; x.setAttribute('aria-label', 'Forget ' + p.name); x.textContent = '×';
+        x.onclick = () => { const a = pcs(); delete a[p.id]; localStorage.setItem('pdPCs', JSON.stringify(a)); drawPCs(found); };
+        li.append(x);
+      }
+    }
+    ul.append(li);
+  }
+  // the PC switcher in the top bar only shows when there is somewhere to switch to
+  $('#pcSwitch').hidden = Object.keys(all).length < 2;
+}
+$('#pcFind').onclick = async () => {
+  const btn = $('#pcFind'); if (btn.disabled) return;
+  btn.disabled = true; const found = {};
+  await scanAll((h, base) => { if (!hello || h.id !== hello.id) { found[h.id] = { name: h.pc || h.name, base }; drawPCs(found); } },
+    p => { btn.textContent = `Looking… ${Math.round(p * 100)}%`; });
+  btn.disabled = false; btn.textContent = 'Find other PCs';
+  if (!Object.keys(found).length) toast('No other PC with Phone Deck on this Wi‑Fi');
+};
+
 function setOnline(on) {
   $('#dot').classList.toggle('on', on);
   $('#grid').classList.toggle('off', !on);
@@ -224,7 +303,8 @@ async function findPC() {
   if (!m) return;
   try { const data = JSON.parse(decodeURIComponent(m[1])); for (const [k, v] of Object.entries(data)) if (k.startsWith('pd')) localStorage.setItem(k, v); } catch {}
   history.replaceState(null, '', location.pathname);
-  token = localStorage.getItem('pdToken');
+  token = localStorage.getItem('pdToken') || null;
+  if (!token) localStorage.removeItem('pdToken');
   hello = JSON.parse(localStorage.getItem('pdHello') || 'null');
 })();
 
@@ -1136,9 +1216,13 @@ document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
 });
 $('#setHaptic').onchange = e => { settings.haptic = e.target.checked; localStorage.setItem('pdHaptic', e.target.checked ? '1' : '0'); haptic(15); };
 $('#setWake').onchange = e => { settings.wake = e.target.checked; localStorage.setItem('pdWake', e.target.checked ? '1' : '0'); keepAwake(settings.wake); };
+$('#pcSwitch').onclick = () => { drawPCs(); $('#settings').showModal(); $('#pcList').scrollIntoView({ block: 'center' }); };
+new MutationObserver(() => { if ($('#settings').open) drawPCs(); }).observe($('#settings'), { attributes: true, attributeFilter: ['open'] });
 $('#setUnpair').onclick = () => {
   if (!confirm('Unpair this phone? You will need a new PIN from the PC.')) return;
-  localStorage.removeItem('pdToken'); token = null; $('#settings').close(); showPair();
+  localStorage.removeItem('pdToken'); token = null;
+  if (hello) { const a = pcs(); delete a[hello.id]; localStorage.setItem('pdPCs', JSON.stringify(a)); }
+  $('#settings').close(); showPair();
 };
 
 // Keep the screen on. The proper API needs HTTPS, so on plain http we play a tiny silent video.

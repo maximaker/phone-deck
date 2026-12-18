@@ -9,7 +9,7 @@
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
-<link rel="stylesheet" href="/style.css?v=32">
+<link rel="stylesheet" href="/style.css?v=33">
 </head>
 <body>
 <section id="pair" hidden>
@@ -35,6 +35,7 @@
   <header class="chrome">
     <div id="status"><span id="dot"></span><span id="appName">…</span></div>
     <button id="fullBtn" class="btn ghost icon" title="Full screen" aria-label="Full screen"><span class="ic lu" style="--i:url(/icons/maximize.svg)"></span></button>
+    <button id="pcSwitch" class="btn ghost icon" title="Switch PC" aria-label="Switch PC" hidden><span class="ic lu" style="--i:url(/icons/monitor-smartphone.svg)"></span></button>
     <button id="setBtn" class="btn ghost icon" title="Settings" aria-label="Settings"><span class="ic lu" style="--i:url(/icons/settings.svg)"></span></button>
     <button id="editBtn" class="btn ghost">Edit</button>
   </header>
@@ -189,6 +190,9 @@
     <label class="check"><input type="checkbox" id="setWake"> Keep the screen on</label>
     <label class="check"><input type="checkbox" id="setHaptic"> Vibrate on tap</label>
     <label class="check"><input type="checkbox" id="setFade"> Fade everything but the buttons when idle</label>
+    <h3 class="subhead">Your PCs</h3>
+    <ul id="pcList" class="pclist"></ul>
+    <button type="button" id="pcFind" class="btn ghost wide">Find other PCs</button>
     <div class="row">
       <button type="button" id="setUnpair" class="btn danger">Unpair this phone</button>
       <span class="grow"></span>
@@ -196,6 +200,6 @@
     </div>
   </form>
 </dialog>
-<script src="/app.js?v=32"></script>
+<script src="/app.js?v=33"></script>
 </body>
 </html>
