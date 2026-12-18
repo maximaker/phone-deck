@@ -22,6 +22,14 @@ function iconNames() {
 
 let config = JSON.parse(fs.readFileSync(CFG, 'utf8'));
 let tokens = fs.existsSync(TOK) ? JSON.parse(fs.readFileSync(TOK, 'utf8')) : [];
+// on/off state of toggle buttons, by button id
+const STATE = path.join(DIR, 'state.json');
+let toggles = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : {};
+function setToggle(id, on) {
+  if (!/^[\w-]{1,40}$/.test(id || '')) return;
+  toggles[id] = !!on;
+  fs.writeFileSync(STATE, JSON.stringify(toggles));
+}
 let pin = newPin();
 let wrongPins = 0;
 
@@ -163,6 +171,7 @@ function checkButtons(list, depth = 0) {
     if (b.folder) { e = checkButtons(b.buttons, depth + 1); if (e) return e; continue; }
     if (b.kind === 'slider') e = TARGET.test(b.target || '') ? null : 'unknown slider target';
     else if (b.kind === 'dial') e = check(b.left || '') || check(b.right || '') || (!b.left || !b.right ? 'needs both directions' : null);
+    else if (b.kind === 'toggle') e = check(b.do || '') || (b.off ? check(b.off) : null) || (!b.id ? 'missing id' : null);
     else e = check(b.do || '');
     if (e) return `${b.label}: ${e}`;
   }
@@ -188,7 +197,7 @@ function pageFor(app) {
   const hit = config.pages.find(p => (p.apps || []).some(x => x.toLowerCase() === a));
   return (hit || config.pages.find(p => !(p.apps || []).length) || config.pages[0] || {}).id || null;
 }
-function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp) }); }
+function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles }); }
 function broadcast() { const s = 'data: ' + state() + '\n\n'; for (const res of clients) res.write(s); }
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000);
 
@@ -242,9 +251,15 @@ const server = http.createServer(async (req, res) => {
         broadcast();
         return json(res, 200, { ok: true });
       }
+      if (p === '/api/toggle' && req.method === 'POST') {
+        const body = await readBody(req); // set the state without sending keys (to resync)
+        setToggle(body.toggle, body.on); broadcast();
+        return json(res, 200, { ok: true });
+      }
       if (p === '/api/press' && req.method === 'POST') {
         const body = await readBody(req);
         await run(body.do || '');
+        if (body.toggle) { setToggle(body.toggle, body.on); broadcast(); }
         return json(res, 200, { ok: true });
       }
       if (p === '/api/level') {

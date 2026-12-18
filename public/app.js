@@ -12,8 +12,10 @@ let pageEdit = null;    // page object or null for new
 let es = null;
 const settings = {
   cols: Number(localStorage.getItem('pdCols')) || 3,
+  rows: Number(localStorage.getItem('pdRows')) || 5,
   wake: localStorage.getItem('pdWake') === '1',
   haptic: localStorage.getItem('pdHaptic') !== '0',
+  fade: localStorage.getItem('pdFade') !== '0',
 };
 
 const $ = s => document.querySelector(s);
@@ -168,41 +170,74 @@ function render() {
   const grid = $('#grid');
   grid.classList.toggle('editing', editing);
   grid.style.setProperty('--cols', settings.cols);
+  grid.style.setProperty('--rows', settings.rows);
   grid.innerHTML = '';
   $('#editHint').hidden = !editing;
-
-  if (path.length) {
-    const back = tile({ icon: 'arrow-left', label: 'Back', color: 'back' });
-    bindPress(back, { onTap: () => { path.pop(); render(); } });
-    grid.append(back);
-  }
   levelViews = [];
-  list.forEach((b, i) => {
-    if (b.kind === 'slider') return grid.append(sliderTile(b, list, i));
-    if (b.kind === 'dial') return grid.append(dialTile(b, list, i));
+
+  // Lay the items out in fixed screens of cols x rows. Sliders and dials take a whole row.
+  const items = list.map((b, i) => ({ b, i, wide: b.kind === 'slider' || b.kind === 'dial' }));
+  if (editing) items.push({ add: true });
+  const screens = [];
+  let cur, row, col;
+  const newScreen = () => { cur = []; screens.push(cur); row = 0; col = 0; if (path.length) { cur.push({ back: true }); col = 1; } };
+  newScreen();
+  for (const it of items) {
+    if (it.wide && col > 0) { row++; col = 0; }
+    if (row >= settings.rows) { newScreen(); if (it.wide && col > 0) { row++; col = 0; } }
+    cur.push(it);
+    if (it.wide) { row++; col = 0; } else if (++col >= settings.cols) { row++; col = 0; }
+  }
+  const where = page.id + '/' + path.join('.');
+  if (where !== screenOf) { screenOf = where; screen = 0; }
+  screenCount = screens.length;
+  screen = Math.min(screen, screenCount - 1);
+
+  for (const it of screens[screen]) {
+    if (it.back) {
+      const back = tile({ icon: 'arrow-left', label: 'Back', color: 'back' });
+      bindPress(back, { onTap: () => { path.pop(); render(); } });
+      grid.append(back); continue;
+    }
+    if (it.add) {
+      const add = tile({ icon: 'plus', label: path.length ? 'Add here' : 'Add button', color: 'add' });
+      bindPress(add, { onTap: () => openEditor(list, -1) });
+      grid.append(add); continue;
+    }
+    const { b, i } = it;
+    if (b.kind === 'slider') { grid.append(sliderTile(b, list, i)); continue; }
+    if (b.kind === 'dial') { grid.append(dialTile(b, list, i)); continue; }
     const t = tile(b);
     t.dataset.i = i;
     bindPress(t, {
       onTap: () => {
         if (editing) return openEditor(list, i);
         if (b.folder) { haptic(10); path.push(i); render(); return; }
+        if (b.kind === 'toggle') return pressToggle(t, b);
         press(t, b, page);
       },
       onLong: editing ? null : () => openEditor(list, i),
       drag: editing ? { list, i } : null,
     });
     grid.append(t);
-  });
-  if (editing) {
-    const add = tile({ icon: 'plus', label: path.length ? 'Add here' : 'Add button', color: 'add' });
-    bindPress(add, { onTap: () => openEditor(list, -1) });
-    grid.append(add);
+  }
+
+  const dots = $('#dots');
+  dots.hidden = screenCount < 2;
+  dots.innerHTML = '';
+  for (let k = 0; k < screenCount; k++) {
+    const d = document.createElement('button');
+    d.className = k === screen ? 'on' : '';
+    d.setAttribute('aria-label', `Screen ${k + 1} of ${screenCount}`);
+    d.onclick = () => { screen = k; render(); };
+    dots.append(d);
   }
   refreshLevels();
 }
 
 // ---------- sliders ----------
 let levelViews = [];      // { target, show } for sliders on screen
+let screen = 0, screenCount = 1, screenOf = null; // which screen of the page is showing
 let sliding = false;      // don't overwrite a slider while a finger is on it
 const SLIDER_ICON = { volume: 'volume-2', brightness: 'sun' };
 const sliderIcon = b => b.icon || SLIDER_ICON[b.target] || 'sliders-horizontal';
@@ -334,8 +369,13 @@ function dialTile(b, list, i) {
 
 function tile(b) {
   const t = document.createElement('button');
-  t.className = 'tile ' + (b.color || 'slate') + (b.folder ? ' folder' : '');
+  const on = b.kind === 'toggle' && !!(live.toggles || {})[b.id];
+  t.className = 'tile ' + (b.color || 'slate') + (b.folder ? ' folder' : '') + (b.kind === 'toggle' ? ' toggle' + (on ? ' on' : '') : '');
   t.innerHTML = '<span class="ic"></span><span class="lb"></span>';
+  if (b.kind === 'toggle') {
+    t.setAttribute('aria-pressed', on);
+    t.insertAdjacentHTML('beforeend', '<span class="led" aria-hidden="true"></span>');
+  }
   setIcon(t.querySelector('.ic'), b.icon, b.folder ? 'folder' : 'circle');
   t.querySelector('.lb').textContent = b.label;
   if (b.folder) {
@@ -357,6 +397,20 @@ async function press(t, b, page) {
   catch (e) {
     haptic([40, 40, 40]);
     t.classList.add('fail'); setTimeout(() => t.classList.remove('fail'), 600);
+    toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message);
+  }
+}
+
+async function pressToggle(t, b) {
+  const toggles = live.toggles || (live.toggles = {});
+  const on = !toggles[b.id];
+  toggles[b.id] = on;                       // show it right away
+  t.classList.toggle('on', on); t.setAttribute('aria-pressed', on);
+  haptic(on ? [10, 30, 10] : 12);
+  try { await api('/api/press', { do: on ? b.do : (b.off || b.do), toggle: b.id, on }); }
+  catch (e) {
+    toggles[b.id] = !on; t.classList.toggle('on', !on); t.setAttribute('aria-pressed', !on);
+    haptic([40, 40, 40]);
     toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message);
   }
 }
@@ -419,10 +473,13 @@ function bindPress(el, { onTap, onLong, drag }) {
     const dx = e.clientX - sx, dy = e.clientY - sy;
     sx = undefined;
     if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
+    haptic(8);
+    // first move between this page's screens, then on to the next page
+    const to = screen + (dx < 0 ? 1 : -1);
+    if (to >= 0 && to < screenCount) { screen = to; render(); return; }
     const page = currentPage();
     const i = cfg.pages.indexOf(page);
     const next = cfg.pages[(i + (dx < 0 ? 1 : -1) + cfg.pages.length) % cfg.pages.length];
-    haptic(8);
     pin(next.id);
   });
 })();
@@ -449,15 +506,18 @@ for (const c of COLORS) {
 const kind = () => document.querySelector('input[name=kind]:checked').value;
 function showKind() {
   const k = kind();
-  $('#actionBox').hidden = k !== 'button';
+  $('#actionBox').hidden = k !== 'button' && k !== 'toggle';
+  $('#toggleBox').hidden = k !== 'toggle';
+  $('#doLabel').textContent = k === 'toggle' ? 'When turned on' : 'What it does';
   $('#folderBox').hidden = k !== 'folder';
   $('#sliderBox').hidden = k !== 'slider';
   $('#dialBox').hidden = k !== 'dial';
-  $('#edDo').required = k === 'button';
+  $('#edDo').required = k === 'button' || k === 'toggle';
   $('#edLeft').required = $('#edRight').required = k === 'dial';
   $('#kindHint').textContent = {
     button: 'Tap to send keys, type text or open something.',
     folder: 'Holds more buttons. Tap it to open.',
+    toggle: 'Remembers on/off and lights up when on. Can send different keys to turn on and off.',
     slider: 'A full-width slider. Tap its icon to mute.',
     dial: 'A full-width strip: drag left or right, each notch sends a key. Good for zoom, scrolling, seeking, undo/redo.',
   }[k];
@@ -491,6 +551,8 @@ function openEditor(list, index) {
   edit = { list, index, page };
   const b = index >= 0 ? list[index] : { label: '', icon: '', color: 'slate', do: '' };
   const k = b.folder ? 'folder' : (b.kind || 'button');
+  $('#edOff').value = b.off || '';
+  $('#edIsOn').checked = !!(b.id && (live.toggles || {})[b.id]);
   $('#edTitle').textContent = index >= 0 ? 'Edit ' + k : 'New';
   document.querySelector(`input[name=kind][value=${k}]`).checked = true;
   const tg = b.target || 'volume';
@@ -557,6 +619,13 @@ $('#editForm').onsubmit = async e => {
     b.kind = 'dial';
     b.left = $('#edLeft').value.trim(); b.right = $('#edRight').value.trim();
     if (!await checkKeys(b.left, 'Left: ') || !await checkKeys(b.right, 'Right: ')) return;
+  } else if (k === 'toggle') {
+    b.kind = 'toggle';
+    b.id = (old && old.id) || uid();
+    b.do = $('#edDo').value.trim(); b.off = $('#edOff').value.trim();
+    if (!await checkKeys(b.do, 'On: ') || (b.off && !await checkKeys(b.off, 'Off: '))) return;
+    const want = $('#edIsOn').checked;
+    if (want !== !!(live.toggles || {})[b.id]) { (live.toggles || (live.toggles = {}))[b.id] = want; api('/api/toggle', { toggle: b.id, on: want }).catch(() => {}); }
   } else {
     b.do = $('#edDo').value.trim();
     if (!await checkKeys(b.do, '')) return;
@@ -657,13 +726,27 @@ $('#pgDelete').onclick = async () => {
 
 // ---------- settings ----------
 $('#setBtn').onclick = () => {
-  document.querySelector(`input[name=cols][value="${settings.cols}"]`).checked = true;
+  showGrid();
   $('#setWake').checked = settings.wake;
   $('#setHaptic').checked = settings.haptic;
+  $('#setFade').checked = settings.fade;
   $('#settings').showModal();
 };
-document.querySelectorAll('input[name=cols]').forEach(r => r.onchange = () => {
-  settings.cols = Number(r.value); localStorage.setItem('pdCols', r.value); render();
+// grid size: columns 2-6, rows 2-8
+const GRID_LIMITS = { cols: [2, 6], rows: [2, 8] };
+function showGrid() {
+  $('#gCols').textContent = settings.cols; $('#gRows').textContent = settings.rows;
+  $('#gridHint').textContent = `${settings.cols} across, ${settings.rows} down: ${settings.cols * settings.rows} buttons per screen`;
+  document.querySelectorAll('.stepper button').forEach(b => {
+    const [lo, hi] = GRID_LIMITS[b.dataset.k], v = settings[b.dataset.k] + Number(b.dataset.d);
+    b.disabled = v < lo || v > hi;
+  });
+}
+document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
+  const k = b.dataset.k, [lo, hi] = GRID_LIMITS[k];
+  settings[k] = Math.max(lo, Math.min(hi, settings[k] + Number(b.dataset.d)));
+  localStorage.setItem(k === 'cols' ? 'pdCols' : 'pdRows', settings[k]);
+  haptic(8); showGrid(); render();
 });
 $('#setHaptic').onchange = e => { settings.haptic = e.target.checked; localStorage.setItem('pdHaptic', e.target.checked ? '1' : '0'); haptic(15); };
 $('#setWake').onchange = e => { settings.wake = e.target.checked; localStorage.setItem('pdWake', e.target.checked ? '1' : '0'); keepAwake(settings.wake); };
@@ -693,5 +776,29 @@ async function keepAwake(on) {
 }
 if (settings.wake) document.addEventListener('pointerdown', () => keepAwake(true), { once: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && settings.wake) keepAwake(true); });
+
+// ---------- quiet mode: header, tabs and details fade when nobody touches the screen ----------
+$('#setFade').onchange = e => { settings.fade = e.target.checked; localStorage.setItem('pdFade', e.target.checked ? '1' : '0'); wake(); };
+let idleTimer;
+function wake() {
+  document.body.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (settings.fade && !editing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden) document.body.classList.add('idle');
+  }, 5000);
+}
+document.addEventListener('pointerdown', e => {
+  const wasIdle = document.body.classList.contains('idle');
+  wake();
+  if (wasIdle && e.target.closest('.chrome')) {
+    // the first tap on a faded control only brings it back
+    const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    e.stopPropagation(); e.preventDefault();
+    document.addEventListener('pointerup', swallow, { capture: true, once: true });
+    document.addEventListener('click', swallow, { capture: true });
+    setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 500);
+  }
+}, true);
+wake();
 
 if (token) start(); else showPair();

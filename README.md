@@ -22,7 +22,10 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Record keys**: in the button editor, tap *Record keys from the PC keyboard* and press the combo on the PC.
 - **Sliders** (full width): PC volume or laptop screen brightness, showing the real level. Tap the icon to mute.
 - **Dials** (full width): drag left/right and each notch sends a key (or tap a side for one step). Good for zoom, seeking, undo/redo, an app's own volume keys.
-- **⚙ Settings**: buttons per row (3/4/5), keep the screen on, vibration, unpair.
+- **Screens**: every page is split into screens of the grid you choose (⚙ → Grid, 2–6 across × 2–8 down). Swipe to the next screen, then to the next page; dots show where you are.
+- **Toggles**: buttons that remember on/off and light up when on; they can send different keys for on and off.
+- **Quiet mode**: after 5 s without a touch, the header, tabs and dots fade to 10% (the first tap on them only wakes them).
+- **⚙ Settings**: grid size, keep the screen on, vibration, unpair.
 
 ## Buttons
 Edit on the phone, or edit `config.json`. A slider is `{ "kind": "slider", "target": "volume" | "brightness" }`, a dial is `{ "kind": "dial", "left": "ctrl+-", "right": "ctrl+=" }`. (The helper can also do per-app volume, `"target": "app:Spotify"`, but on this PC Windows refuses it for every app, so the editor doesn't offer it.) A folder is `{ "label", "icon", "color", "folder": true, "autoBack": true, "buttons": [...] }`.

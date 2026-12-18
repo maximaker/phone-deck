@@ -164,7 +164,9 @@
           "label": "DevTools",
           "icon": "code-xml",
           "color": "orange",
-          "do": "f12"
+          "do": "f12",
+          "kind": "toggle",
+          "id": "t-ch-devtools"
         },
         {
           "label": "Incognito",
@@ -270,13 +272,17 @@
           "label": "Sidebar",
           "icon": "panel-left",
           "color": "slate",
-          "do": "ctrl+b"
+          "do": "ctrl+b",
+          "kind": "toggle",
+          "id": "t-vs-sidebar"
         },
         {
           "label": "Terminal",
           "icon": "square-terminal",
           "color": "slate",
-          "do": "ctrl+`"
+          "do": "ctrl+`",
+          "kind": "toggle",
+          "id": "t-vs-terminal"
         },
         {
           "label": "Split editor",
@@ -330,7 +336,9 @@
           "label": "Zen mode",
           "icon": "maximize",
           "color": "orange",
-          "do": "ctrl+k z"
+          "do": "ctrl+k z",
+          "kind": "toggle",
+          "id": "t-vs-zen"
         },
         {
           "label": "Close editor",
@@ -397,16 +405,20 @@
           "right": "shift+right"
         },
         {
-          "label": "Like",
+          "label": "Liked",
           "icon": "heart",
           "color": "green",
-          "do": "alt+shift+b"
+          "do": "alt+shift+b",
+          "kind": "toggle",
+          "id": "t-sp-like"
         },
         {
           "label": "Shuffle",
           "icon": "shuffle",
           "color": "purple",
-          "do": "ctrl+s"
+          "do": "ctrl+s",
+          "kind": "toggle",
+          "id": "t-sp-shuffle"
         },
         {
           "label": "Repeat",

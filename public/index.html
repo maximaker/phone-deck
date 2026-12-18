@@ -8,7 +8,7 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <title>Phone Deck</title>
-<link rel="stylesheet" href="/style.css?v=6">
+<link rel="stylesheet" href="/style.css?v=10">
 </head>
 <body>
 <section id="pair" hidden>
@@ -22,16 +22,17 @@
 </section>
 
 <section id="deck" hidden>
-  <header>
+  <header class="chrome">
     <div id="status"><span id="dot"></span><span id="appName">…</span></div>
     <button id="fullBtn" class="btn ghost icon" title="Full screen" aria-label="Full screen"><span class="ic lu" style="--i:url(/icons/maximize.svg)"></span></button>
     <button id="setBtn" class="btn ghost icon" title="Settings" aria-label="Settings"><span class="ic lu" style="--i:url(/icons/settings.svg)"></span></button>
     <button id="editBtn" class="btn ghost">Edit</button>
   </header>
-  <nav id="tabs"></nav>
-  <div id="crumb" hidden></div>
+  <nav id="tabs" class="chrome"></nav>
+  <div id="crumb" class="chrome" hidden></div>
   <div id="offline" hidden>Reconnecting to your PC…</div>
   <main id="grid"></main>
+  <nav id="dots" class="chrome" hidden aria-label="Screens"></nav>
   <p id="editHint" hidden>Tap a button to change it · drag to reorder · tap a page name to edit the page</p>
 </section>
 
@@ -44,6 +45,7 @@
       <label><input type="radio" name="kind" value="button" checked><span>Button</span></label>
       <label><input type="radio" name="kind" value="folder"><span>Folder</span></label>
       <label><input type="radio" name="kind" value="slider"><span>Slider</span></label>
+      <label><input type="radio" name="kind" value="toggle"><span>Toggle</span></label>
       <label><input type="radio" name="kind" value="dial"><span>Dial</span></label>
     </div>
     <p class="hint kindhint" id="kindHint"></p>
@@ -55,13 +57,18 @@
     <div id="iconGrid" class="icongrid" aria-label="Icon suggestions"></div>
     <div class="swatches" id="edColors" role="radiogroup" aria-label="Colour"></div>
     <div id="actionBox">
-      <label>What it does <input id="edDo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ctrl+shift+t"></label>
+      <label><span id="doLabel">What it does</span> <input id="edDo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ctrl+shift+t"></label>
       <button type="button" class="btn ghost wide rec" data-for="edDo">Record keys from the PC keyboard</button>
       <details class="hint"><summary>How to write actions</summary>
         Keys: <code>ctrl+shift+t</code>. One after another: <code>ctrl+k s</code>.<br>
         Text: <code>type:hello</code>. Open: <code>open:https://…</code>. Pause: <code>wait:200</code>.<br>
         Several steps: <code>ctrl+l ; type:github.com ; enter</code>
       </details>
+    </div>
+    <div id="toggleBox" hidden>
+      <label>When turned off <input id="edOff" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Same keys as turning on"></label>
+      <button type="button" class="btn ghost wide rec" data-for="edOff">Record from the PC keyboard</button>
+      <label class="check"><input type="checkbox" id="edIsOn"> It's on right now (fixes the light without sending keys)</label>
     </div>
     <div id="sliderBox" hidden>
       <label>Controls
@@ -117,15 +124,20 @@
 <dialog id="settings">
   <form method="dialog">
     <h2>Settings</h2>
-    <label>Buttons per row
-      <div class="seg" id="colsSeg">
-        <label><input type="radio" name="cols" value="3"><span>3</span></label>
-        <label><input type="radio" name="cols" value="4"><span>4</span></label>
-        <label><input type="radio" name="cols" value="5"><span>5</span></label>
+    <div class="gridpick">
+      <span class="glabel">Grid</span>
+      <div class="stepper" aria-label="Columns">
+        <button type="button" data-k="cols" data-d="-1" aria-label="Fewer columns">−</button><b id="gCols"></b><button type="button" data-k="cols" data-d="1" aria-label="More columns">+</button>
       </div>
-    </label>
+      <span class="times">×</span>
+      <div class="stepper" aria-label="Rows">
+        <button type="button" data-k="rows" data-d="-1" aria-label="Fewer rows">−</button><b id="gRows"></b><button type="button" data-k="rows" data-d="1" aria-label="More rows">+</button>
+      </div>
+    </div>
+    <p class="hint" id="gridHint"></p>
     <label class="check"><input type="checkbox" id="setWake"> Keep the screen on</label>
     <label class="check"><input type="checkbox" id="setHaptic"> Vibrate on tap</label>
+    <label class="check"><input type="checkbox" id="setFade"> Fade everything but the buttons when idle</label>
     <div class="row">
       <button type="button" id="setUnpair" class="btn danger">Unpair this phone</button>
       <span class="grow"></span>
@@ -133,6 +145,6 @@
     </div>
   </form>
 </dialog>
-<script src="/app.js?v=7"></script>
+<script src="/app.js?v=9"></script>
 </body>
 </html>
