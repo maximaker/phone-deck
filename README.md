@@ -9,11 +9,14 @@ The buttons change to match the app you are using (Chrome, VS Code, Spotify, …
 <p align="center"><a href="https://github.com/maximaker/phone-deck/releases/latest"><b>Download for Windows</b></a> · <a href="https://maximaker.github.io/phone-deck/">Website and demo</a></p>
 
 - **No app to install on the phone:** open a web page, scan a QR code, done (Android; iPhone browsers work too).
-- **Macros:** chain key combos, typed text, links and pauses, built step by step on the phone (add, reorder, record keys).
+- **Macros:** chain key combos, typed text, links, pauses, window switching, commands, web calls (Home Assistant, smart lights) and OBS scene/record/stream, built step by step on the phone.
+- **Live buttons:** a clock, a countdown timer, what's playing, and whether your mic is muted.
+- **Ready-made pages** for Zoom, Teams, Google Meet, Discord, Photoshop, Figma, Premiere Pro, DaVinci Resolve, Word, Excel, PowerPoint and OBS.
 - **Buttons, toggles, folders, sliders and dials:** volume, zoom, tab switching, seeking, undo/redo.
 - **Your layout, your grid:** pick 2–6 × 2–8 buttons per screen, drag to reorder, drop one on another to make a group.
 - **Finds your PC again:** if the PC is off or its address changes, a status card says what to check, and **Find my PC** reconnects by name or by searching your Wi‑Fi, with no re-pairing.
-- **Private:** works only on your home network, each phone pairs once with a PIN; nothing goes to the internet.
+- **Several PCs** from one phone: switch between them from the top bar.
+- **Private:** works only on your home network, each phone pairs once with a PIN, and you can see and remove paired phones on the PC. The only thing that goes to the internet is a check for new versions on GitHub.
 - **Free and open source.** Windows today; a Mac version is in the repo but still untested.
 
 ## Install (Windows)
@@ -49,7 +52,10 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Tap** a button to send it. **Long-press** any button to edit it right away.
 - **Swipe left/right** on the buttons to change page; tap **Auto** to follow the app in front again.
 - **Folders** hold more buttons (and other folders). Tap to open, **Back** or the path at the top to leave. A folder can go back by itself after a button inside is pressed.
-- **Macros**: in the button editor, add steps (**Keys**, **Text**, **Open**, **Pause**), reorder or delete them, or switch to *As text* to type them.
+- **Macros**: in the button editor, add steps (**Keys**, **Text**, **Open**, **Pause**, **Switch to**, **Command**, **Web call**, **OBS**), reorder or delete them, or switch to *As text* to type them.
+- **Live buttons**: pick *Live* in the button editor: time and date, a countdown (tap to start or stop; the phone vibrates at zero), what's playing (tap: play/pause), or the microphone (tap: mute; turns red when muted).
+- **Ready-made pages**: **＋ Page** → *Start from* lists pages for common apps. They use each app's standard shortcuts; change any button after.
+- **Several PCs**: ⚙ → *Your PCs* lists the PCs this phone has paired with. *Find other PCs* looks for Phone Deck on this Wi‑Fi; *Connect* asks for that PC's PIN once. With two or more, a switch button appears in the top bar.
 - **Edit** mode: tap a button to change it, drag to reorder, **＋** to add a button or folder, tap a page name to rename it or change its apps, **＋ Page** for a new page. Deleting shows **Undo**.
 - **Record keys**: in the button editor, tap *Record keys from the PC keyboard* and press the combo on the PC.
 - **Sliders** (full width): PC volume or laptop screen brightness, showing the real level. Tap the icon to mute.
@@ -59,7 +65,7 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Top bar**: hidden by default; pull down on the buttons to show it, push up (or wait 6 s) to hide.
 - **Toggles**: buttons that remember on/off and light up when on; they can send different keys for on and off.
 - **Quiet mode**: after 5 s without a touch, the header, tabs and dots fade to 10% (the first tap on them only wakes them).
-- **⚙ Settings**: grid size, show or hide labels, keep the screen on, vibration, unpair.
+- **⚙ Settings**: grid size, show or hide labels, keep the screen on, vibration, your PCs, unpair.
 
 ## Buttons
 Edit on the phone, or edit `config.json`. A slider is `{ "kind": "slider", "target": "volume" | "brightness" }`, a dial is `{ "kind": "dial", "left": "ctrl+-", "right": "ctrl+=" }`. (The helper can also do per-app volume, `"target": "app:Spotify"`, but on this PC Windows refuses it for every app, so the editor doesn't offer it.) A folder is `{ "label", "icon", "color", "folder": true, "autoBack": true, "buttons": [...] }`.
@@ -73,7 +79,17 @@ What a button does:
 | `type:hello` | types text |
 | `open:https://…` / `open:notepad` | opens a link, file or app |
 | `wait:200` | pauses 200 ms |
+| `focus:chrome` | brings a window forward, by app name or part of its title |
+| `run:shutdown /h` | runs a command on the PC, hidden |
+| `web:https://…` / `web:POST https://… {"on":true}` | calls a web address from the PC (8 s limit) |
+| `obs:scene Gameplay` | OBS: `scene <name>`, `record`, `stream`, `pause`, `replay`, `mute <source>` |
 | `ctrl+l ; type:github.com ; enter` | several steps, joined by ` ; ` |
+
+A live button is `{ "kind": "status", "source": "clock" | "timer" | "nowplaying" | "mic", "minutes": 5 }`.
+A slider can also control the microphone: `"target": "mic"`.
+
+**OBS:** in OBS, *Tools → WebSocket Server Settings*, turn it on and copy the password into the OBS box on the PC page.
+Works with OBS 28 or newer.
 
 Key names: letters, digits, `f1`–`f24`, `enter esc tab space backspace delete home end pgup pgdn left right up down`, `ctrl shift alt win`, `playpause next prev mute volup voldown`, and `= - ` / \ [ ] ; ' , .` (write `plus` for +).
 
@@ -83,11 +99,19 @@ Key names: letters, digits, `f1`–`f24`, `enter esc tab space backspace delete 
 - Keys can't reach apps running as administrator unless Phone Deck runs as administrator too.
 - Port: 8777 (set `PORT` to change).
 - `/api/hello` answers without pairing (home network only) with the PC's id, name and address, so a phone can find it again.
+- **Command** steps run whatever you write, with your user's rights. Only paired phones can save buttons, but treat the PIN like a password.
+
+## The PC page
+
+Open it from the tray (double-click). It has the QR code and PIN for pairing, the **paired phones**
+(name, last used, connected now; **Remove** one and it needs the PIN again), the **OBS** connection,
+and **Backup**: download your pages and buttons as a file, or restore one (for a new PC, or to undo a big change).
+When a new version is out, a button there and in the tray menu offers it.
 
 ## Tray icon
 
 Phone Deck lives in the system tray (a 2×2 keypad: coloured when running, grey when stopped).
-Double-click it to open the pairing page. Right-click for **Pair a phone**, **Stop/Start**,
+Double-click it to open the PC page. Right-click for **Update** (when there is one), **Pair a phone, settings, backup**, **Stop/Start**,
 **Restart**, **Start with Windows**, **Open log**, **Open folder** and **Quit** (stops the server too).
 If the icon is hidden, it's in the ^ overflow area: drag it onto the taskbar to keep it visible.
 To start it by hand, run `start-hidden.vbs`.
@@ -102,6 +126,7 @@ It bundles Node, so the other PC needs nothing else. The installer:
 - starts the tray icon and opens the pairing page
 
 It is not code-signed: SmartScreen shows "Windows protected your PC". Choose **More info → Run anyway**.
+[SIGNING.md](SIGNING.md) lists the ways to sign it, including a free one for open-source projects.
 Windows may also ask once to allow Node on private networks: choose **Allow**.
 
 ## Mac version

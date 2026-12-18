@@ -10,7 +10,7 @@
 <meta property="og:image" content="https://maximaker.github.io/phone-deck/og.png">
 <meta name="theme-color" content="#11131A">
 <link rel="icon" href="logo.svg">
-<link rel="stylesheet" href="site.css?v=9">
+<link rel="stylesheet" href="site.css?v=10">
 </head>
 <body>
 
@@ -73,11 +73,14 @@
   </div>
   <div class="bento reveal">
     <article class="b-wide c-blue"><span class="sq"><i class="ic" style="--i:url(icons/monitor.svg)"></i></span><h3>Follows the app in front</h3><p>Chrome, VS Code and Spotify pages come ready. Switch app on the PC and the buttons switch with it.</p></article>
-    <article class="c-purple"><span class="sq"><i class="ic" style="--i:url(icons/list-ordered.svg)"></i></span><h3>Macros</h3><p>Chain keys, text, links and pauses, built step by step on the phone.</p></article>
+    <article class="c-purple"><span class="sq"><i class="ic" style="--i:url(icons/list-ordered.svg)"></i></span><h3>Macros</h3><p>Chain keys, text, links, window switches, commands, web calls and OBS scenes, step by step on the phone.</p></article>
     <article class="c-green"><span class="sq"><i class="ic" style="--i:url(icons/sliders-horizontal.svg)"></i></span><h3>Sliders and dials</h3><p>Volume and brightness sliders, dials for zoom and tabs, toggles that light up.</p></article>
     <article class="c-orange"><span class="sq"><i class="ic" style="--i:url(icons/layout-grid.svg)"></i></span><h3>Your grid, your way</h3><p>2–6 × 2–8 buttons, wide or big keys, folders by dragging one onto another.</p></article>
     <article class="c-slate"><span class="sq"><i class="ic" style="--i:url(icons/smartphone.svg)"></i></span><h3>Nothing to install on the phone</h3><p>Scan a QR code, type a PIN once. Android and iPhone both work.</p></article>
-    <article class="b-wide c-red"><span class="sq"><i class="ic" style="--i:url(icons/shield-check.svg)"></i></span><h3>Stays at home</h3><p>Only phones on your home network can connect, each paired with a PIN. Nothing is sent to the internet, and there is no account.</p></article>
+    <article class="b-wide c-red"><span class="sq"><i class="ic" style="--i:url(icons/shield-check.svg)"></i></span><h3>Stays at home</h3><p>Only phones on your home network can connect, each paired with a PIN, and the PC lists them so you can remove one. No account, and nothing about you leaves the house.</p></article>
+    <article class="c-green"><span class="sq"><i class="ic" style="--i:url(icons/timer.svg)"></i></span><h3>Live buttons</h3><p>A clock, a countdown, what is playing, and a mic button that turns red when muted.</p></article>
+    <article class="c-purple"><span class="sq"><i class="ic" style="--i:url(icons/layout-template.svg)"></i></span><h3>Ready-made pages</h3><p>Zoom, Teams, Meet, Discord, Photoshop, Figma, Premiere, Resolve, Office and OBS.</p></article>
+    <article class="b-wide c-blue"><span class="sq"><i class="ic" style="--i:url(icons/monitor-smartphone.svg)"></i></span><h3>One phone, several PCs</h3><p>Pair the desktop and the laptop, then switch between them from the top bar. Each keeps its own pages.</p></article>
   </div>
 </section>
 
@@ -122,6 +125,8 @@
   <details><summary>Can someone else on my Wi‑Fi control my PC?</summary><p>Only with the PIN shown on your PC. Each phone pairs once, and the PIN changes after five wrong tries.</p></details>
   <details><summary>What happens if my PC is off or asleep?</summary><p>The buttons dim and a card at the bottom says what is going on: a quiet “Reconnecting…” for short blips, then three things to check (is the PC awake, is the phone on the same Wi‑Fi, is Phone Deck running), with <b>Try again</b> and <b>Find my PC</b>. Nothing you tap is sent later by surprise. When the PC is back, the deck reconnects by itself and tells you.</p></details>
   <details><summary>What if my router gives the PC a new address?</summary><p>The deck finds it again. It can reach your PC by its name (like <b>yourpc.local</b>), which doesn't change, and offers to switch to the name once. If the name doesn't work on your phone, <b>Find my PC</b> searches your Wi‑Fi and moves the deck to the new address, keeping your pairing and settings. The PC's pairing page shows both links.</p></details>
+  <details><summary>Can it control OBS or my smart home?</summary><p>Yes. An <b>OBS</b> step switches scenes, starts recording or streaming and mutes sources (turn on OBS’s WebSocket server and paste its password on the PC page). A <b>Web call</b> step calls any address from the PC, such as a Home Assistant webhook or a smart light’s local API.</p></details>
+  <details><summary>Does it go online at all?</summary><p>Only to ask GitHub whether a newer version exists, every few hours. Your buttons, keys and pairings stay on your PC.</p></details>
   <details><summary>How is this different from a Stream Deck?</summary><p>A Stream Deck is a dedicated keypad with physical keys. Phone Deck uses the phone you already own, so it is free and you can carry it around the room.</p></details>
   </div>
 </section>
