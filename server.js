@@ -56,9 +56,13 @@ helper.stdout.on('data', d => {
     if (line.startsWith('fg ')) {
       const name = line.slice(3);
       if (name && name !== fgApp) { fgApp = name; broadcast(); }
+    } else if (line.startsWith('rec') && recordWaiter) {
+      const vks = line.slice(3).trim();
+      recordWaiter(vks ? vks.split(',').map(Number) : null); recordWaiter = null;
     }
   }
 });
+let recordWaiter = null;
 helper.on('exit', code => { console.error('Helper stopped (' + code + '). Exiting.'); process.exit(1); });
 const toHelper = line => helper.stdin.write(line + '\n');
 setInterval(() => toHelper('f'), 400);
@@ -72,7 +76,26 @@ const VK = {
   playpause: 0xB3, next: 0xB0, prev: 0xB1, stop: 0xB2, mute: 0xAD, voldown: 0xAE, volup: 0xAF,
   plus: 0xBB, '=': 0xBB, '-': 0xBD, minus: 0xBD, '`': 0xC0, '/': 0xBF, '\\': 0xDC, '[': 0xDB, ']': 0xDD,
   ';': 0xBA, "'": 0xDE, ',': 0xBC, '.': 0xBE, period: 0xBE, comma: 0xBC,
+  num0: 0x60, num1: 0x61, num2: 0x62, num3: 0x63, num4: 0x64, num5: 0x65, num6: 0x66, num7: 0x67, num8: 0x68, num9: 0x69,
+  'num*': 0x6A, numplus: 0x6B, 'num-': 0x6D, 'num.': 0x6E, 'num/': 0x6F, pause: 0x13, scrolllock: 0x91,
 };
+// vk -> the name we write back (first name in VK wins, so "ctrl" not "control")
+const NAME = {};
+for (const [n, v] of Object.entries(VK)) if (NAME[v] === undefined && n !== 'plus') NAME[v] = n;
+function nameOf(vk) {
+  if ((vk >= 0x41 && vk <= 0x5A) || (vk >= 0x30 && vk <= 0x39)) return String.fromCharCode(vk).toLowerCase();
+  if (vk >= 0x70 && vk <= 0x87) return 'f' + (vk - 0x6F);
+  return NAME[vk] || null;
+}
+async function recordCombo() {
+  if (recordWaiter) throw new Error('Already recording');
+  const p = new Promise(ok => { recordWaiter = ok; });
+  toHelper('r');
+  const vks = await p;
+  if (!vks) return null;
+  const names = vks.map(nameOf);
+  return names.includes(null) ? null : names.join('+');
+}
 function vkOf(k) {
   k = k.toLowerCase();
   if (VK[k] !== undefined) return VK[k];
@@ -100,6 +123,14 @@ function check(action) {
     const m = step.match(/^(type|open|wait):/);
     if (m) continue;
     for (const combo of step.trim().split(/\s+/)) if (!parseCombo(combo)) return 'Unknown key: ' + combo;
+  }
+  return null;
+}
+function checkButtons(list, depth = 0) {
+  if (depth > 8) return 'Folders nested too deep';
+  for (const b of list || []) {
+    const e = b.folder ? checkButtons(b.buttons, depth + 1) : check(b.do || '');
+    if (e) return b.folder ? e : `${b.label}: ${e}`;
   }
   return null;
 }
@@ -170,8 +201,8 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/config' && req.method === 'POST') {
         const body = await readBody(req);
         if (!Array.isArray(body.pages)) return json(res, 400, { error: 'pages missing' });
-        for (const pg of body.pages) for (const b of pg.buttons || []) {
-          const e = check(b.do || ''); if (e) return json(res, 400, { error: `${b.label}: ${e}` });
+        for (const pg of body.pages) {
+          const e = checkButtons(pg.buttons); if (e) return json(res, 400, { error: e });
         }
         config = body; fs.writeFileSync(CFG, JSON.stringify(config, null, 2));
         broadcast();
@@ -181,6 +212,9 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         await run(body.do || '');
         return json(res, 200, { ok: true });
+      }
+      if (p === '/api/record' && req.method === 'POST') {
+        return json(res, 200, { combo: await recordCombo() });
       }
       if (p === '/api/check' && req.method === 'POST') {
         const body = await readBody(req);

@@ -8,7 +8,7 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <title>Phone Deck</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=2">
 </head>
 <body>
 <section id="pair" hidden>
@@ -24,33 +24,45 @@
 <section id="deck" hidden>
   <header>
     <div id="status"><span id="dot"></span><span id="appName">…</span></div>
-    <button id="fullBtn" class="btn ghost" title="Full screen">⛶</button>
+    <button id="fullBtn" class="btn ghost icon" title="Full screen" aria-label="Full screen">⛶</button>
+    <button id="setBtn" class="btn ghost icon" title="Settings" aria-label="Settings">⚙</button>
     <button id="editBtn" class="btn ghost">Edit</button>
   </header>
   <nav id="tabs"></nav>
+  <div id="crumb" hidden></div>
+  <div id="offline" hidden>Reconnecting to your PC…</div>
   <main id="grid"></main>
+  <p id="editHint" hidden>Tap a button to change it · drag to reorder · tap a page name to edit the page</p>
 </section>
+
+<div id="toast" hidden><span id="toastMsg"></span><button id="toastUndo" class="btn ghost" hidden>Undo</button></div>
 
 <dialog id="editor">
   <form id="editForm" method="dialog">
     <h2 id="edTitle">Button</h2>
-    <label>Label <input id="edLabel" required maxlength="30"></label>
-    <label>Icon (an emoji) <input id="edIcon" maxlength="4"></label>
-    <label>Colour
-      <select id="edColor">
-        <option>slate</option><option>blue</option><option>green</option>
-        <option>orange</option><option>red</option><option>purple</option>
-      </select>
-    </label>
-    <label>What it does <input id="edDo" required autocapitalize="off" autocorrect="off" spellcheck="false"></label>
-    <p class="hint">Keys: <code>ctrl+shift+t</code>. One after another: <code>ctrl+k s</code>.<br>
-      Text: <code>type:hello</code>. Open: <code>open:https://…</code>. Pause: <code>wait:200</code>.<br>
-      Several steps: join with <code> ; </code></p>
-    <p id="edErr" class="err"></p>
-    <div class="row">
-      <button type="button" id="edLeft" class="btn ghost">◀ Move</button>
-      <button type="button" id="edRight" class="btn ghost">Move ▶</button>
+    <div class="seg" role="radiogroup" aria-label="Kind">
+      <label><input type="radio" name="kind" value="button" checked><span>Button</span></label>
+      <label><input type="radio" name="kind" value="folder"><span>Folder</span></label>
     </div>
+    <div class="two">
+      <label class="iconf">Icon <input id="edIcon" maxlength="4" placeholder="🙂"></label>
+      <label class="grow">Label <input id="edLabel" required maxlength="30"></label>
+    </div>
+    <div class="swatches" id="edColors" role="radiogroup" aria-label="Colour"></div>
+    <div id="actionBox">
+      <label>What it does <input id="edDo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ctrl+shift+t"></label>
+      <button type="button" id="edRecord" class="btn ghost wide">⏺ Record keys from the PC keyboard</button>
+      <details class="hint"><summary>How to write actions</summary>
+        Keys: <code>ctrl+shift+t</code>. One after another: <code>ctrl+k s</code>.<br>
+        Text: <code>type:hello</code>. Open: <code>open:https://…</code>. Pause: <code>wait:200</code>.<br>
+        Several steps: <code>ctrl+l ; type:github.com ; enter</code>
+      </details>
+    </div>
+    <div id="folderBox" hidden>
+      <label class="check"><input type="checkbox" id="edAutoBack"> Go back after a button inside is pressed</label>
+    </div>
+    <label id="moveRow">Put it in <select id="edWhere"></select></label>
+    <p id="edErr" class="err"></p>
     <div class="row">
       <button type="button" id="edDelete" class="btn danger">Delete</button>
       <span class="grow"></span>
@@ -59,6 +71,45 @@
     </div>
   </form>
 </dialog>
-<script src="/app.js"></script>
+
+<dialog id="pageEd">
+  <form id="pageForm" method="dialog">
+    <h2 id="pgTitle">Page</h2>
+    <label>Name <input id="pgName" required maxlength="24"></label>
+    <label>Show this page when these apps are in front
+      <input id="pgApps" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="chrome, Code">
+    </label>
+    <button type="button" id="pgUseApp" class="btn ghost wide"></button>
+    <p class="hint">Leave empty for the page shown when no other page matches.</p>
+    <p id="pgErr" class="err"></p>
+    <div class="row">
+      <button type="button" id="pgDelete" class="btn danger">Delete page</button>
+      <span class="grow"></span>
+      <button type="button" id="pgCancel" class="btn ghost">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>Settings</h2>
+    <label>Buttons per row
+      <div class="seg" id="colsSeg">
+        <label><input type="radio" name="cols" value="3"><span>3</span></label>
+        <label><input type="radio" name="cols" value="4"><span>4</span></label>
+        <label><input type="radio" name="cols" value="5"><span>5</span></label>
+      </div>
+    </label>
+    <label class="check"><input type="checkbox" id="setWake"> Keep the screen on</label>
+    <label class="check"><input type="checkbox" id="setHaptic"> Vibrate on tap</label>
+    <div class="row">
+      <button type="button" id="setUnpair" class="btn danger">Unpair this phone</button>
+      <span class="grow"></span>
+      <button class="btn primary">Done</button>
+    </div>
+  </form>
+</dialog>
+<script src="/app.js?v=2"></script>
 </body>
 </html>

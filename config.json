@@ -204,6 +204,51 @@
           "do": "ctrl+shift+f"
         },
         {
+          "label": "Panels",
+          "icon": "🗂",
+          "color": "slate",
+          "folder": true,
+          "autoBack": true,
+          "buttons": [
+            {
+              "label": "Explorer",
+              "icon": "📁",
+              "color": "slate",
+              "do": "ctrl+shift+e"
+            },
+            {
+              "label": "Search",
+              "icon": "🔍",
+              "color": "slate",
+              "do": "ctrl+shift+f"
+            },
+            {
+              "label": "Source control",
+              "icon": "🌿",
+              "color": "green",
+              "do": "ctrl+shift+g"
+            },
+            {
+              "label": "Extensions",
+              "icon": "🧩",
+              "color": "purple",
+              "do": "ctrl+shift+x"
+            },
+            {
+              "label": "Problems",
+              "icon": "⚠",
+              "color": "orange",
+              "do": "ctrl+shift+m"
+            },
+            {
+              "label": "Output",
+              "icon": "📜",
+              "color": "slate",
+              "do": "ctrl+shift+u"
+            }
+          ]
+        },
+        {
           "label": "Sidebar",
           "icon": "◧",
           "color": "slate",

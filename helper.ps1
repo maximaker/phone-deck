@@ -47,6 +47,28 @@ public static class PD {
     }
     Send(l);
   }
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+  static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+  static bool IsMod(int v) { return v == 0x10 || v == 0x11 || v == 0x12 || (v >= 0xA0 && v <= 0xA5) || v == 0x5B || v == 0x5C; }
+  // Waits up to ms for a combo on the PC keyboard; returns "17,16,84" or "".
+  public static string Record(int ms) {
+    var sw = Stopwatch.StartNew();
+    while (sw.ElapsedMilliseconds < ms) {
+      for (int v = 0x08; v <= 0xFE; v++) {
+        if (IsMod(v) || !Down(v)) continue;
+        var l = new List<string>();
+        if (Down(0x11)) l.Add("17");
+        if (Down(0x10)) l.Add("16");
+        if (Down(0x12)) l.Add("18");
+        if (Down(0x5B) || Down(0x5C)) l.Add("91");
+        l.Add(v.ToString());
+        while (Down(v) && sw.ElapsedMilliseconds < ms + 3000) System.Threading.Thread.Sleep(10);
+        return string.Join(",", l);
+      }
+      System.Threading.Thread.Sleep(15);
+    }
+    return "";
+  }
   public static string Fg() {
     uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
     try { return Process.GetProcessById((int)pid).ProcessName; } catch { return ""; }
@@ -56,7 +78,8 @@ public static class PD {
 
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   try {
-    if ($line -eq 'f') { [Console]::Out.WriteLine('fg ' + [PD]::Fg()); [Console]::Out.Flush() }
+    if ($line -eq 'r') { [Console]::Out.WriteLine('rec ' + [PD]::Record(8000)); [Console]::Out.Flush() }
+    elseif ($line -eq 'f') { [Console]::Out.WriteLine('fg ' + [PD]::Fg()); [Console]::Out.Flush() }
     elseif ($line.StartsWith('k ')) { [PD]::Combo([int[]]($line.Substring(2).Split(',') | ForEach-Object { [int]$_ })) }
     elseif ($line.StartsWith('t ')) { [PD]::Text([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
   } catch { [Console]::Error.WriteLine("helper: $_") }

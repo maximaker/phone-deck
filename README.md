@@ -14,8 +14,16 @@ Your Android phone as a Stream Deck for this PC, over home Wi‑Fi. The buttons 
 
 To unpair every phone, delete `tokens.json` and restart.
 
+## Using it
+- **Tap** a button to send it. **Long-press** any button to edit it right away.
+- **Swipe left/right** on the buttons to change page; tap **Auto** to follow the app in front again.
+- **Folders** hold more buttons (and other folders). Tap to open, **Back** or the path at the top to leave. A folder can go back by itself after a button inside is pressed.
+- **Edit** mode: tap a button to change it, drag to reorder, **＋** to add a button or folder, tap a page name to rename it or change its apps, **＋ Page** for a new page. Deleting shows **Undo**.
+- **Record keys**: in the button editor, tap *Record keys from the PC keyboard* and press the combo on the PC.
+- **⚙ Settings**: buttons per row (3/4/5), keep the screen on, vibration, unpair.
+
 ## Buttons
-Edit on the phone (**Edit** → tap a button, or **＋**), or edit `config.json`.
+Edit on the phone, or edit `config.json`. A folder is `{ "label", "icon", "color", "folder": true, "autoBack": true, "buttons": [...] }`.
 A page is chosen when its `apps` list holds the process name of the app in front (`chrome`, `Code`); the page with no apps is the fallback. The PC page shows the current process name, so you can add pages for other apps.
 
 What a button does:
