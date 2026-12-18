@@ -6,9 +6,10 @@
 Big, colourful shortcut buttons on your phone that press keys on your PC, over your home Wi‑Fi.<br>
 The buttons change to match the app you are using (Chrome, VS Code, Spotify, …).</p>
 
-<p align="center"><a href="https://github.com/maximaker/phone-deck/releases/latest"><b>Download for Windows</b></a></p>
+<p align="center"><a href="https://github.com/maximaker/phone-deck/releases/latest"><b>Download for Windows</b></a> · <a href="https://maximaker.github.io/phone-deck/">Website and demo</a></p>
 
 - **No app to install on the phone:** open a web page, scan a QR code, done (Android; iPhone browsers work too).
+- **Macros:** chain key combos, typed text, links and pauses, built step by step on the phone.
 - **Buttons, toggles, folders, sliders and dials:** volume, zoom, tab switching, seeking, undo/redo.
 - **Your layout, your grid:** pick 2–6 × 2–8 buttons per screen, drag to reorder, drop one on another to make a group.
 - **Private:** works only on your home network, each phone pairs once with a PIN; nothing goes to the internet.

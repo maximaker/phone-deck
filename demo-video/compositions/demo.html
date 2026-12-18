@@ -1,0 +1,170 @@
+<template>
+  <style>
+    #demo { position: absolute; inset: 0; overflow: hidden; font-family: Inter, sans-serif; color: #eef0f3;
+      background: radial-gradient(900px 600px at 80% -10%, rgba(139,92,246,.28), transparent 60%), radial-gradient(800px 500px at 0% 20%, rgba(59,130,246,.22), transparent 60%), #0d0f15; }
+    #demo .ic { display: block; width: 34px; height: 34px; background: #fff; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+    .cap { position: absolute; left: 0; right: 0; top: 54px; text-align: center; font-weight: 900; font-size: 54px; letter-spacing: -.02em; }
+    .cap small { display: block; font-weight: 400; font-size: 30px; color: #aab1bd; margin-top: 8px; letter-spacing: 0; }
+    /* phone */
+    #phone { position: absolute; left: 250px; top: 210px; width: 440px; height: 800px; border-radius: 64px; padding: 16px;
+      background: linear-gradient(160deg, #2c3140, #141720); box-shadow: 0 60px 120px -40px #000, inset 0 0 0 2px rgba(255,255,255,.08); }
+    #screen { position: relative; width: 100%; height: 100%; border-radius: 50px; background: linear-gradient(180deg, #1b1f2b, #0f1117); overflow: hidden; }
+    .front { position: absolute; left: 34px; top: 34px; font-size: 20px; color: #9aa1ad; display: flex; align-items: center; gap: 10px; }
+    .front i { width: 11px; height: 11px; border-radius: 50%; background: #3ddc84; }
+    .front span { position: absolute; left: 21px; width: 300px; white-space: nowrap; }
+    .tiles { position: absolute; left: 30px; top: 96px; display: grid; grid-template-columns: repeat(3, 108px); gap: 18px; }
+    .tile { width: 108px; height: 108px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+      font-size: 15px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 10px 22px -12px #000; }
+    .blue { background: linear-gradient(160deg, #4f8ff8, #2f6fe0); } .purple { background: linear-gradient(160deg, #9b70f8, #7446e6); }
+    .green { background: linear-gradient(160deg, #2fb57c, #1b8a5a); } .red { background: linear-gradient(160deg, #e8605f, #c53a3c); }
+    .slate { background: linear-gradient(160deg, #3a3f4c, #2a2e38); } .orange { background: linear-gradient(160deg, #f59a3c, #dd7210); }
+    #tiles-code .tile, #tab2, #tab3, #pg-newtab, #pg-github, #win-code { opacity: 0; }
+    #finger { position: absolute; left: 0; top: 0; width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,.28); border: 3px solid rgba(255,255,255,.85); opacity: 0; }
+    /* PC window */
+    #pc { position: absolute; left: 800px; top: 230px; width: 960px; height: 640px; border-radius: 20px; background: #1a1d26; box-shadow: 0 60px 120px -40px #000, 0 0 0 1px rgba(255,255,255,.07); overflow: hidden; }
+    .win { position: absolute; inset: 0; }
+    .tabs { height: 58px; background: #12141b; display: flex; align-items: flex-end; gap: 6px; padding: 0 16px; }
+    .tab { width: 210px; height: 44px; border-radius: 12px 12px 0 0; background: #232733; font-size: 17px; color: #c9ced6; display: flex; align-items: center; padding: 0 16px; }
+    .tab.dim { background: transparent; color: #7d8492; }
+    .urlbar { margin: 12px 16px; height: 46px; border-radius: 23px; background: #232733; display: flex; align-items: center; padding: 0 22px; font-size: 19px; color: #c9ced6; }
+    .ch { font-weight: 400; opacity: 0; }
+    .page { position: absolute; left: 16px; right: 16px; top: 136px; bottom: 16px; border-radius: 12px; background: #0f1117; }
+    #pg-newtab { display: grid; place-items: center; color: #5d6472; font-size: 26px; font-weight: 700; }
+    #pg-github { background: #0d1117; padding: 46px 56px; }
+    #pg-github h3 { font-size: 34px; margin: 0 0 22px; } #pg-github p { margin: 0 0 14px; height: 18px; border-radius: 9px; background: #21262d; }
+    #pg-github .gbtn { display: inline-block; margin-top: 18px; padding: 14px 26px; border-radius: 10px; background: #238636; font-weight: 700; font-size: 18px; }
+    /* vs code window */
+    #win-code { background: #1e1e1e; }
+    #win-code .side { position: absolute; left: 0; top: 0; bottom: 0; width: 64px; background: #333842; }
+    #win-code .tree { position: absolute; left: 64px; top: 0; bottom: 0; width: 230px; background: #252526; padding: 30px 22px; }
+    #win-code .tree p, #win-code .ed p { height: 14px; border-radius: 7px; margin: 0 0 16px; }
+    #win-code .tree p { background: #3a3d41; }
+    #win-code .ed { position: absolute; left: 330px; top: 40px; right: 40px; }
+    #win-code .ed p:nth-child(3n+1) { background: #569cd6; } #win-code .ed p:nth-child(3n+2) { background: #ce9178; } #win-code .ed p:nth-child(3n) { background: #6a9955; }
+    #win-code .title { position: absolute; left: 330px; top: -2px; font-size: 16px; color: #9aa1ad; }
+    /* macro steps */
+    #steps { position: absolute; left: 560px; top: 640px; width: 360px; padding: 18px; border-radius: 22px; background: #151821; box-shadow: 0 30px 60px -20px #000, 0 0 0 1px rgba(255,255,255,.08); opacity: 0; }
+    #steps .s { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 14px; border-radius: 14px; background: #1b1f2b; margin-bottom: 8px; font-size: 18px; }
+    #steps .s:last-child { margin-bottom: 0; }
+    #steps .s b { width: 76px; font-size: 15px; } #steps code { font: 18px "JetBrains Mono", monospace; }
+    .k { color: #8fb4ff; } .x { color: #c4a6ff; } .w { color: #f5b06b; }
+    /* end card */
+    #end { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 22px; background: #0d0f15; opacity: 0; }
+    #end img { width: 150px; height: 150px; border-radius: 34px; }
+    #end h2 { font-size: 84px; font-weight: 900; letter-spacing: -.03em; margin: 0; }
+    #end p { font-size: 34px; color: #aab1bd; margin: 0; }
+  </style>
+  <div id="demo" data-composition-id="demo" data-width="1920" data-height="1080">
+    <div id="cap1" class="cap clip" data-start="0.2" data-duration="3.4" data-var-text="cap1">Tap a key on your phone<small id="cap1b">…and it happens on your PC.</small></div>
+    <div id="cap2" class="cap clip" data-start="3.7" data-duration="3.5" data-var-text="cap2">Buttons follow the app in front</div>
+    <div id="cap3" class="cap clip" data-start="7.4" data-duration="4.0" data-var-text="cap3">One tap runs a whole macro</div>
+
+    <div id="phone"><div id="screen">
+      <div class="front"><i></i><span id="fr-chrome">In front: Chrome</span><span id="fr-code" style="opacity:0">In front: VS Code</span></div>
+      <div class="tiles" id="tiles-chrome" data-layout-allow-overlap>
+        <div class="tile blue" id="ct-newtab"><i class="ic" style="--i:url(assets/icons/plus.svg)"></i><span>New tab</span></div>
+        <div class="tile blue" id="ct-reopen"><i class="ic" style="--i:url(assets/icons/history.svg)"></i><span>Reopen</span></div>
+        <div class="tile red" id="ct-close"><i class="ic" style="--i:url(assets/icons/x.svg)"></i><span>Close</span></div>
+        <div class="tile slate" id="ct-back"><i class="ic" style="--i:url(assets/icons/arrow-left.svg)"></i><span>Back</span></div>
+        <div class="tile slate" id="ct-reload"><i class="ic" style="--i:url(assets/icons/rotate-cw.svg)"></i><span>Reload</span></div>
+        <div class="tile slate" id="ct-fwd"><i class="ic" style="--i:url(assets/icons/arrow-right.svg)"></i><span>Forward</span></div>
+        <div class="tile purple" id="ct-addr"><i class="ic" style="--i:url(assets/icons/link.svg)"></i><span>Address</span></div>
+        <div class="tile green" id="ct-find"><i class="ic" style="--i:url(assets/icons/search.svg)"></i><span>Find</span></div>
+        <div class="tile orange" id="ct-github"><i class="ic" style="--i:url(assets/icons/star.svg)"></i><span>GitHub</span></div>
+      </div>
+      <div class="tiles" id="tiles-code" data-layout-allow-overlap>
+        <div class="tile purple" id="vt-cmd"><i class="ic" style="--i:url(assets/icons/command.svg)"></i><span>Commands</span></div>
+        <div class="tile purple" id="vt-open"><i class="ic" style="--i:url(assets/icons/file-search.svg)"></i><span>Open file</span></div>
+        <div class="tile slate" id="vt-term"><i class="ic" style="--i:url(assets/icons/terminal.svg)"></i><span>Terminal</span></div>
+        <div class="tile slate" id="vt-side"><i class="ic" style="--i:url(assets/icons/panel-left.svg)"></i><span>Sidebar</span></div>
+        <div class="tile blue" id="vt-save"><i class="ic" style="--i:url(assets/icons/save.svg)"></i><span>Save</span></div>
+        <div class="tile green" id="vt-git"><i class="ic" style="--i:url(assets/icons/git-branch.svg)"></i><span>Source</span></div>
+        <div class="tile orange" id="vt-run"><i class="ic" style="--i:url(assets/icons/play.svg)"></i><span>Run</span></div>
+        <div class="tile blue" id="vt-find"><i class="ic" style="--i:url(assets/icons/search.svg)"></i><span>Find</span></div>
+        <div class="tile red" id="vt-close"><i class="ic" style="--i:url(assets/icons/x.svg)"></i><span>Close</span></div>
+      </div>
+      <div id="finger"></div>
+    </div></div>
+
+    <div id="pc">
+      <div class="win" id="win-chrome">
+        <div class="tabs"><div class="tab" id="tab1">Inbox</div><div class="tab dim" id="tab2">New Tab</div><div class="tab dim" id="tab3">GitHub</div></div>
+        <div class="urlbar" id="url"><b class="ch" id="u0">g</b><b class="ch" id="u1">i</b><b class="ch" id="u2">t</b><b class="ch" id="u3">h</b><b class="ch" id="u4">u</b><b class="ch" id="u5">b</b><b class="ch" id="u6">.</b><b class="ch" id="u7">c</b><b class="ch" id="u8">o</b><b class="ch" id="u9">m</b><b class="ch" id="u10">/</b><b class="ch" id="u11">n</b><b class="ch" id="u12">e</b><b class="ch" id="u13">w</b></div>
+        <div class="page" id="pg-inbox"></div>
+        <div class="page" id="pg-newtab">New tab</div>
+        <div class="page" id="pg-github"><h3>Create a new repository</h3><p style="width:70%"></p><p style="width:52%"></p><p style="width:60%"></p><span class="gbtn">Create repository</span></div>
+      </div>
+      <div class="win" id="win-code">
+        <div class="side"></div><div class="tree"><p style="width:80%"></p><p style="width:60%"></p><p style="width:70%"></p><p style="width:50%"></p></div>
+        <div class="ed"><p style="width:60%"></p><p style="width:80%"></p><p style="width:45%"></p><p style="width:70%"></p><p style="width:55%"></p><p style="width:75%"></p><p style="width:40%"></p><p style="width:65%"></p></div>
+      </div>
+    </div>
+
+    <div id="steps" data-layout-allow-overlap>
+      <div class="s" id="st1"><b class="k">Keys</b><code>ctrl+t</code></div>
+      <div class="s" id="st2"><b class="x">Text</b><code>github.com/new</code></div>
+      <div class="s" id="st3"><b class="w">Pause</b><code>300 ms</code></div>
+      <div class="s" id="st4"><b class="k">Keys</b><code>enter</code></div>
+    </div>
+
+    <div id="end" class="clip" data-start="11.3" data-duration="2.7" data-layout-allow-overlap><img src="assets/logo.svg" alt=""><h2 data-var-text="endTitle">Phone Deck</h2><p data-var-text="endLine">Free for Windows · on GitHub</p></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const E = "power3.out";
+    const chromeT = "#tiles-chrome .tile", codeT = "#tiles-code .tile";
+    // start state
+    // 1. tiles ripple in, first caption
+    tl.fromTo(chromeT, { opacity: 0, y: 24, scale: .88 }, { opacity: 1, y: 0, scale: 1, duration: .55, ease: E, stagger: { each: .05, grid: [3, 3], from: "start" } }, .1);
+    tl.fromTo("#cap1", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .45, ease: E }, .2);
+    tl.fromTo("#cap1b", { opacity: 0 }, { opacity: 1, duration: .3 }, 1.0);
+    // tap New tab
+    const tap = (sel, at) => {
+      const x = { "#ct-newtab": [30, 96], "#ct-github": [282, 348] }[sel];
+      tl.set("#finger", { x: x[0] + 19, y: x[1] + 70, scale: 1.4 }, at - .31);
+      tl.to("#finger", { opacity: 1, scale: 1, duration: .3, ease: E }, at - .3);
+      tl.to(sel, { scale: .9, duration: .1, ease: "power2.in" }, at);
+      tl.to(sel, { scale: 1, duration: .35, ease: "back.out(3)" }, at + .1);
+      tl.to("#finger", { opacity: 0, scale: 1.5, duration: .35 }, at + .15);
+    };
+    tap("#ct-newtab", 1.3);
+    tl.fromTo("#tab2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: .3, ease: E }, 1.45);
+    tl.set("#tab1", { className: "tab dim" }, 1.45); tl.set("#tab2", { className: "tab" }, 1.45);
+    tl.fromTo("#pg-newtab", { opacity: 0 }, { opacity: 1, duration: .25 }, 1.5);
+    tl.to("#cap1", { opacity: 0, duration: .3 }, 3.3);
+    // 2. switch to VS Code
+    tl.fromTo("#cap2", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .45, ease: E }, 3.7);
+    tl.to("#win-chrome", { opacity: 0, duration: .35 }, 4.1);
+    tl.fromTo("#win-code", { opacity: 0, scale: .97 }, { opacity: 1, scale: 1, duration: .45, ease: E }, 4.1);
+    tl.to("#fr-chrome", { opacity: 0, duration: .2 }, 4.3); tl.to("#fr-code", { opacity: 1, duration: .2 }, 4.4);
+    tl.to(chromeT, { opacity: 0, y: 24, scale: .88, duration: .25, ease: "power2.in", stagger: .03 }, 4.3);
+    tl.fromTo(codeT, { opacity: 0, y: 24, scale: .88 }, { opacity: 1, y: 0, scale: 1, duration: .55, ease: E, stagger: { each: .05, grid: [3, 3], from: "start" } }, 4.6);
+    tl.to("#cap2", { opacity: 0, duration: .3 }, 6.9);
+    // back to Chrome
+    tl.to("#win-code", { opacity: 0, duration: .3 }, 7.0);
+    tl.to("#win-chrome", { opacity: 1, duration: .35 }, 7.0);
+    tl.to("#fr-code", { opacity: 0, duration: .2 }, 7.0); tl.to("#fr-chrome", { opacity: 1, duration: .2 }, 7.1);
+    tl.to(codeT, { opacity: 0, scale: .85, duration: .2, stagger: .02 }, 7.0);
+    tl.to(chromeT, { opacity: 1, y: 0, scale: 1, duration: .45, ease: E, stagger: .03 }, 7.2);
+    // 3. macro
+    tl.fromTo("#cap3", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .45, ease: E }, 7.4);
+    tap("#ct-github", 8.2);
+    tl.fromTo("#steps", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: .4, ease: E }, 8.3);
+    const lit = (s, at) => { tl.to(s, { backgroundColor: "#2b3245", boxShadow: "0 0 0 2px rgba(255,255,255,.5)", duration: .15 }, at); tl.to(s, { backgroundColor: "#1b1f2b", boxShadow: "0 0 0 0px rgba(255,255,255,0)", duration: .3 }, at + .5); };
+    lit("#st1", 8.7);
+    tl.fromTo("#tab3", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: .3, ease: E }, 8.8);
+    tl.set("#tab2", { className: "tab dim" }, 8.8); tl.set("#tab3", { className: "tab" }, 8.8);
+    lit("#st2", 9.2);
+    tl.to(".ch", { opacity: 1, duration: .01, stagger: .045 }, 9.25);
+    lit("#st3", 10.0);
+    lit("#st4", 10.5);
+    tl.to("#pg-newtab", { opacity: 0, duration: .2 }, 10.6);
+    tl.fromTo("#pg-github", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .4, ease: E }, 10.6);
+    tl.to("#cap3", { opacity: 0, duration: .3 }, 11.1);
+    // 4. end card
+    tl.fromTo("#end", { opacity: 0 }, { opacity: 1, duration: .4 }, 11.3);
+    tl.fromTo("#end img", { scale: .8, opacity: 0 }, { scale: 1, opacity: 1, duration: .6, ease: "back.out(2)" }, 11.35);
+    tl.fromTo("#end h2, #end p", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .45, ease: E, stagger: .1 }, 11.5);
+    window.__timelines["demo"] = tl;
+  </script>
+</template>

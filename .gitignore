@@ -4,3 +4,7 @@ phone-deck.log
 state.json
 dist/
 dist-mac/
+demo-video/renders/
+demo-video/.hyperframes/
+demo-video/node_modules/
+.thumbnails/
