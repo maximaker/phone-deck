@@ -10,7 +10,7 @@
 <meta property="og:image" content="https://maximaker.github.io/phone-deck/og.png">
 <meta name="theme-color" content="#11131A">
 <link rel="icon" href="logo.svg">
-<link rel="stylesheet" href="site.css?v=2">
+<link rel="stylesheet" href="site.css?v=4">
 </head>
 <body>
 
@@ -22,9 +22,8 @@
 <main>
 <section class="hero">
   <div class="copy">
-    <p class="kicker">Free · open source · no phone app</p>
-    <h1>Turn your phone into a free&nbsp;Stream&nbsp;Deck.</h1>
-    <p class="lede">Big, friendly shortcut buttons on your phone that press keys on your PC. They change with the app you're in, and one tap can run a whole macro.</p>
+    <h1>Your phone, a Stream&nbsp;Deck.</h1>
+    <p class="lede">Free, open source, no app to install. Big, friendly shortcut buttons on your phone that press keys on your PC. They change with the app you're in, and one tap can run a whole macro.</p>
     <div class="ctas">
       <a class="btn primary" href="https://github.com/maximaker/phone-deck/releases/latest/download/PhoneDeckSetup.exe"><i class="ic" style="--i:url(icons/download.svg)"></i> Download for Windows</a>
       <a class="btn ghost" href="https://github.com/maximaker/phone-deck">View the source</a>
@@ -32,7 +31,7 @@
     <p class="fine">Windows 10 and 11 · 41 MB · works with any phone browser on your Wi‑Fi</p>
   </div>
 
-  <div class="phone" aria-hidden="true">
+  <div class="phone" aria-hidden="true" data-ui>
     <div class="screen">
       <div class="bar"><span class="dot"></span> In front: Chrome</div>
       <div class="grid">
@@ -70,8 +69,7 @@
 
 <section class="macros" id="macros">
   <div class="copy">
-    <p class="kicker">Macros</p>
-    <h2>One tap, a whole routine.</h2>
+    <h2>Macros: one tap, a whole routine.</h2>
     <p>Each button can run steps in order: press keys, type text, open a link or app, pause while something loads. Record keys straight from your keyboard, reorder with a tap.</p>
     <ul class="ideas">
       <li>Open your morning tabs and log in</li>
@@ -80,7 +78,7 @@
       <li>Git commit, push, open the pull request</li>
     </ul>
   </div>
-  <ol class="steps" aria-label="Example macro">
+  <ol data-ui class="steps" aria-label="Example macro">
     <li><b class="k">Keys</b><code>ctrl+t</code></li>
     <li><b class="x">Text</b><code>github.com/new</code></li>
     <li><b class="w">Pause</b><code>300 ms</code></li>
