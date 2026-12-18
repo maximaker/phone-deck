@@ -76,9 +76,151 @@ public static class PD {
 }
 '@
 
+# Windows Core Audio: master volume and per-app volume
+Add-Type -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorCo { }
+
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceEnumerator {
+  int _EnumAudioEndpoints();
+  [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
+}
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDevice {
+  [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+}
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume {
+  int _Register(); int _Unregister(); int _GetChannelCount();
+  int _SetMasterVolumeLevel();
+  [PreserveSig] int SetMasterVolumeLevelScalar(float level, IntPtr ctx);
+  int _GetMasterVolumeLevel();
+  [PreserveSig] int GetMasterVolumeLevelScalar(out float level);
+  int _SetChannelVolumeLevel(); int _SetChannelVolumeLevelScalar(); int _GetChannelVolumeLevel(); int _GetChannelVolumeLevelScalar();
+  [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, IntPtr ctx);
+  [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+}
+[ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionManager2 {
+  int _GetAudioSessionControl(); int _GetSimpleAudioVolume();
+  [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator e);
+}
+[ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionEnumerator {
+  [PreserveSig] int GetCount(out int n);
+  [PreserveSig] int GetSession(int i, out IAudioSessionControl2 s);
+}
+[ComImport, Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionControl2 {
+  int _GetState(); int _GetDisplayName(); int _SetDisplayName(); int _GetIconPath(); int _SetIconPath();
+  int _GetGroupingParam(); int _SetGroupingParam(); int _Register(); int _Unregister();
+  int _GetSessionIdentifier(); int _GetSessionInstanceIdentifier();
+  [PreserveSig] int GetProcessId(out uint pid);
+}
+[ComImport, Guid("87CE5498-68D6-44E5-9215-6F4F4A9BEEDC"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ISimpleAudioVolume {
+  [PreserveSig] int SetMasterVolume(float level, IntPtr ctx);
+  [PreserveSig] int GetMasterVolume(out float level);
+  [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, IntPtr ctx);
+  [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+}
+
+public static class Snd {
+  // PowerShell's thread is STA; per-app volume objects only work from an MTA thread.
+  static string Mta(Func<string> f) {
+    string r = "-1 0"; Exception err = null;
+    var t = new System.Threading.Thread(() => { try { r = f(); } catch (Exception e) { err = e; } });
+    t.SetApartmentState(System.Threading.ApartmentState.MTA);
+    t.Start(); t.Join();
+    if (err != null) throw err;
+    return r;
+  }
+  public static string Get() { return Mta(GetI); }
+  public static string Set(int pct) { return Mta(() => SetI(pct)); }
+  public static string Mute() { return Mta(MuteI); }
+  public static string AppGet(string name) { return Mta(() => AppGetI(name)); }
+  public static string AppSet(string name, int pct) { return Mta(() => AppSetI(name, pct)); }
+  public static string AppMute(string name) { return Mta(() => AppMuteI(name)); }
+
+  static IMMDevice Dev() {
+    var e = (IMMDeviceEnumerator)new MMDeviceEnumeratorCo();
+    IMMDevice d; Marshal.ThrowExceptionForHR(e.GetDefaultAudioEndpoint(0, 1, out d)); return d;
+  }
+  static T Act<T>(string iid) {
+    var g = new Guid(iid); object o;
+    Marshal.ThrowExceptionForHR(Dev().Activate(ref g, 23, IntPtr.Zero, out o)); return (T)o;
+  }
+  static IAudioEndpointVolume Ep() { return Act<IAudioEndpointVolume>("5CDF2C82-841E-4546-9722-0CF74078229A"); }
+
+  // "volume muted": e.g. "42 0"
+  static string GetI() { var v = Ep(); float f; bool m; v.GetMasterVolumeLevelScalar(out f); v.GetMute(out m); return Math.Round(f * 100) + " " + (m ? 1 : 0); }
+  static string SetI(int pct) { var v = Ep(); v.SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(100, pct)) / 100f, IntPtr.Zero); if (pct > 0) v.SetMute(false, IntPtr.Zero); return GetI(); }
+  static string MuteI() { var v = Ep(); bool m; v.GetMute(out m); v.SetMute(!m, IntPtr.Zero); return GetI(); }
+
+  static System.Collections.Generic.List<ISimpleAudioVolume> AppVols(string name) {
+    var list = new System.Collections.Generic.List<ISimpleAudioVolume>();
+    var mgr = Act<IAudioSessionManager2>("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F");
+    IAudioSessionEnumerator en; mgr.GetSessionEnumerator(out en);
+    int n; en.GetCount(out n);
+    for (int i = 0; i < n; i++) {
+      IAudioSessionControl2 s; en.GetSession(i, out s);
+      uint pid; s.GetProcessId(out pid);
+      if (pid == 0) continue;
+      try { if (string.Equals(Process.GetProcessById((int)pid).ProcessName, name, StringComparison.OrdinalIgnoreCase)) list.Add((ISimpleAudioVolume)s); } catch { }
+    }
+    return list;
+  }
+  // "-1 0" when the app has no sound session (not running / never played)
+  static string AppGetI(string name) {
+    var l = AppVols(name); if (l.Count == 0) return "-1 0";
+    float f; bool m; l[0].GetMasterVolume(out f); l[0].GetMute(out m); return Math.Round(f * 100) + " " + (m ? 1 : 0);
+  }
+  static string AppSetI(string name, int pct) {
+    foreach (var v in AppVols(name)) { v.SetMasterVolume(Math.Max(0, Math.Min(100, pct)) / 100f, IntPtr.Zero); if (pct > 0) v.SetMute(false, IntPtr.Zero); }
+    return AppGetI(name);
+  }
+  static string AppMuteI(string name) {
+    var l = AppVols(name); if (l.Count == 0) return "-1 0";
+    bool m; l[0].GetMute(out m); foreach (var v in l) v.SetMute(!m, IntPtr.Zero); return AppGetI(name);
+  }
+}
+'@
+
+function Get-Bright { try { "$((Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction Stop | Select-Object -First 1).CurrentBrightness) 0" } catch { '-1 0' } }
+function Set-Bright([int]$v) {
+  try { Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1 |
+        Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{ Timeout = 1; Brightness = [byte][Math]::Max(0, [Math]::Min(100, $v)) } | Out-Null } catch { }
+  Get-Bright
+}
+function Reply($s) { [Console]::Out.WriteLine("res $s"); [Console]::Out.Flush() }
+
+# Level commands (each answers with one "res <value> <muted>" line; value -1 = not available):
+#   lg <target>          read      ls <target> <0-100>   set      lm <target>   toggle mute
+#   target: volume | brightness | app:<processName>
+function Do-Level($cmd, $rest) {
+  $target, $val = $rest -split ' ', 2
+  if ($target -eq 'volume') {
+    switch ($cmd) { 'lg' { [Snd]::Get() } 'ls' { [Snd]::Set([int]$val) } 'lm' { [Snd]::Mute() } }
+  } elseif ($target -eq 'brightness') {
+    switch ($cmd) { 'lg' { Get-Bright } 'ls' { Set-Bright ([int]$val) } 'lm' { Get-Bright } }
+  } elseif ($target.StartsWith('app:')) {
+    $app = $target.Substring(4)
+    switch ($cmd) { 'lg' { [Snd]::AppGet($app) } 'ls' { [Snd]::AppSet($app, [int]$val) } 'lm' { [Snd]::AppMute($app) } }
+  } else { '-1 0' }
+}
+
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   try {
-    if ($line -eq 'r') { [Console]::Out.WriteLine('rec ' + [PD]::Record(8000)); [Console]::Out.Flush() }
+    if ($line -match '^(lg|ls|lm) (.+)$') {
+      $out = '-1 0'
+      try { $out = Do-Level $Matches[1] $Matches[2] } catch { [Console]::Error.WriteLine("helper: $_") }
+      Reply $out
+    }
+    elseif ($line -eq 'r') { [Console]::Out.WriteLine('rec ' + [PD]::Record(8000)); [Console]::Out.Flush() }
     elseif ($line -eq 'f') { [Console]::Out.WriteLine('fg ' + [PD]::Fg()); [Console]::Out.Flush() }
     elseif ($line.StartsWith('k ')) { [PD]::Combo([int[]]($line.Substring(2).Split(',') | ForEach-Object { [int]$_ })) }
     elseif ($line.StartsWith('t ')) { [PD]::Text([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }

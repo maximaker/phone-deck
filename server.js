@@ -56,6 +56,9 @@ helper.stdout.on('data', d => {
     if (line.startsWith('fg ')) {
       const name = line.slice(3);
       if (name && name !== fgApp) { fgApp = name; broadcast(); }
+    } else if (line.startsWith('res ')) {
+      const w = resWaiters.shift();
+      if (w) { const [v, m] = line.slice(4).split(' ').map(Number); w({ value: v, muted: m === 1 }); }
     } else if (line.startsWith('rec') && recordWaiter) {
       const vks = line.slice(3).trim();
       recordWaiter(vks ? vks.split(',').map(Number) : null); recordWaiter = null;
@@ -63,6 +66,26 @@ helper.stdout.on('data', d => {
   }
 });
 let recordWaiter = null;
+const resWaiters = [];
+function query(line) { return new Promise(ok => { resWaiters.push(ok); toHelper(line); }); }
+
+// ---------- levels (sliders) ----------
+const TARGET = /^(volume|brightness|app:[\w .-]{1,60})$/;
+const latest = {};   // target -> value waiting to be set
+const busy = {};     // target -> a set is in flight
+async function setLevel(target, value) {
+  latest[target] = Math.round(Math.max(0, Math.min(100, Number(value) || 0)));
+  if (busy[target]) return null; // the running set will pick up the newest value
+  busy[target] = true;
+  let r;
+  try {
+    while (latest[target] !== undefined) {
+      const v = latest[target]; delete latest[target];
+      r = await query(`ls ${target} ${v}`);
+    }
+  } finally { busy[target] = false; }
+  return r;
+}
 helper.on('exit', code => { console.error('Helper stopped (' + code + '). Exiting.'); process.exit(1); });
 const toHelper = line => helper.stdin.write(line + '\n');
 setInterval(() => toHelper('f'), 400);
@@ -129,8 +152,12 @@ function check(action) {
 function checkButtons(list, depth = 0) {
   if (depth > 8) return 'Folders nested too deep';
   for (const b of list || []) {
-    const e = b.folder ? checkButtons(b.buttons, depth + 1) : check(b.do || '');
-    if (e) return b.folder ? e : `${b.label}: ${e}`;
+    let e;
+    if (b.folder) { e = checkButtons(b.buttons, depth + 1); if (e) return e; continue; }
+    if (b.kind === 'slider') e = TARGET.test(b.target || '') ? null : 'unknown slider target';
+    else if (b.kind === 'dial') e = check(b.left || '') || check(b.right || '') || (!b.left || !b.right ? 'needs both directions' : null);
+    else e = check(b.do || '');
+    if (e) return `${b.label}: ${e}`;
   }
   return null;
 }
@@ -212,6 +239,14 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         await run(body.do || '');
         return json(res, 200, { ok: true });
+      }
+      if (p === '/api/level') {
+        const body = req.method === 'POST' ? await readBody(req) : {};
+        const target = body.target || url.searchParams.get('target') || '';
+        if (!TARGET.test(target)) return json(res, 400, { error: 'Unknown target' });
+        if (req.method === 'GET') return json(res, 200, await query(`lg ${target}`));
+        if (body.mute) return json(res, 200, await query(`lm ${target}`));
+        return json(res, 200, (await setLevel(target, body.value)) || { pending: true });
       }
       if (p === '/api/record' && req.method === 'POST') {
         return json(res, 200, { combo: await recordCombo() });

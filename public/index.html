@@ -8,7 +8,7 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <title>Phone Deck</title>
-<link rel="stylesheet" href="/style.css?v=2">
+<link rel="stylesheet" href="/style.css?v=4">
 </head>
 <body>
 <section id="pair" hidden>
@@ -43,7 +43,10 @@
     <div class="seg" role="radiogroup" aria-label="Kind">
       <label><input type="radio" name="kind" value="button" checked><span>Button</span></label>
       <label><input type="radio" name="kind" value="folder"><span>Folder</span></label>
+      <label><input type="radio" name="kind" value="slider"><span>Slider</span></label>
+      <label><input type="radio" name="kind" value="dial"><span>Dial</span></label>
     </div>
+    <p class="hint kindhint" id="kindHint"></p>
     <div class="two">
       <label class="iconf">Icon <input id="edIcon" maxlength="4" placeholder="🙂"></label>
       <label class="grow">Label <input id="edLabel" required maxlength="30"></label>
@@ -51,12 +54,30 @@
     <div class="swatches" id="edColors" role="radiogroup" aria-label="Colour"></div>
     <div id="actionBox">
       <label>What it does <input id="edDo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ctrl+shift+t"></label>
-      <button type="button" id="edRecord" class="btn ghost wide">⏺ Record keys from the PC keyboard</button>
+      <button type="button" class="btn ghost wide rec" data-for="edDo">⏺ Record keys from the PC keyboard</button>
       <details class="hint"><summary>How to write actions</summary>
         Keys: <code>ctrl+shift+t</code>. One after another: <code>ctrl+k s</code>.<br>
         Text: <code>type:hello</code>. Open: <code>open:https://…</code>. Pause: <code>wait:200</code>.<br>
         Several steps: <code>ctrl+l ; type:github.com ; enter</code>
       </details>
+    </div>
+    <div id="sliderBox" hidden>
+      <label>Controls
+        <select id="edTarget">
+          <option value="volume">PC volume</option>
+          <option value="brightness">Screen brightness (laptop screen)</option>
+        </select>
+      </label>
+      <div id="appRow">
+        <label>App (its process name) <input id="edApp" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Spotify"></label>
+        <button type="button" id="edUseApp" class="btn ghost wide"></button>
+      </div>
+    </div>
+    <div id="dialBox" hidden>
+      <label>Turn left <input id="edLeft" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ctrl+-"></label>
+      <button type="button" class="btn ghost wide rec" data-for="edLeft">⏺ Record from the PC keyboard</button>
+      <label>Turn right <input id="edRight" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ctrl+="></label>
+      <button type="button" class="btn ghost wide rec" data-for="edRight">⏺ Record from the PC keyboard</button>
     </div>
     <div id="folderBox" hidden>
       <label class="check"><input type="checkbox" id="edAutoBack"> Go back after a button inside is pressed</label>
@@ -110,6 +131,6 @@
     </div>
   </form>
 </dialog>
-<script src="/app.js?v=2"></script>
+<script src="/app.js?v=4"></script>
 </body>
 </html>

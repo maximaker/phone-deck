@@ -6,6 +6,20 @@
       "apps": [],
       "buttons": [
         {
+          "kind": "slider",
+          "label": "PC volume",
+          "icon": "🔊",
+          "color": "slate",
+          "target": "volume"
+        },
+        {
+          "kind": "slider",
+          "label": "Brightness",
+          "icon": "☀️",
+          "color": "slate",
+          "target": "brightness"
+        },
+        {
           "label": "Play / Pause",
           "icon": "⏯",
           "color": "slate",
@@ -175,6 +189,22 @@
           "icon": "💯",
           "color": "green",
           "do": "ctrl+0"
+        },
+        {
+          "kind": "dial",
+          "label": "Zoom",
+          "icon": "🔎",
+          "color": "green",
+          "left": "ctrl+-",
+          "right": "ctrl+="
+        },
+        {
+          "kind": "dial",
+          "label": "Switch tabs",
+          "icon": "🗂",
+          "color": "slate",
+          "left": "ctrl+shift+tab",
+          "right": "ctrl+tab"
         }
       ]
     },
@@ -319,6 +349,100 @@
           "icon": "✖",
           "color": "red",
           "do": "ctrl+w"
+        },
+        {
+          "kind": "dial",
+          "label": "Undo / Redo",
+          "icon": "↶",
+          "color": "blue",
+          "left": "ctrl+z",
+          "right": "ctrl+y"
+        }
+      ]
+    },
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "apps": [
+        "Spotify"
+      ],
+      "buttons": [
+        {
+          "label": "Previous",
+          "icon": "⏮",
+          "color": "slate",
+          "do": "prev"
+        },
+        {
+          "label": "Play / Pause",
+          "icon": "⏯",
+          "color": "green",
+          "do": "playpause"
+        },
+        {
+          "label": "Next",
+          "icon": "⏭",
+          "color": "slate",
+          "do": "next"
+        },
+        {
+          "kind": "dial",
+          "label": "Spotify volume",
+          "icon": "🎵",
+          "color": "green",
+          "left": "ctrl+down",
+          "right": "ctrl+up"
+        },
+        {
+          "kind": "slider",
+          "label": "PC volume",
+          "icon": "🔊",
+          "color": "slate",
+          "target": "volume"
+        },
+        {
+          "kind": "dial",
+          "label": "Seek",
+          "icon": "⏩",
+          "color": "slate",
+          "left": "shift+left",
+          "right": "shift+right"
+        },
+        {
+          "label": "Like",
+          "icon": "💚",
+          "color": "green",
+          "do": "alt+shift+b"
+        },
+        {
+          "label": "Shuffle",
+          "icon": "🔀",
+          "color": "purple",
+          "do": "ctrl+s"
+        },
+        {
+          "label": "Repeat",
+          "icon": "🔁",
+          "color": "purple",
+          "do": "ctrl+r"
+        },
+        {
+          "label": "Search",
+          "icon": "🔍",
+          "color": "blue",
+          "do": "ctrl+k"
+        },
+        {
+          "label": "Back",
+          "icon": "◀",
+          "color": "slate",
+          "do": "alt+left"
+        },
+        {
+          "label": "Forward",
+          "icon": "▶",
+          "color": "slate",
+          "do": "alt+right"
         }
       ]
     }

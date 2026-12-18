@@ -20,10 +20,12 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Folders** hold more buttons (and other folders). Tap to open, **Back** or the path at the top to leave. A folder can go back by itself after a button inside is pressed.
 - **Edit** mode: tap a button to change it, drag to reorder, **＋** to add a button or folder, tap a page name to rename it or change its apps, **＋ Page** for a new page. Deleting shows **Undo**.
 - **Record keys**: in the button editor, tap *Record keys from the PC keyboard* and press the combo on the PC.
+- **Sliders** (full width): PC volume or laptop screen brightness, showing the real level. Tap the icon to mute.
+- **Dials** (full width): drag left/right and each notch sends a key (or tap a side for one step). Good for zoom, seeking, undo/redo, an app's own volume keys.
 - **⚙ Settings**: buttons per row (3/4/5), keep the screen on, vibration, unpair.
 
 ## Buttons
-Edit on the phone, or edit `config.json`. A folder is `{ "label", "icon", "color", "folder": true, "autoBack": true, "buttons": [...] }`.
+Edit on the phone, or edit `config.json`. A slider is `{ "kind": "slider", "target": "volume" | "brightness" }`, a dial is `{ "kind": "dial", "left": "ctrl+-", "right": "ctrl+=" }`. (The helper can also do per-app volume, `"target": "app:Spotify"`, but on this PC Windows refuses it for every app, so the editor doesn't offer it.) A folder is `{ "label", "icon", "color", "folder": true, "autoBack": true, "buttons": [...] }`.
 A page is chosen when its `apps` list holds the process name of the app in front (`chrome`, `Code`); the page with no apps is the fallback. The PC page shows the current process name, so you can add pages for other apps.
 
 What a button does:

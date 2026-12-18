@@ -168,7 +168,10 @@ function render() {
     bindPress(back, { onTap: () => { path.pop(); render(); } });
     grid.append(back);
   }
+  levelViews = [];
   list.forEach((b, i) => {
+    if (b.kind === 'slider') return grid.append(sliderTile(b, list, i));
+    if (b.kind === 'dial') return grid.append(dialTile(b, list, i));
     const t = tile(b);
     t.dataset.i = i;
     bindPress(t, {
@@ -187,6 +190,135 @@ function render() {
     bindPress(add, { onTap: () => openEditor(list, -1) });
     grid.append(add);
   }
+  refreshLevels();
+}
+
+// ---------- sliders ----------
+let levelViews = [];      // { target, show } for sliders on screen
+let sliding = false;      // don't overwrite a slider while a finger is on it
+const SLIDER_ICON = { volume: '🔊', brightness: '☀️' };
+const sliderIcon = b => b.icon || SLIDER_ICON[b.target] || '🎚️';
+const notAvail = b => b.target === 'brightness' ? 'Not available on this screen' : b.target.startsWith('app:') ? `${b.target.slice(4)} isn't playing` : 'Not available';
+
+async function refreshLevels() {
+  if (sliding || document.hidden) return;
+  const targets = [...new Set(levelViews.map(v => v.target))];
+  for (const target of targets) {
+    try {
+      const r = await api('/api/level?target=' + encodeURIComponent(target));
+      levelViews.filter(v => v.target === target).forEach(v => v.show(r));
+    } catch {}
+  }
+}
+setInterval(refreshLevels, 4000);
+document.addEventListener('visibilitychange', refreshLevels);
+
+function sliderTile(b, list, i) {
+  const t = document.createElement('div');
+  t.className = 'tile wide slider ' + (b.color || 'slate');
+  t.dataset.i = i;
+  t.innerHTML = '<button class="sl-ic" type="button"></button><div class="sl-main"><div class="sl-top"><span class="lb"></span><span class="val">…</span></div><input type="range" min="0" max="100" step="1"></div>';
+  const ic = t.querySelector('.sl-ic'), range = t.querySelector('input'), val = t.querySelector('.val');
+  ic.textContent = sliderIcon(b);
+  ic.setAttribute('aria-label', b.target === 'brightness' ? b.label : 'Mute ' + b.label);
+  t.querySelector('.lb').textContent = b.label;
+  range.setAttribute('aria-label', b.label);
+  const paint = v => range.style.setProperty('--p', v + '%');
+  const show = r => {
+    const na = r.value < 0;
+    t.classList.toggle('na', na);
+    t.classList.toggle('muted', !!r.muted);
+    range.disabled = na || editing;
+    if (na) { val.textContent = notAvail(b); paint(0); return; }
+    if (!sliding) range.value = r.value;
+    paint(r.value);
+    val.textContent = r.muted ? 'Muted' : r.value + '%';
+  };
+  levelViews.push({ target: b.target, show });
+
+  if (editing) {
+    range.disabled = true;
+    bindPress(t, { onTap: () => openEditor(list, i), drag: { list, i } });
+    return t;
+  }
+  let lastSent = 0, timer, lastBuzz = -1;
+  const send = v => api('/api/level', { target: b.target, value: v }).catch(e => toast(e.message));
+  range.addEventListener('pointerdown', () => { sliding = true; });
+  range.addEventListener('input', () => {
+    const v = Number(range.value);
+    show({ value: v, muted: false });
+    const step = Math.floor(v / 10);
+    if (step !== lastBuzz) { lastBuzz = step; haptic(4); }
+    clearTimeout(timer);
+    const wait = 70 - (Date.now() - lastSent);
+    if (wait <= 0) { lastSent = Date.now(); send(v); }
+    else timer = setTimeout(() => { lastSent = Date.now(); send(v); }, wait);
+  });
+  range.addEventListener('change', () => { clearTimeout(timer); send(Number(range.value)); sliding = false; });
+  range.addEventListener('pointerup', () => setTimeout(() => { sliding = false; }, 400));
+  bindPress(ic, {
+    onTap: async () => {
+      if (b.target === 'brightness') return;
+      haptic(10);
+      try { show(await api('/api/level', { target: b.target, mute: true })); } catch (e) { toast(e.message); }
+    },
+    onLong: () => openEditor(list, i),
+  });
+  return t;
+}
+
+// ---------- dials: drag left/right, each notch sends one key ----------
+const NOTCH = 24; // px of finger travel per step
+function dialTile(b, list, i) {
+  const t = document.createElement('div');
+  t.className = 'tile wide dial ' + (b.color || 'slate');
+  t.dataset.i = i;
+  t.innerHTML = '<span class="dl-arrow">‹</span><div class="dl-mid"><div class="dl-ticks"></div><div class="dl-label"><span class="ic"></span><span class="lb"></span></div></div><span class="dl-arrow">›</span>';
+  t.querySelector('.ic').textContent = b.icon || '↔';
+  t.querySelector('.lb').textContent = b.label;
+  t.setAttribute('role', 'group');
+  t.setAttribute('aria-label', `${b.label}: drag or tap left and right`);
+  if (editing) { bindPress(t, { onTap: () => openEditor(list, i), drag: { list, i } }); return t; }
+
+  const ticks = t.querySelector('.dl-ticks');
+  let chain = Promise.resolve(), queued = 0, offset = 0;
+  const step = dir => {
+    if (queued > 12) return; // don't pile up if the PC is slow
+    queued++;
+    haptic(5);
+    t.classList.remove('nudge-l', 'nudge-r'); void t.offsetWidth; t.classList.add(dir > 0 ? 'nudge-r' : 'nudge-l');
+    chain = chain.then(() => api('/api/press', { do: dir > 0 ? b.right : b.left })).catch(e => toast(e.message)).finally(() => { queued--; });
+  };
+  let sx, lastX, acc, moved, longTimer;
+  t.addEventListener('pointerdown', e => {
+    sx = lastX = e.clientX; acc = 0; moved = false;
+    t.setPointerCapture(e.pointerId);
+    t.classList.add('active');
+    longTimer = setTimeout(() => { sx = undefined; t.classList.remove('active'); haptic(25); openEditor(list, i); }, 750);
+  });
+  t.addEventListener('pointermove', e => {
+    if (sx === undefined) return;
+    const d = e.clientX - lastX; lastX = e.clientX;
+    if (Math.abs(e.clientX - sx) > 6) { moved = true; clearTimeout(longTimer); }
+    acc += d; offset += d;
+    ticks.style.backgroundPositionX = offset + 'px';
+    while (acc >= NOTCH) { acc -= NOTCH; step(1); }
+    while (acc <= -NOTCH) { acc += NOTCH; step(-1); }
+  });
+  const end = cancelled => {
+    if (sx === undefined) return;
+    clearTimeout(longTimer);
+    t.classList.remove('active');
+    if (!moved && !cancelled) {
+      const r = t.getBoundingClientRect();
+      step(sx - r.left > r.width / 2 ? 1 : -1);
+    }
+    sx = undefined;
+  };
+  t.addEventListener('pointerup', () => end(false));
+  t.addEventListener('pointercancel', () => end(true));
+  t.addEventListener('contextmenu', e => e.preventDefault());
+  return t;
 }
 
 function tile(b) {
@@ -267,7 +399,10 @@ function bindPress(el, { onTap, onLong, drag }) {
 (() => {
   const grid = $('#grid');
   let sx, sy;
-  grid.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; });
+  grid.addEventListener('pointerdown', e => {
+    if (e.target.closest('.wide')) { sx = undefined; return; } // sliders and dials use sideways moves themselves
+    sx = e.clientX; sy = e.clientY;
+  });
   grid.addEventListener('pointerup', e => {
     if (sx === undefined || editing) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
@@ -302,10 +437,30 @@ for (const c of COLORS) {
 }
 const kind = () => document.querySelector('input[name=kind]:checked').value;
 function showKind() {
-  const f = kind() === 'folder';
-  $('#actionBox').hidden = f; $('#folderBox').hidden = !f;
-  $('#edDo').required = !f;
+  const k = kind();
+  $('#actionBox').hidden = k !== 'button';
+  $('#folderBox').hidden = k !== 'folder';
+  $('#sliderBox').hidden = k !== 'slider';
+  $('#dialBox').hidden = k !== 'dial';
+  $('#edDo').required = k === 'button';
+  $('#edLeft').required = $('#edRight').required = k === 'dial';
+  $('#kindHint').textContent = {
+    button: 'Tap to send keys, type text or open something.',
+    folder: 'Holds more buttons. Tap it to open.',
+    slider: 'A full-width slider. Tap its icon to mute.',
+    dial: 'A full-width strip: drag left or right, each notch sends a key. Good for zoom, scrolling, seeking, undo/redo.',
+  }[k];
+  showTarget();
 }
+function showTarget() {
+  const app = $('#edTarget').value === 'app';
+  $('#appRow').hidden = !app;
+  $('#edApp').required = app && kind() === 'slider';
+  $('#edUseApp').hidden = !live.app;
+  $('#edUseApp').textContent = `Use the app in front now: ${live.app}`;
+}
+$('#edTarget').onchange = showTarget;
+$('#edUseApp').onclick = () => { $('#edApp').value = live.app; };
 document.querySelectorAll('input[name=kind]').forEach(r => r.onchange = showKind);
 
 function placesIn(page, exclude) {
@@ -324,8 +479,13 @@ function openEditor(list, index) {
   const page = currentPage();
   edit = { list, index, page };
   const b = index >= 0 ? list[index] : { label: '', icon: '', color: 'slate', do: '' };
-  $('#edTitle').textContent = index >= 0 ? (b.folder ? 'Edit folder' : 'Edit button') : 'New';
-  document.querySelector(`input[name=kind][value=${b.folder ? 'folder' : 'button'}]`).checked = true;
+  const k = b.folder ? 'folder' : (b.kind || 'button');
+  $('#edTitle').textContent = index >= 0 ? 'Edit ' + k : 'New';
+  document.querySelector(`input[name=kind][value=${k}]`).checked = true;
+  const tg = b.target || 'volume';
+  $('#edTarget').value = tg.startsWith('app:') ? 'app' : tg;
+  $('#edApp').value = tg.startsWith('app:') ? tg.slice(4) : '';
+  $('#edLeft').value = b.left || ''; $('#edRight').value = b.right || '';
   // a folder with things in it can't turn into a button
   document.querySelectorAll('input[name=kind]').forEach(r => { r.disabled = !!(b.folder && b.buttons && b.buttons.length); });
   $('#edLabel').value = b.label; $('#edIcon').value = b.icon || '';
@@ -343,39 +503,50 @@ function openEditor(list, index) {
   $('#moveRow').hidden = places.length < 2;
   $('#edErr').textContent = '';
   $('#edDelete').hidden = index < 0;
-  $('#edRecord').textContent = '⏺ Record keys from the PC keyboard';
+  document.querySelectorAll('.rec').forEach(r => { r.textContent = '⏺ Record from the PC keyboard'; });
   showKind();
   $('#editor').showModal();
 }
 
-$('#edRecord').onclick = async () => {
-  const btn = $('#edRecord');
-  btn.disabled = true;
+document.querySelectorAll('.rec').forEach(btn => btn.onclick = async () => {
+  const input = document.getElementById(btn.dataset.for);
+  document.querySelectorAll('.rec').forEach(r => { r.disabled = true; });
   btn.textContent = 'Press the keys on your PC keyboard now…';
   $('#edErr').textContent = '';
   try {
     const { combo } = await api('/api/record', {});
-    if (combo) { $('#edDo').value = combo; haptic(20); if (!$('#edLabel').value) $('#edLabel').focus(); }
+    if (combo) { input.value = combo; haptic(20); }
     else $('#edErr').textContent = 'Nothing recorded. Try again and press the keys within 8 seconds.';
   } catch (e) { $('#edErr').textContent = e.message; }
-  btn.disabled = false;
+  document.querySelectorAll('.rec').forEach(r => { r.disabled = false; });
   btn.textContent = '⏺ Record again';
-};
+});
 
 $('#editForm').onsubmit = async e => {
   e.preventDefault();
-  const isFolder = kind() === 'folder';
+  const k = kind();
   const old = edit.index >= 0 ? edit.list[edit.index] : null;
   const b = {
     label: $('#edLabel').value.trim(),
     icon: $('#edIcon').value.trim(),
     color: document.querySelector('input[name=color]:checked').value,
   };
-  if (isFolder) { b.folder = true; b.autoBack = $('#edAutoBack').checked; b.buttons = (old && old.buttons) || []; }
-  else {
+  const checkKeys = async (v, what) => {
+    const { error } = await api('/api/check', { do: v });
+    if (error) { $('#edErr').textContent = what + error; return false; }
+    return true;
+  };
+  if (k === 'folder') { b.folder = true; b.autoBack = $('#edAutoBack').checked; b.buttons = (old && old.buttons) || []; }
+  else if (k === 'slider') {
+    b.kind = 'slider';
+    b.target = $('#edTarget').value === 'app' ? 'app:' + $('#edApp').value.trim() : $('#edTarget').value;
+  } else if (k === 'dial') {
+    b.kind = 'dial';
+    b.left = $('#edLeft').value.trim(); b.right = $('#edRight').value.trim();
+    if (!await checkKeys(b.left, 'Left: ') || !await checkKeys(b.right, 'Right: ')) return;
+  } else {
     b.do = $('#edDo').value.trim();
-    const { error } = await api('/api/check', { do: b.do });
-    if (error) { $('#edErr').textContent = error; return; }
+    if (!await checkKeys(b.do, '')) return;
   }
   const dest = edit.places[Number($('#edWhere').value)].list;
   if (old) {
