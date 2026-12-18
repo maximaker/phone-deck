@@ -10,113 +10,137 @@
 <meta property="og:image" content="https://maximaker.github.io/phone-deck/og.png">
 <meta name="theme-color" content="#11131A">
 <link rel="icon" href="logo.svg">
-<link rel="stylesheet" href="site.css?v=5">
+<link rel="stylesheet" href="site.css?v=7">
 </head>
 <body>
 
 <header class="top">
-  <a class="brand" href="#"><img src="logo.svg" alt="" width="28" height="28"> Phone Deck</a>
-  <nav><a href="#macros">Macros</a><a href="#how">How it works</a><a href="#faq">FAQ</a><a href="https://github.com/maximaker/phone-deck">GitHub</a></nav>
+  <div class="top-in">
+    <a class="brand" href="#"><img src="logo.svg" alt="" width="30" height="30"> Phone Deck</a>
+    <nav><a href="#features">Features</a><a href="#macros">Macros</a><a href="#how">Setup</a><a href="#faq">FAQ</a></nav>
+    <a class="btn small primary" href="https://github.com/maximaker/phone-deck/releases/latest/download/PhoneDeckSetup.exe">Download</a>
+  </div>
 </header>
 
 <main>
 <section class="hero">
   <div class="copy">
-    <h1>Your phone, a Stream&nbsp;Deck.</h1>
-    <p class="lede">Free, open source, no app to install. Big, friendly shortcut buttons on your phone that press keys on your PC. They change with the app you're in, and one tap can run a whole macro.</p>
+    <p class="tagline"><span class="pill">Free</span><span class="pill">Open source</span><span class="pill">No phone app</span></p>
+    <h1>Your phone is now a <span class="nowrap">Stream Deck.</span></h1>
+    <p class="lede">Big, friendly shortcut buttons on your phone that press keys on your PC over home Wi‑Fi. They follow the app you are using, and one tap can run a whole macro.</p>
     <div class="ctas">
-      <a class="btn primary" href="https://github.com/maximaker/phone-deck/releases/latest/download/PhoneDeckSetup.exe"><i class="ic" style="--i:url(icons/download.svg)"></i> Download for Windows</a>
-      <a class="btn ghost" href="https://github.com/maximaker/phone-deck">View the source</a>
+      <a class="btn primary big" href="https://github.com/maximaker/phone-deck/releases/latest/download/PhoneDeckSetup.exe"><i class="ic" style="--i:url(icons/download.svg)"></i> Download for Windows</a>
+      <a class="btn ghost big" href="https://github.com/maximaker/phone-deck">View on GitHub</a>
     </div>
-    <p class="fine">Windows 10 and 11 · 41 MB · works with any phone browser on your Wi‑Fi</p>
+    <p class="fine">Windows 10 and 11 · 41 MB · any phone browser works</p>
   </div>
 
-  <div class="phone" aria-hidden="true" data-ui>
-    <div class="screen">
-      <div class="bar"><span class="dot"></span> In front: Chrome</div>
-      <div class="grid">
-        <span class="t blue"><i class="ic" style="--i:url(icons/plus.svg)"></i>New tab</span>
-        <span class="t blue"><i class="ic" style="--i:url(icons/history.svg)"></i>Reopen</span>
-        <span class="t red"><i class="ic" style="--i:url(icons/x.svg)"></i>Close</span>
-        <span class="t slate"><i class="ic" style="--i:url(icons/arrow-left.svg)"></i>Back</span>
-        <span class="t slate"><i class="ic" style="--i:url(icons/rotate-cw.svg)"></i>Reload</span>
-        <span class="t slate"><i class="ic" style="--i:url(icons/arrow-right.svg)"></i>Forward</span>
-        <span class="t purple"><i class="ic" style="--i:url(icons/link.svg)"></i>Address</span>
-        <span class="t orange on"><i class="ic" style="--i:url(icons/code-xml.svg)"></i>DevTools</span>
-        <span class="t green"><i class="ic" style="--i:url(icons/search.svg)"></i>Find</span>
-        <span class="t dial green wide"><i class="ic sm" style="--i:url(icons/zoom-in.svg)"></i>Zoom − / +</span>
-        <span class="t dial slate wide"><i class="ic sm" style="--i:url(icons/layers.svg)"></i>Switch tabs</span>
+  <div class="stage">
+    <div class="phone" data-ui>
+      <div class="screen">
+        <div class="bar"><span class="dot"></span> In front: Chrome</div>
+        <div class="grid">
+          <button type="button" class="t blue" data-key="Ctrl + T"><i class="ic" style="--i:url(icons/plus.svg)"></i>New tab</button>
+          <button type="button" class="t blue" data-key="Ctrl + Shift + T"><i class="ic" style="--i:url(icons/history.svg)"></i>Reopen</button>
+          <button type="button" class="t red" data-key="Ctrl + W"><i class="ic" style="--i:url(icons/x.svg)"></i>Close</button>
+          <button type="button" class="t slate" data-key="Alt + ←"><i class="ic" style="--i:url(icons/arrow-left.svg)"></i>Back</button>
+          <button type="button" class="t slate" data-key="F5"><i class="ic" style="--i:url(icons/rotate-cw.svg)"></i>Reload</button>
+          <button type="button" class="t slate" data-key="Alt + →"><i class="ic" style="--i:url(icons/arrow-right.svg)"></i>Forward</button>
+          <button type="button" class="t purple" data-key="Ctrl + L"><i class="ic" style="--i:url(icons/link.svg)"></i>Address</button>
+          <button type="button" class="t orange" data-key="F12"><i class="ic" style="--i:url(icons/code-xml.svg)"></i>DevTools</button>
+          <button type="button" class="t green" data-key="Ctrl + F"><i class="ic" style="--i:url(icons/search.svg)"></i>Find</button>
+          <button type="button" class="t green wide" data-key="Ctrl + ="><i class="ic" style="--i:url(icons/zoom-in.svg)"></i>Zoom in</button>
+        </div>
       </div>
     </div>
+    <div class="pc" aria-live="polite"><span class="pc-label">Your PC received</span><kbd id="sent">Tap a button</kbd></div>
   </div>
 </section>
 
 <section class="demo" aria-label="Demo video">
-  <video autoplay muted loop playsinline preload="metadata" poster="demo-poster.jpg" width="1280" height="720" aria-label="Demo: tapping a button on the phone opens a tab on the PC, the buttons switch when the app changes, and one tap runs a macro">
-    <source src="demo.webm" type="video/webm">
-    <source src="demo.mp4" type="video/mp4">
-  </video>
+  <div class="frame reveal">
+    <video autoplay muted loop playsinline preload="metadata" poster="demo-poster.jpg" width="1280" height="720" aria-label="Demo: tapping a button on the phone opens a tab on the PC, the buttons switch when the app changes, and one tap runs a macro">
+      <source src="demo.webm" type="video/webm">
+      <source src="demo.mp4" type="video/mp4">
+    </video>
+  </div>
 </section>
 
-<section class="features"><h2 style="grid-column:1/-1">What it does</h2>
-  <article><i class="ic" style="--i:url(icons/monitor.svg)"></i><h3>Follows the app in front</h3><p>Chrome, VS Code and Spotify pages come ready. Switch app on the PC and the buttons switch too.</p></article>
-  <article><i class="ic" style="--i:url(icons/list-ordered.svg)"></i><h3>Macros in a few taps</h3><p>Chain key combos, typed text, links and pauses. Build them step by step on the phone.</p></article>
-  <article><i class="ic" style="--i:url(icons/sliders-horizontal.svg)"></i><h3>Sliders, dials, toggles</h3><p>Volume and brightness sliders, dials for zoom, tabs and undo, toggles that light up when on.</p></article>
-  <article><i class="ic" style="--i:url(icons/layout-grid.svg)"></i><h3>Your grid, your way</h3><p>Pick 2–6 × 2–8 buttons per screen, make keys wide or big, drag one onto another to make a folder.</p></article>
-  <article><i class="ic" style="--i:url(icons/smartphone.svg)"></i><h3>Nothing to install on the phone</h3><p>Scan a QR code, type a PIN once. It's a web page, so any Android phone or iPhone works.</p></article>
-  <article><i class="ic" style="--i:url(icons/shield-check.svg)"></i><h3>Stays at home</h3><p>Only phones on your home network can connect, each paired with a PIN. Nothing goes to the internet.</p></article>
+<section class="features" id="features">
+  <div class="head">
+    <h2>Everything a deck should do.</h2>
+    <p>Without the $150 keypad. Your phone already has a big touch screen; Phone Deck gives it a job.</p>
+  </div>
+  <div class="bento reveal">
+    <article class="b-wide c-blue"><span class="sq"><i class="ic" style="--i:url(icons/monitor.svg)"></i></span><h3>Follows the app in front</h3><p>Chrome, VS Code and Spotify pages come ready. Switch app on the PC and the buttons switch with it.</p></article>
+    <article class="c-purple"><span class="sq"><i class="ic" style="--i:url(icons/list-ordered.svg)"></i></span><h3>Macros</h3><p>Chain keys, text, links and pauses, built step by step on the phone.</p></article>
+    <article class="c-green"><span class="sq"><i class="ic" style="--i:url(icons/sliders-horizontal.svg)"></i></span><h3>Sliders and dials</h3><p>Volume and brightness sliders, dials for zoom and tabs, toggles that light up.</p></article>
+    <article class="c-orange"><span class="sq"><i class="ic" style="--i:url(icons/layout-grid.svg)"></i></span><h3>Your grid, your way</h3><p>2–6 × 2–8 buttons, wide or big keys, folders by dragging one onto another.</p></article>
+    <article class="c-slate"><span class="sq"><i class="ic" style="--i:url(icons/smartphone.svg)"></i></span><h3>Nothing to install on the phone</h3><p>Scan a QR code, type a PIN once. Android and iPhone both work.</p></article>
+    <article class="b-wide c-red"><span class="sq"><i class="ic" style="--i:url(icons/shield-check.svg)"></i></span><h3>Stays at home</h3><p>Only phones on your home network can connect, each paired with a PIN. Nothing is sent to the internet, and there is no account.</p></article>
+  </div>
 </section>
 
 <section class="macros" id="macros">
   <div class="copy">
-    <h2>Macros: one tap, a whole routine.</h2>
-    <p>Each button can run steps in order: press keys, type text, open a link or app, pause while something loads. Record keys straight from your keyboard, reorder with a tap.</p>
+    <h2>One tap, a whole routine.</h2>
+    <p>Each button can run steps in order: press keys, type text, open a link or app, pause while something loads. Record keys straight from your keyboard and reorder with a tap.</p>
     <ul class="ideas">
       <li>Open your morning tabs and log in</li>
       <li>Paste your email signature</li>
       <li>Start a meeting: mute, camera, share</li>
-      <li>Git commit, push, open the pull request</li>
+      <li>Commit, push, open the pull request</li>
     </ul>
   </div>
-  <ol data-ui class="steps" aria-label="Example macro">
-    <li><b class="k">Keys</b><code>ctrl+t</code></li>
-    <li><b class="x">Text</b><code>github.com/new</code></li>
-    <li><b class="w">Pause</b><code>300 ms</code></li>
-    <li><b class="k">Keys</b><code>enter</code></li>
-  </ol>
+  <div class="macro-card reveal" data-ui>
+    <div class="mc-head"><span class="mini orange"><i class="ic" style="--i:url(icons/play.svg)"></i></span><div><b>New GitHub repo</b><small>4 steps</small></div></div>
+    <ol class="steps" aria-label="Example macro">
+      <li><b class="k">Keys</b><code>ctrl+t</code></li>
+      <li><b class="x">Text</b><code>github.com/new</code></li>
+      <li><b class="w">Pause</b><code>300 ms</code></li>
+      <li><b class="k">Keys</b><code>enter</code></li>
+    </ol>
+  </div>
 </section>
 
 <section class="how" id="how">
-  <h2>Up and running in a minute</h2>
-  <ol>
-    <li><span>1</span><h3>Install on your PC</h3><p>Run the installer. It lives quietly in the tray by the clock and starts with Windows.</p></li>
-    <li><span>2</span><h3>Scan with your phone</h3><p>The pairing page shows a QR code. Scan it on the same Wi‑Fi and type the PIN.</p></li>
-    <li><span>3</span><h3>Tap away</h3><p>Use the ready-made pages or make your own: long-press any button to change it.</p></li>
+  <h2>Up and running in a minute.</h2>
+  <ol class="reveal">
+    <li><span class="n">1</span><h3>Install on your PC</h3><p>Run the installer. It sits quietly in the tray by the clock and starts with Windows.</p></li>
+    <li><span class="n">2</span><h3>Scan with your phone</h3><p>The pairing page shows a QR code. Scan it on the same Wi‑Fi and type the PIN.</p></li>
+    <li><span class="n">3</span><h3>Tap away</h3><p>Use the ready-made pages or make your own. Long-press any button to change it.</p></li>
   </ol>
 </section>
 
 <section class="faq" id="faq">
-  <h2>Questions</h2>
-  <details><summary>Is it really free?</summary><p>Yes. It's open source under the MIT licence, with no account, ads or upsell.</p></details>
-  <details><summary>Windows says "Windows protected your PC"</summary><p>The installer isn't code-signed (that costs money each year). Choose <b>More info → Run anyway</b>. You can read every line of the code on GitHub.</p></details>
+  <div class="head"><h2>Questions</h2><p>Something missing? <a href="https://github.com/maximaker/phone-deck/issues">Ask on GitHub</a>.</p></div>
+  <div class="qs">
+  <details><summary>Is it really free?</summary><p>Yes. It is open source under the MIT licence, with no account, ads or upsell.</p></details>
+  <details><summary>Windows says "Windows protected your PC"</summary><p>The installer is not code-signed (that costs money every year). Choose <b>More info → Run anyway</b>. Every line of the code is on GitHub.</p></details>
   <details><summary>Does it work with iPhone?</summary><p>Yes. The phone side is a web page, so any modern phone browser on your Wi‑Fi works. Add it to your home screen for full-screen use.</p></details>
-  <details><summary>What about Mac?</summary><p>A Mac version is in the source code but hasn't been tested on a real Mac yet. Windows is the supported version for now.</p></details>
-  <details><summary>Can someone else on my Wi‑Fi control my PC?</summary><p>Only if they have the PIN shown on your PC. Each phone pairs once, and the PIN changes after five wrong tries.</p></details>
-  <details><summary>How is this different from a Stream Deck?</summary><p>A Stream Deck is a dedicated keypad with physical keys. Phone Deck uses the phone you already have, so it's free and you can carry it around the room.</p></details>
+  <details><summary>What about Mac?</summary><p>A Mac version is in the source code but has not been tested on a real Mac yet. Windows is the supported version for now.</p></details>
+  <details><summary>Can someone else on my Wi‑Fi control my PC?</summary><p>Only with the PIN shown on your PC. Each phone pairs once, and the PIN changes after five wrong tries.</p></details>
+  <details><summary>How is this different from a Stream Deck?</summary><p>A Stream Deck is a dedicated keypad with physical keys. Phone Deck uses the phone you already own, so it is free and you can carry it around the room.</p></details>
+  </div>
 </section>
 
 <section class="final">
-  <img src="logo.svg" alt="" width="72" height="72">
-  <h2>Give your phone a new job.</h2>
-  <a class="btn primary" href="https://github.com/maximaker/phone-deck/releases/latest/download/PhoneDeckSetup.exe"><i class="ic" style="--i:url(icons/download.svg)"></i> Download for Windows</a>
+  <div class="final-in reveal">
+    <img src="logo.svg" alt="" width="80" height="80">
+    <h2>Give your phone a new job.</h2>
+    <p>Free for Windows. Takes a minute to set up.</p>
+    <a class="btn primary big" href="https://github.com/maximaker/phone-deck/releases/latest/download/PhoneDeckSetup.exe"><i class="ic" style="--i:url(icons/download.svg)"></i> Download for Windows</a>
+  </div>
 </section>
 </main>
 
 <footer>
-  <span>Phone Deck · MIT licence</span>
-  <a href="https://github.com/maximaker/phone-deck">Source on GitHub</a>
-  <a href="https://github.com/maximaker/phone-deck/releases">All releases</a>
-  <span class="muted">Icons by Lucide. Not affiliated with Elgato or Stream Deck.</span>
+  <div class="foot-in">
+    <span class="brand"><img src="logo.svg" alt="" width="22" height="22"> Phone Deck</span>
+    <nav><a href="https://github.com/maximaker/phone-deck">Source</a><a href="https://github.com/maximaker/phone-deck/releases">Releases</a><a href="https://github.com/maximaker/phone-deck/blob/main/LICENSE">MIT licence</a></nav>
+    <small>Icons by Lucide. Not affiliated with Elgato or Stream Deck.</small>
+  </div>
 </footer>
+<script src="site.js?v=1" defer></script>
 </body>
 </html>
