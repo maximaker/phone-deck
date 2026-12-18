@@ -1063,6 +1063,12 @@ function openPageEditor(p) {
   pageEdit = p;
   $('#pgTitle').textContent = p ? 'Edit page' : 'New page';
   $('#pgName').value = p ? p.name : '';
+  $('#pgFromRow').hidden = !!p;
+  $('#pgFrom').value = '';
+  if (!p && !library) api('/api/library').then(list => {
+    library = list;
+    for (const [i, x] of list.entries()) $('#pgFrom').add(new Option(`${x.name} (${x.buttons.length} buttons)`, i));
+  }).catch(() => { $('#pgFromRow').hidden = true; });
   $('#pgApps').value = p ? (p.apps || []).join(', ') : '';
   $('#pgUseApp').hidden = !live.app;
   $('#pgUseApp').textContent = `＋ Add the app in front now: ${live.app}`;
@@ -1070,6 +1076,13 @@ function openPageEditor(p) {
   $('#pgErr').textContent = '';
   $('#pageEd').showModal();
 }
+let library = null;
+$('#pgFrom').onchange = () => {
+  const x = library && library[$('#pgFrom').value];
+  if (!x) return;
+  $('#pgName').value = x.name;
+  $('#pgApps').value = x.apps.join(', ');
+};
 $('#pgUseApp').onclick = () => {
   const apps = $('#pgApps').value.split(',').map(s => s.trim()).filter(Boolean);
   if (!apps.includes(live.app)) apps.push(live.app);
@@ -1080,7 +1093,9 @@ $('#pageForm').onsubmit = async e => {
   const name = $('#pgName').value.trim();
   const apps = $('#pgApps').value.split(',').map(s => s.trim()).filter(Boolean);
   if (pageEdit) { pageEdit.name = name; pageEdit.apps = apps; }
-  else { const p = { id: uid(), name, apps, buttons: [] }; cfg.pages.push(p); pinned = p.id; localStorage.setItem('pdPinned', p.id); }
+  else {
+    const x = library && library[$('#pgFrom').value];
+    const p = { id: uid(), name, apps, buttons: x ? structuredClone(x.buttons) : [] }; cfg.pages.push(p); pinned = p.id; localStorage.setItem('pdPinned', p.id); }
   $('#pageEd').close();
   await saveCfg();
 };

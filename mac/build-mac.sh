@@ -19,7 +19,7 @@ for a in arm64 x86_64; do swiftc -O -target "$a-apple-macos12" "$ROOT/mac/PhoneD
 lipo -create "$OUT/tmp/pd-arm64" "$OUT/tmp/pd-x86_64" -output "$C/MacOS/Phone Deck"
 
 echo "App files..."
-cp "$ROOT"/{server.js,helper-mac.js,package.json,package-lock.json,config.default.json,config.default.mac.json,README.md} "$R/app/"
+cp "$ROOT"/{server.js,helper-mac.js,package.json,package-lock.json,config.default.json,config.default.mac.json,library.json,README.md} "$R/app/"
 cp -R "$ROOT/public" "$R/app/"
 (cd "$R/app" && npm install --omit=dev --no-audit --no-fund --silent)
 

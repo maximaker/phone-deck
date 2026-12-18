@@ -425,6 +425,12 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true, pages: pages.length });
       }
     }
+    if (p === '/api/library') {
+      if (!isLocalhost(ip) && !authed(req, url)) return json(res, 401, { error: 'Not paired' });
+      const lib = JSON.parse(fs.readFileSync(path.join(DIR, 'library.json'), 'utf8'));
+      const fix = v => String(v).replace(/\bmod\+/g, MAC ? 'cmd+' : 'ctrl+');
+      return json(res, 200, lib.pages.map(pg => ({ name: pg.name, apps: pg.apps, buttons: pg.buttons.map(({ mac, ...b }) => ({ ...b, do: fix(MAC && mac ? mac : b.do) })) })));
+    }
     if (p === '/api/backup') {
       if (!isLocalhost(ip) && !authed(req, url)) return json(res, 401, { error: 'Not paired' });
       res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': 'attachment; filename="phone-deck-layout.json"', 'cache-control': 'no-store' });

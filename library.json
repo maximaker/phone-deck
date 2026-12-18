@@ -1,0 +1,181 @@
+{
+  "_about": "Ready-made pages offered when adding a page. 'mod' becomes ctrl on Windows and cmd on Mac; 'mac' replaces 'do' on a Mac.",
+  "pages": [
+    {
+      "name": "Zoom",
+      "apps": ["Zoom", "zoom.us"],
+      "buttons": [
+        { "label": "Mute", "icon": "mic-off", "color": "red", "do": "alt+a", "mac": "cmd+shift+a" },
+        { "label": "Camera", "icon": "video", "color": "blue", "do": "alt+v", "mac": "cmd+shift+v" },
+        { "label": "Share screen", "icon": "screen-share", "color": "green", "do": "alt+s", "mac": "cmd+shift+s" },
+        { "label": "Raise hand", "icon": "hand", "color": "orange", "do": "alt+y", "mac": "alt+y" },
+        { "label": "Chat", "icon": "message-square", "color": "slate", "do": "alt+h", "mac": "cmd+shift+h" },
+        { "label": "People", "icon": "users", "color": "slate", "do": "alt+u", "mac": "cmd+u" },
+        { "label": "Record", "icon": "circle-dot", "color": "purple", "do": "alt+r", "mac": "cmd+shift+r" },
+        { "label": "Leave", "icon": "phone-off", "color": "red", "do": "alt+q", "mac": "cmd+w" }
+      ]
+    },
+    {
+      "name": "Teams",
+      "apps": ["ms-teams", "Teams", "Microsoft Teams"],
+      "buttons": [
+        { "label": "Mute", "icon": "mic-off", "color": "red", "do": "mod+shift+m" },
+        { "label": "Camera", "icon": "video", "color": "blue", "do": "mod+shift+o" },
+        { "label": "Share", "icon": "screen-share", "color": "green", "do": "mod+shift+e" },
+        { "label": "Raise hand", "icon": "hand", "color": "orange", "do": "mod+shift+k" },
+        { "label": "Blur", "icon": "aperture", "color": "slate", "do": "mod+shift+p" },
+        { "label": "Search", "icon": "search", "color": "slate", "do": "mod+e" },
+        { "label": "Hang up", "icon": "phone-off", "color": "red", "do": "mod+shift+h" }
+      ]
+    },
+    {
+      "name": "Google Meet",
+      "apps": [],
+      "buttons": [
+        { "label": "Mute", "icon": "mic-off", "color": "red", "do": "mod+d" },
+        { "label": "Camera", "icon": "video", "color": "blue", "do": "mod+e" },
+        { "label": "Raise hand", "icon": "hand", "color": "orange", "do": "ctrl+alt+h", "mac": "ctrl+cmd+h" },
+        { "label": "Chat", "icon": "message-square", "color": "slate", "do": "ctrl+alt+c", "mac": "ctrl+cmd+c" },
+        { "label": "Captions", "icon": "captions", "color": "slate", "do": "c" },
+        { "label": "People", "icon": "users", "color": "slate", "do": "ctrl+alt+p", "mac": "ctrl+cmd+p" }
+      ]
+    },
+    {
+      "name": "Discord",
+      "apps": ["Discord"],
+      "buttons": [
+        { "label": "Mute", "icon": "mic-off", "color": "red", "do": "mod+shift+m" },
+        { "label": "Deafen", "icon": "headphone-off", "color": "orange", "do": "mod+shift+d" },
+        { "label": "Answer call", "icon": "phone", "color": "green", "do": "mod+enter" },
+        { "label": "Decline", "icon": "phone-off", "color": "red", "do": "esc" },
+        { "label": "Find", "icon": "search", "color": "slate", "do": "mod+k" },
+        { "label": "Upload", "icon": "upload", "color": "blue", "do": "mod+shift+u" },
+        { "label": "Mark read", "icon": "check-check", "color": "slate", "do": "shift+esc" },
+        { "label": "Unread", "icon": "bell", "color": "purple", "do": "alt+shift+up" }
+      ]
+    },
+    {
+      "name": "Photoshop",
+      "apps": ["Photoshop", "Adobe Photoshop"],
+      "buttons": [
+        { "label": "Move", "icon": "move", "color": "slate", "do": "v" },
+        { "label": "Brush", "icon": "brush", "color": "blue", "do": "b" },
+        { "label": "Eraser", "icon": "eraser", "color": "slate", "do": "e" },
+        { "label": "Lasso", "icon": "lasso", "color": "slate", "do": "l" },
+        { "label": "Undo", "icon": "undo-2", "color": "orange", "do": "mod+z" },
+        { "label": "Redo", "icon": "redo-2", "color": "orange", "do": "mod+shift+z" },
+        { "label": "New layer", "icon": "layers", "color": "purple", "do": "mod+shift+n" },
+        { "label": "Fit screen", "icon": "maximize", "color": "slate", "do": "mod+0" },
+        { "label": "Zoom in", "icon": "zoom-in", "color": "slate", "do": "mod+=" },
+        { "label": "Zoom out", "icon": "zoom-out", "color": "slate", "do": "mod+-" },
+        { "label": "Export as", "icon": "image-down", "color": "green", "do": "mod+alt+shift+w" },
+        { "label": "Save", "icon": "save", "color": "green", "do": "mod+s" }
+      ]
+    },
+    {
+      "name": "Figma",
+      "apps": ["Figma"],
+      "buttons": [
+        { "label": "Move", "icon": "mouse-pointer-2", "color": "slate", "do": "v" },
+        { "label": "Frame", "icon": "frame", "color": "blue", "do": "f" },
+        { "label": "Rectangle", "icon": "square", "color": "blue", "do": "r" },
+        { "label": "Text", "icon": "type", "color": "blue", "do": "t" },
+        { "label": "Pen", "icon": "pen-tool", "color": "blue", "do": "p" },
+        { "label": "Comment", "icon": "message-circle", "color": "slate", "do": "c" },
+        { "label": "Group", "icon": "group", "color": "purple", "do": "mod+g" },
+        { "label": "Component", "icon": "component", "color": "purple", "do": "mod+alt+k" },
+        { "label": "Auto layout", "icon": "rows-3", "color": "purple", "do": "shift+a" },
+        { "label": "Zoom to fit", "icon": "maximize", "color": "slate", "do": "shift+1" },
+        { "label": "Undo", "icon": "undo-2", "color": "orange", "do": "mod+z" },
+        { "label": "Duplicate", "icon": "copy", "color": "slate", "do": "mod+d" }
+      ]
+    },
+    {
+      "name": "Premiere Pro",
+      "apps": ["Adobe Premiere Pro", "Premiere Pro"],
+      "buttons": [
+        { "label": "Play", "icon": "play", "color": "green", "do": "space" },
+        { "label": "Select", "icon": "mouse-pointer-2", "color": "slate", "do": "v" },
+        { "label": "Razor", "icon": "scissors", "color": "red", "do": "c" },
+        { "label": "Cut here", "icon": "split", "color": "red", "do": "mod+k" },
+        { "label": "Ripple delete", "icon": "delete", "color": "orange", "do": "shift+delete", "mac": "shift+delete" },
+        { "label": "Mark in", "icon": "chevron-right", "color": "blue", "do": "i" },
+        { "label": "Mark out", "icon": "chevron-left", "color": "blue", "do": "o" },
+        { "label": "Undo", "icon": "undo-2", "color": "orange", "do": "mod+z" },
+        { "label": "Render", "icon": "clapperboard", "color": "purple", "do": "enter" },
+        { "label": "Export", "icon": "film", "color": "green", "do": "mod+m" }
+      ]
+    },
+    {
+      "name": "DaVinci Resolve",
+      "apps": ["Resolve", "DaVinci Resolve"],
+      "buttons": [
+        { "label": "Play", "icon": "play", "color": "green", "do": "space" },
+        { "label": "Select", "icon": "mouse-pointer-2", "color": "slate", "do": "a" },
+        { "label": "Blade", "icon": "scissors", "color": "red", "do": "b" },
+        { "label": "Split here", "icon": "split", "color": "red", "do": "mod+b" },
+        { "label": "Ripple delete", "icon": "delete", "color": "orange", "do": "shift+backspace" },
+        { "label": "Mark in", "icon": "chevron-right", "color": "blue", "do": "i" },
+        { "label": "Mark out", "icon": "chevron-left", "color": "blue", "do": "o" },
+        { "label": "Add marker", "icon": "bookmark", "color": "purple", "do": "m" },
+        { "label": "Undo", "icon": "undo-2", "color": "orange", "do": "mod+z" },
+        { "label": "Save", "icon": "save", "color": "green", "do": "mod+s" }
+      ]
+    },
+    {
+      "name": "Word",
+      "apps": ["WINWORD", "Microsoft Word"],
+      "buttons": [
+        { "label": "Bold", "icon": "bold", "color": "slate", "do": "mod+b" },
+        { "label": "Italic", "icon": "italic", "color": "slate", "do": "mod+i" },
+        { "label": "Underline", "icon": "underline", "color": "slate", "do": "mod+u" },
+        { "label": "Heading 1", "icon": "heading-1", "color": "blue", "do": "ctrl+alt+1", "mac": "cmd+alt+1" },
+        { "label": "Heading 2", "icon": "heading-2", "color": "blue", "do": "ctrl+alt+2", "mac": "cmd+alt+2" },
+        { "label": "Comment", "icon": "message-square-plus", "color": "orange", "do": "ctrl+alt+m", "mac": "cmd+alt+a" },
+        { "label": "Track changes", "icon": "file-diff", "color": "purple", "do": "mod+shift+e" },
+        { "label": "Find", "icon": "search", "color": "slate", "do": "mod+f" },
+        { "label": "Save", "icon": "save", "color": "green", "do": "mod+s" }
+      ]
+    },
+    {
+      "name": "Excel",
+      "apps": ["EXCEL", "Microsoft Excel"],
+      "buttons": [
+        { "label": "AutoSum", "icon": "sigma", "color": "green", "do": "alt+=", "mac": "cmd+shift+t" },
+        { "label": "Filter", "icon": "filter", "color": "blue", "do": "mod+shift+l" },
+        { "label": "Fill down", "icon": "arrow-down-to-line", "color": "slate", "do": "mod+d" },
+        { "label": "Format cells", "icon": "paintbrush", "color": "slate", "do": "mod+1" },
+        { "label": "New sheet", "icon": "sheet", "color": "purple", "do": "shift+f11" },
+        { "label": "Edit cell", "icon": "pencil", "color": "slate", "do": "f2", "mac": "ctrl+u" },
+        { "label": "Undo", "icon": "undo-2", "color": "orange", "do": "mod+z" },
+        { "label": "Save", "icon": "save", "color": "green", "do": "mod+s" }
+      ]
+    },
+    {
+      "name": "PowerPoint",
+      "apps": ["POWERPNT", "Microsoft PowerPoint"],
+      "buttons": [
+        { "label": "Start show", "icon": "presentation", "color": "green", "do": "f5", "mac": "cmd+shift+enter" },
+        { "label": "From here", "icon": "play", "color": "green", "do": "shift+f5", "mac": "cmd+enter" },
+        { "label": "Next", "icon": "chevron-right", "color": "blue", "do": "right" },
+        { "label": "Back", "icon": "chevron-left", "color": "blue", "do": "left" },
+        { "label": "Black screen", "icon": "monitor-off", "color": "slate", "do": "b" },
+        { "label": "End show", "icon": "square", "color": "red", "do": "esc" },
+        { "label": "New slide", "icon": "file-plus", "color": "purple", "do": "mod+m", "mac": "cmd+shift+n" },
+        { "label": "Duplicate", "icon": "copy", "color": "slate", "do": "mod+d" }
+      ]
+    },
+    {
+      "name": "OBS Studio",
+      "apps": ["obs64", "OBS", "obs"],
+      "buttons": [
+        { "label": "Record", "icon": "circle-dot", "color": "red", "do": "obs:record" },
+        { "label": "Stream", "icon": "radio", "color": "purple", "do": "obs:stream" },
+        { "label": "Pause", "icon": "pause", "color": "orange", "do": "obs:pause" },
+        { "label": "Mute mic", "icon": "mic-off", "color": "slate", "do": "obs:mute Mic/Aux" },
+        { "label": "Scene 1", "icon": "monitor", "color": "blue", "do": "obs:scene Scene" },
+        { "label": "Save replay", "icon": "history", "color": "green", "do": "obs:replay" }
+      ]
+    }
+  ]
+}
