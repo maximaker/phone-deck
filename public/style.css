@@ -374,3 +374,44 @@ body:not(.bar) #tabs { padding-bottom: 10px; }
   .dl-arrow .ic.lu { width: 20px; height: 20px; }
   .dl-ticks { inset: 6px 0; }
 }
+
+/* ---------- motion ---------- */
+:root { --ease-out: cubic-bezier(.2,.8,.2,1); --spring: cubic-bezier(.3,1.3,.5,1); }
+#grid { --fx: 0px; --fy: 10px; --fs: .94; }
+#grid[data-dir="r"] { --fx: 34px; --fy: 0px; }
+#grid[data-dir="l"] { --fx: -34px; --fy: 0px; }
+#grid[data-dir="in"] { --fx: 0px; --fy: 0px; --fs: .82; }
+#grid[data-dir="out"] { --fx: 0px; --fy: 0px; --fs: 1.12; }
+@keyframes tileIn { from { opacity: 0; transform: translate(var(--fx), var(--fy)) scale(var(--fs)); } }
+#grid.enter > * { animation: tileIn .46s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 32ms); }
+
+/* tabs ripple in when the bar opens */
+@keyframes popIn { from { opacity: 0; transform: translateY(-8px) scale(.96); } }
+body.bar #tabs button { animation: popIn .36s var(--ease-out) backwards; }
+body.bar #tabs button:nth-child(2) { animation-delay: .05s; } body.bar #tabs button:nth-child(3) { animation-delay: .09s; }
+body.bar #tabs button:nth-child(4) { animation-delay: .13s; } body.bar #tabs button:nth-child(5) { animation-delay: .17s; }
+body.bar #tabs button:nth-child(n+6) { animation-delay: .21s; }
+body.bar header > * { animation: popIn .32s var(--ease-out) backwards; }
+body.bar header > :nth-child(2) { animation-delay: .03s; } body.bar header > :nth-child(3) { animation-delay: .06s; } body.bar header > :nth-child(n+4) { animation-delay: .09s; }
+
+/* dialogs rise in; their rows follow */
+@keyframes sheetIn { from { opacity: 0; transform: translateY(24px) scale(.97); } }
+@keyframes rowIn { from { opacity: 0; transform: translateY(8px); } }
+dialog[open] { animation: sheetIn .38s var(--ease-out); }
+dialog[open]::backdrop { animation: fadeIn .3s ease; }
+@keyframes fadeIn { from { opacity: 0; } }
+dialog[open] form > * { animation: rowIn .4s var(--ease-out) backwards; }
+dialog[open] form > :nth-child(2) { animation-delay: .04s; } dialog[open] form > :nth-child(3) { animation-delay: .07s; }
+dialog[open] form > :nth-child(4) { animation-delay: .10s; } dialog[open] form > :nth-child(5) { animation-delay: .13s; }
+dialog[open] form > :nth-child(n+6) { animation-delay: .16s; }
+
+/* small things settle instead of snapping */
+#tabs button, .tile, #dots button::before, .crumb button { transition: transform .18s var(--ease-out), background .25s, box-shadow .25s, filter .2s, opacity .25s; }
+.tile.toggle .led { transition: background .3s, box-shadow .3s, opacity .3s; }
+.tile.merge, .tile.drop { transition: transform .2s var(--spring), outline-color .2s; }
+#crumb:not([hidden]) { animation: rowIn .3s var(--ease-out); }
+#toast:not([hidden]) { animation: sheetIn .3s var(--ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  #grid.enter > *, body.bar #tabs button, body.bar header > *, dialog[open], dialog[open] form > *, #crumb { animation: none !important; }
+}

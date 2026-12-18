@@ -207,7 +207,7 @@ function render() {
   screenCount = screens.length;
   screen = Math.min(screen, screenCount - 1);
 
-  const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); return el; };
+  const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); el.style.setProperty('--i', it.r + it.c); return el; };
   // while laying out this screen, everything appended to the grid goes onto its packed cells
   let curIt;
   grid.append = el => Element.prototype.append.call(grid, place(el, curIt));
@@ -215,7 +215,7 @@ function render() {
     curIt = it;
     if (it.back) {
       const back = tile({ icon: 'arrow-left', label: 'Back', color: 'back' });
-      bindPress(back, { onTap: () => { path.pop(); render(); } });
+      bindPress(back, { onTap: () => { enterDir = 'out'; path.pop(); render(); } });
       grid.append(back); continue;
     }
     if (it.add) {
@@ -244,7 +244,7 @@ function render() {
     bindPress(t, {
       onTap: () => {
         if (editing) return openEditor(list, i);
-        if (b.folder) { haptic(10); path.push(i); render(); return; }
+        if (b.folder) { haptic(10); enterDir = 'in'; path.push(i); render(); return; }
         if (b.kind === 'toggle') return pressToggle(t, b);
         press(t, b, page);
       },
@@ -255,6 +255,13 @@ function render() {
   }
 
   delete grid.append;
+  // staggered entrance whenever a different set of buttons comes on screen (not on every refresh)
+  const shownKey = [where, screen, editing, dims().cols, dims().rows].join('|');
+  if (shownKey !== lastShown) {
+    lastShown = shownKey;
+    grid.dataset.dir = enterDir; enterDir = 'fade';
+    grid.classList.remove('enter'); void grid.offsetWidth; grid.classList.add('enter'); enterAt = Date.now();
+  } else if (Date.now() - enterAt > 1000) grid.classList.remove('enter');
   fitGrid();
   const dots = $('#dots');
   dots.hidden = screenCount < 2;
@@ -271,6 +278,7 @@ function render() {
 
 // ---------- sliders ----------
 let levelViews = [];      // { target, show } for sliders on screen
+let lastShown = '', enterDir = 'fade', enterAt = 0; // entrance: l, r, in, out, fade
 let screen = 0, screenCount = 1, screenOf = null; // which screen of the page is showing
 let sliding = false;      // don't overwrite a slider while a finger is on it
 const SLIDER_ICON = { volume: 'volume-2', brightness: 'sun' };
@@ -541,6 +549,7 @@ function mergeInto(list, from, to) {
     if (Math.abs(dy) > 70 && Math.abs(dx) < 50) { showBar(dy > 0); return; }
     if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
     haptic(8);
+    enterDir = dx < 0 ? 'r' : 'l';
     // first move between this page's screens, then on to the next page
     const to = screen + (dx < 0 ? 1 : -1);
     if (to >= 0 && to < screenCount) { screen = to; render(); return; }
