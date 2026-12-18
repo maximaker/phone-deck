@@ -657,8 +657,49 @@ function openEditor(list, index) {
   document.querySelectorAll('.rec').forEach(r => { r.textContent = 'Record from the PC keyboard'; });
   showKind();
   refreshIconUI();
+  loadSteps();
   $('#editor').showModal();
 }
+
+// ---------- macro steps: a list editor that writes the same text format into #edDo ----------
+// "ctrl+l ; type:github.com ; enter" <-> [{t:keys,v:ctrl+l},{t:type,v:github.com},{t:keys,v:enter}]
+const STEP = {
+  keys: { label: 'Keys', ph: 'ctrl+shift+t   (or a chord: ctrl+k s)' },
+  type: { label: 'Type text', ph: 'Text to type' },
+  open: { label: 'Open', ph: 'https://…, a file, or an app' },
+  wait: { label: 'Pause', ph: 'milliseconds, e.g. 300' },
+};
+const parseSteps = str => String(str || '').split(/\s*;\s*/).filter(Boolean).map(x => {
+  const m = x.match(/^(type|open|wait):([\s\S]*)$/);
+  return m ? { t: m[1], v: m[2] } : { t: 'keys', v: x.trim() };
+});
+const joinSteps = list => list.filter(x => String(x.v).trim()).map(x => x.t === 'keys' ? x.v.trim() : x.t + ':' + x.v).join(' ; ');
+let steps = [];
+function syncDo() { $('#edDo').value = joinSteps(steps); }
+function drawSteps(focusLast) {
+  const ol = $('#steps'); ol.innerHTML = '';
+  steps.forEach((st, i) => {
+    const li = document.createElement('li');
+    li.className = 'step st-' + st.t;
+    li.innerHTML = '<span class="sn"></span><span class="stype"></span><input autocapitalize="off" autocorrect="off" spellcheck="false"><span class="sbtns"><button type="button" class="sup" aria-label="Move up">↑</button><button type="button" class="sdel" aria-label="Remove step">✕</button></span>';
+    li.querySelector('.sn').textContent = i + 1;
+    li.querySelector('.stype').textContent = STEP[st.t].label;
+    const inp = li.querySelector('input');
+    inp.value = st.v; inp.placeholder = STEP[st.t].ph;
+    if (st.t === 'wait') inp.inputMode = 'numeric';
+    inp.oninput = () => { st.v = inp.value; syncDo(); };
+    li.querySelector('.sup').disabled = i === 0;
+    li.querySelector('.sup').onclick = () => { [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; syncDo(); drawSteps(); haptic(6); };
+    li.querySelector('.sdel').onclick = () => { steps.splice(i, 1); syncDo(); drawSteps(); haptic(6); };
+    ol.append(li);
+    if (focusLast && i === steps.length - 1) setTimeout(() => inp.focus(), 30);
+  });
+  ol.hidden = !steps.length;
+}
+function addStep(t, v = '', focus = true) { steps.push({ t, v }); syncDo(); drawSteps(focus && !v); }
+document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { haptic(6); addStep(b.dataset.add, b.dataset.add === 'wait' ? '300' : ''); });
+$('#edDo').addEventListener('input', () => { steps = parseSteps($('#edDo').value); drawSteps(); });
+function loadSteps() { steps = parseSteps($('#edDo').value); drawSteps(); }
 
 document.querySelectorAll('.rec').forEach(btn => btn.onclick = async () => {
   const input = document.getElementById(btn.dataset.for);
@@ -667,7 +708,11 @@ document.querySelectorAll('.rec').forEach(btn => btn.onclick = async () => {
   $('#edErr').textContent = '';
   try {
     const { combo } = await api('/api/record', {});
-    if (combo) { input.value = combo; haptic(20); }
+    if (combo) {
+      haptic(20);
+      if (input.id === 'edDo') { const last = steps[steps.length - 1]; if (last && last.t === 'keys' && !last.v.trim()) { last.v = combo; syncDo(); drawSteps(); } else addStep('keys', combo); }
+      else input.value = combo;
+    }
     else $('#edErr').textContent = 'Nothing recorded. Try again and press the keys within 8 seconds.';
   } catch (e) { $('#edErr').textContent = e.message; }
   document.querySelectorAll('.rec').forEach(r => { r.disabled = false; });

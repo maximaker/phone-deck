@@ -415,3 +415,24 @@ dialog[open] form > :nth-child(n+6) { animation-delay: .16s; }
 @media (prefers-reduced-motion: reduce) {
   #grid.enter > *, body.bar #tabs button, body.bar header > *, dialog[open], dialog[open] form > *, #crumb { animation: none !important; }
 }
+
+/* macro steps */
+.steps { list-style: none; margin: 6px 0 8px; padding: 0; display: grid; gap: 6px; }
+.step { display: grid; grid-template-columns: 22px 74px 1fr auto; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 12px; background: #151821; border: 1px solid var(--line); animation: rowIn .25s var(--ease-out); }
+.step .sn { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: rgba(255,255,255,.08); color: var(--muted); }
+.step .stype { font-size: 12px; font-weight: 600; color: var(--muted); }
+.step.st-keys .stype { color: #8fb4ff; } .step.st-type .stype { color: #c4a6ff; } .step.st-open .stype { color: #7fd6a8; } .step.st-wait .stype { color: #f5b06b; }
+.step input { min-width: 0; height: 40px; margin: 0; }
+.step .sbtns { display: flex; gap: 2px; }
+.step .sbtns button { width: 36px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 16px; }
+.step .sbtns button:disabled { opacity: .2; }
+.stepadd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.stepadd > span { font-size: 13px; color: var(--muted); margin-right: 2px; }
+.stepadd .chip { height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: var(--text); font-size: 14px; }
+.rawdo { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.rawdo input { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+#sizeBox { justify-content: space-between; }
+#sizeBox .sizes { display: flex; gap: 6px; background: none; border: 0; padding: 0; }
+#sizeBox .sizes label { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; min-width: 56px; height: 56px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.04); font-size: 12px; color: var(--muted); }
+#sizeBox .sizes input { position: absolute; opacity: 0; pointer-events: none; }
+#sizeBox .sizes label:has(input:checked) { border-color: #eef0f3; color: var(--text); background: rgba(255,255,255,.1); }
