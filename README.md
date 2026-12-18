@@ -70,3 +70,20 @@ It bundles Node, so the other PC needs nothing else. The installer:
 
 It is not code-signed: SmartScreen shows "Windows protected your PC". Choose **More info → Run anyway**.
 Windows may also ask once to allow Node on private networks: choose **Allow**.
+
+## Mac version
+
+The same server and phone page run on macOS: `helper-mac.js` replaces `helper.ps1` and uses tools that come with macOS
+(System Events for keys and typing, `lsappinfo` for the app in front, AppleScript for volume).
+New installs on a Mac start from `config.default.mac.json` (⌘ shortcuts; Chrome is matched as "Google Chrome").
+
+**Build** (on a Mac with Xcode Command Line Tools): `bash mac/build-mac.sh` → `dist-mac/PhoneDeck.dmg`.
+It bundles a universal Node, a small menu bar app (`mac/PhoneDeck.swift`: Pair, Stop/Start, Restart, Start at login,
+log, data folder, Privacy settings, Quit) and keeps your data in `~/Library/Application Support/Phone Deck`.
+
+**First run:** it's ad-hoc signed, not notarized, so right-click the app → **Open** the first time.
+Allow it in **System Settings → Privacy & Security → Accessibility** (and Automation for System Events) so it can send keys,
+and allow incoming network connections.
+
+**Not on Mac yet:** brightness and per-app volume sliders (they show "not available"), and recording a shortcut by pressing it
+(type it instead, e.g. `cmd+shift+t`). The Mac version has not been run on a real Mac yet.

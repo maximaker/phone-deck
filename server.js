@@ -15,7 +15,8 @@ const DATA = process.env.PHONE_DECK_DATA || DIR;
 fs.mkdirSync(DATA, { recursive: true });
 const CFG = path.join(DATA, 'config.json');
 const TOK = path.join(DATA, 'tokens.json');
-if (!fs.existsSync(CFG) && fs.existsSync(path.join(DIR, 'config.default.json'))) fs.copyFileSync(path.join(DIR, 'config.default.json'), CFG);
+const DEFAULT = path.join(DIR, process.platform === 'darwin' ? 'config.default.mac.json' : 'config.default.json');
+if (!fs.existsSync(CFG) && fs.existsSync(DEFAULT)) fs.copyFileSync(DEFAULT, CFG);
 const PUB = path.join(DIR, 'public');
 // Lucide icons (ISC licence), one consistent line-icon set
 const ICONS = path.join(DIR, 'node_modules', 'lucide-static', 'icons');
@@ -62,10 +63,13 @@ function lanAddress() {
   return 'localhost';
 }
 
-// ---------- Windows helper ----------
+// ---------- helper: sends keys, reads levels (helper.ps1 on Windows, helper-mac.js on macOS) ----------
 let fgApp = '';
-const helper = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'helper.ps1')],
-  { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+const MAC = process.platform === 'darwin';
+const helper = MAC
+  ? spawn(process.execPath, [path.join(DIR, 'helper-mac.js')], { stdio: ['pipe', 'pipe', 'inherit'] })
+  : spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'helper.ps1')],
+    { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
 let outBuf = '';
 helper.stdout.on('data', d => {
   outBuf += d;
@@ -191,7 +195,7 @@ async function run(action) {
       for (const combo of step.trim().split(/\s+/)) { toHelper('k ' + parseCombo(combo).join(',')); await sleep(60); }
     } else if (m[1] === 'type') toHelper('t ' + Buffer.from(m[2], 'utf8').toString('base64'));
     else if (m[1] === 'wait') await sleep(Math.min(Number(m[2]) || 0, 10000));
-    else if (m[1] === 'open') exec(`start "" "${m[2].trim().replace(/"/g, '')}"`);
+    else if (m[1] === 'open') { const t = m[2].trim().replace(/"/g, ''); exec(MAC ? `open "${t}"` : `start "" "${t}"`); }
   }
 }
 

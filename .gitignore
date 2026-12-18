@@ -3,3 +3,4 @@ tokens.json
 phone-deck.log
 state.json
 dist/
+dist-mac/

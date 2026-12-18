@@ -1,0 +1,49 @@
+#!/bin/bash
+# Builds "Phone Deck.app" and PhoneDeck.dmg. Run this ON A MAC (needs Xcode Command Line Tools: xcode-select --install).
+# Downloads the official Node.js for macOS (arm64 + x64) and joins them into one universal binary.
+set -euo pipefail
+NODE_VERSION="${NODE_VERSION:-22.12.0}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$ROOT/dist-mac"; APP="$OUT/Phone Deck.app"; C="$APP/Contents"; R="$C/Resources"
+rm -rf "$OUT"; mkdir -p "$C/MacOS" "$R/node" "$R/app" "$OUT/tmp"
+
+echo "Node $NODE_VERSION (arm64 + x64)..."
+for a in arm64 x64; do
+  curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-darwin-$a.tar.gz" | tar -xz -C "$OUT/tmp"
+done
+lipo -create "$OUT/tmp/node-v$NODE_VERSION-darwin-arm64/bin/node" "$OUT/tmp/node-v$NODE_VERSION-darwin-x64/bin/node" -output "$R/node/node"
+cp "$OUT/tmp/node-v$NODE_VERSION-darwin-arm64/LICENSE" "$R/node/LICENSE"
+
+echo "Menu bar app..."
+for a in arm64 x86_64; do swiftc -O -target "$a-apple-macos12" "$ROOT/mac/PhoneDeck.swift" -o "$OUT/tmp/pd-$a"; done
+lipo -create "$OUT/tmp/pd-arm64" "$OUT/tmp/pd-x86_64" -output "$C/MacOS/Phone Deck"
+
+echo "App files..."
+cp "$ROOT"/{server.js,helper-mac.js,package.json,package-lock.json,config.default.json,config.default.mac.json,README.md} "$R/app/"
+cp -R "$ROOT/public" "$R/app/"
+(cd "$R/app" && npm install --omit=dev --no-audit --no-fund --silent)
+
+VERSION=$(node -p "require('$ROOT/package.json').version")
+cat > "$C/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Phone Deck</string>
+  <key>CFBundleDisplayName</key><string>Phone Deck</string>
+  <key>CFBundleIdentifier</key><string>app.phonedeck.mac</string>
+  <key>CFBundleExecutable</key><string>Phone Deck</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>Phone Deck sends the keys you tap on your phone to the app in front.</string>
+</dict></plist>
+PLIST
+
+echo "Signing (ad hoc) and making the disk image..."
+codesign --force --deep --sign - "$APP"
+mkdir -p "$OUT/dmg"; cp -R "$APP" "$OUT/dmg/"; ln -s /Applications "$OUT/dmg/Applications"
+hdiutil create -volname "Phone Deck" -srcfolder "$OUT/dmg" -ov -format UDZO "$OUT/PhoneDeck.dmg" >/dev/null
+rm -rf "$OUT/tmp" "$OUT/dmg"
+echo "Built $OUT/PhoneDeck.dmg"
