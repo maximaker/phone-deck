@@ -1,5 +1,5 @@
 :root {
-  --bg: #0d0f15; --panel: #151821; --line: rgba(255,255,255,.08); --text: #eef0f3; --muted: #9aa1ad;
+  --bg: #0d0f15; --panel: #151821; --line: rgba(255,255,255,.08); --text: #eef0f3; --muted: #b4bac6;
   --blue: #3B82F6; --purple: #8B5CF6; --green: #22A06B; --orange: #F08A24; --red: #E5484D;
   --ease: cubic-bezier(.2,.8,.2,1);
 }
@@ -64,7 +64,7 @@ main > section { max-width: 1120px; margin: 0 auto; padding: 72px 24px; }
 .green { background: linear-gradient(160deg, #2fb57c, #1b8a5a); }
 .red { background: linear-gradient(160deg, #e8605f, #c53a3c); }
 .slate { background: linear-gradient(160deg, #3a3f4c, #2a2e38); }
-.orange.on { background: linear-gradient(160deg, #f59a3c, #dd7210); box-shadow: inset 0 0 0 2px #ffd2a3, 0 10px 26px -8px rgba(240,138,36,.8); }
+.orange.on { background: linear-gradient(160deg, #f59a3c, #dd7210); box-shadow: inset 0 0 0 2px #ffd2a3; }
 .grid .t:nth-child(1) { animation-delay: .05s } .grid .t:nth-child(2), .grid .t:nth-child(4) { animation-delay: .1s }
 .grid .t:nth-child(3), .grid .t:nth-child(5), .grid .t:nth-child(7) { animation-delay: .15s }
 .grid .t:nth-child(6), .grid .t:nth-child(8) { animation-delay: .2s } .grid .t:nth-child(9) { animation-delay: .25s }
