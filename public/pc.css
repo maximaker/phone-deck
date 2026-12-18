@@ -2,8 +2,8 @@
 body { margin: 0; background: #0f1116; color: #eceef1; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
 header { max-width: 760px; margin: 0 auto; padding: 28px 20px 8px; display: flex; align-items: center; gap: 14px; }
 header img { border-radius: 9px; }
-h1 { font-size: 20px; margin: 0; }
-h2 { font-size: 17px; margin: 0 0 4px; }
+h1 { font-size: 28px; margin: 0; letter-spacing: -.01em; }
+h2 { font-size: 20px; margin: 0 0 6px; }
 header p { margin: 0; }
 #update { margin-left: auto; }
 main { max-width: 760px; margin: 0 auto; padding: 8px 20px 40px; display: grid; gap: 14px; }
