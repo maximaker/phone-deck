@@ -205,3 +205,5 @@ footer { padding: 0 var(--pad) 48px; }
 .t.green { background: linear-gradient(160deg, #1d8a5c, #146b46); }
 .t.red { background: linear-gradient(160deg, #cf4544, #a92e30); }
 .t.orange { background: linear-gradient(160deg, #c96812, #a8540c); }
+.t.orange { background: linear-gradient(160deg, #b35a0c, #924707); }
+.how li:nth-child(1) .n { background: #2563eb; } .how li:nth-child(3) .n { background: #15803d; }
