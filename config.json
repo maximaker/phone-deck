@@ -1,0 +1,281 @@
+{
+  "pages": [
+    {
+      "id": "global",
+      "name": "Everywhere",
+      "apps": [],
+      "buttons": [
+        {
+          "label": "Play / Pause",
+          "icon": "⏯",
+          "color": "slate",
+          "do": "playpause"
+        },
+        {
+          "label": "Previous",
+          "icon": "⏮",
+          "color": "slate",
+          "do": "prev"
+        },
+        {
+          "label": "Next",
+          "icon": "⏭",
+          "color": "slate",
+          "do": "next"
+        },
+        {
+          "label": "Volume down",
+          "icon": "🔉",
+          "color": "slate",
+          "do": "voldown"
+        },
+        {
+          "label": "Volume up",
+          "icon": "🔊",
+          "color": "slate",
+          "do": "volup"
+        },
+        {
+          "label": "Mute",
+          "icon": "🔇",
+          "color": "slate",
+          "do": "mute"
+        },
+        {
+          "label": "Desktop",
+          "icon": "🖥",
+          "color": "blue",
+          "do": "win+d"
+        },
+        {
+          "label": "Task view",
+          "icon": "🗂",
+          "color": "blue",
+          "do": "win+tab"
+        },
+        {
+          "label": "Snip",
+          "icon": "✂",
+          "color": "blue",
+          "do": "win+shift+s"
+        },
+        {
+          "label": "Emoji",
+          "icon": "😀",
+          "color": "purple",
+          "do": "win+."
+        },
+        {
+          "label": "Clipboard",
+          "icon": "📋",
+          "color": "purple",
+          "do": "win+v"
+        },
+        {
+          "label": "Chrome",
+          "icon": "🌐",
+          "color": "green",
+          "do": "open:chrome"
+        }
+      ]
+    },
+    {
+      "id": "chrome",
+      "name": "Chrome",
+      "apps": [
+        "chrome"
+      ],
+      "buttons": [
+        {
+          "label": "New tab",
+          "icon": "➕",
+          "color": "blue",
+          "do": "ctrl+t"
+        },
+        {
+          "label": "Reopen tab",
+          "icon": "↩",
+          "color": "blue",
+          "do": "ctrl+shift+t"
+        },
+        {
+          "label": "Close tab",
+          "icon": "✖",
+          "color": "red",
+          "do": "ctrl+w"
+        },
+        {
+          "label": "Prev tab",
+          "icon": "⬅",
+          "color": "slate",
+          "do": "ctrl+shift+tab"
+        },
+        {
+          "label": "Next tab",
+          "icon": "➡",
+          "color": "slate",
+          "do": "ctrl+tab"
+        },
+        {
+          "label": "Reload",
+          "icon": "🔄",
+          "color": "slate",
+          "do": "f5"
+        },
+        {
+          "label": "Back",
+          "icon": "◀",
+          "color": "slate",
+          "do": "alt+left"
+        },
+        {
+          "label": "Forward",
+          "icon": "▶",
+          "color": "slate",
+          "do": "alt+right"
+        },
+        {
+          "label": "Address bar",
+          "icon": "🔗",
+          "color": "purple",
+          "do": "ctrl+l"
+        },
+        {
+          "label": "Find",
+          "icon": "🔍",
+          "color": "purple",
+          "do": "ctrl+f"
+        },
+        {
+          "label": "DevTools",
+          "icon": "🛠",
+          "color": "orange",
+          "do": "f12"
+        },
+        {
+          "label": "Incognito",
+          "icon": "🕶",
+          "color": "orange",
+          "do": "ctrl+shift+n"
+        },
+        {
+          "label": "Zoom in",
+          "icon": "🔎",
+          "color": "green",
+          "do": "ctrl+="
+        },
+        {
+          "label": "Zoom out",
+          "icon": "🔍",
+          "color": "green",
+          "do": "ctrl+-"
+        },
+        {
+          "label": "Zoom reset",
+          "icon": "💯",
+          "color": "green",
+          "do": "ctrl+0"
+        }
+      ]
+    },
+    {
+      "id": "vscode",
+      "name": "VS Code",
+      "apps": [
+        "Code"
+      ],
+      "buttons": [
+        {
+          "label": "Commands",
+          "icon": "⌘",
+          "color": "purple",
+          "do": "ctrl+shift+p"
+        },
+        {
+          "label": "Open file",
+          "icon": "📄",
+          "color": "purple",
+          "do": "ctrl+p"
+        },
+        {
+          "label": "Search files",
+          "icon": "🔍",
+          "color": "purple",
+          "do": "ctrl+shift+f"
+        },
+        {
+          "label": "Sidebar",
+          "icon": "◧",
+          "color": "slate",
+          "do": "ctrl+b"
+        },
+        {
+          "label": "Terminal",
+          "icon": "⌨",
+          "color": "slate",
+          "do": "ctrl+`"
+        },
+        {
+          "label": "Split editor",
+          "icon": "◫",
+          "color": "slate",
+          "do": "ctrl+\\"
+        },
+        {
+          "label": "Save",
+          "icon": "💾",
+          "color": "blue",
+          "do": "ctrl+s"
+        },
+        {
+          "label": "Save all",
+          "icon": "🗄",
+          "color": "blue",
+          "do": "ctrl+k s"
+        },
+        {
+          "label": "Format",
+          "icon": "✨",
+          "color": "blue",
+          "do": "shift+alt+f"
+        },
+        {
+          "label": "Comment",
+          "icon": "💬",
+          "color": "green",
+          "do": "ctrl+/"
+        },
+        {
+          "label": "Go to definition",
+          "icon": "🎯",
+          "color": "green",
+          "do": "f12"
+        },
+        {
+          "label": "Rename",
+          "icon": "✏",
+          "color": "green",
+          "do": "f2"
+        },
+        {
+          "label": "Run / Debug",
+          "icon": "▶",
+          "color": "orange",
+          "do": "f5"
+        },
+        {
+          "label": "Zen mode",
+          "icon": "🧘",
+          "color": "orange",
+          "do": "ctrl+k z"
+        },
+        {
+          "label": "Close editor",
+          "icon": "✖",
+          "color": "red",
+          "do": "ctrl+w"
+        }
+      ]
+    }
+  ]
+}

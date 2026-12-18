@@ -1,0 +1,214 @@
+// Phone Deck: a phone-as-Stream-Deck server for Windows. Home network only.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const crypto = require('crypto');
+const { spawn, exec } = require('child_process');
+const QRCode = require('qrcode');
+
+const PORT = Number(process.env.PORT) || 8777;
+const DIR = __dirname;
+const CFG = path.join(DIR, 'config.json');
+const TOK = path.join(DIR, 'tokens.json');
+const PUB = path.join(DIR, 'public');
+
+let config = JSON.parse(fs.readFileSync(CFG, 'utf8'));
+let tokens = fs.existsSync(TOK) ? JSON.parse(fs.readFileSync(TOK, 'utf8')) : [];
+let pin = newPin();
+let wrongPins = 0;
+
+function newPin() { return String(crypto.randomInt(100000, 1000000)); }
+
+// ---------- home-network guard ----------
+function cleanIp(ip) { return (ip || '').replace(/^::ffff:/, ''); }
+function isLocalhost(ip) { ip = cleanIp(ip); return ip === '127.0.0.1' || ip === '::1'; }
+function isHome(ip) {
+  ip = cleanIp(ip);
+  if (isLocalhost(ip)) return true;
+  const m = ip.match(/^(\d+)\.(\d+)\./);
+  if (!m) return /^fe80:/i.test(ip); // IPv6 link-local
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+function lanAddress() {
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const n of list || []) {
+      if (n.family === 'IPv4' && !n.internal && isHome(n.address) && !n.address.startsWith('172.')) return n.address;
+    }
+  }
+  for (const list of Object.values(os.networkInterfaces()))
+    for (const n of list || []) if (n.family === 'IPv4' && !n.internal) return n.address;
+  return 'localhost';
+}
+
+// ---------- Windows helper ----------
+let fgApp = '';
+const helper = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'helper.ps1')],
+  { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+let outBuf = '';
+helper.stdout.on('data', d => {
+  outBuf += d;
+  let i;
+  while ((i = outBuf.indexOf('\n')) >= 0) {
+    const line = outBuf.slice(0, i).trim();
+    outBuf = outBuf.slice(i + 1);
+    if (line.startsWith('fg ')) {
+      const name = line.slice(3);
+      if (name && name !== fgApp) { fgApp = name; broadcast(); }
+    }
+  }
+});
+helper.on('exit', code => { console.error('Helper stopped (' + code + '). Exiting.'); process.exit(1); });
+const toHelper = line => helper.stdin.write(line + '\n');
+setInterval(() => toHelper('f'), 400);
+
+// ---------- keys ----------
+const VK = {
+  ctrl: 0x11, control: 0x11, shift: 0x10, alt: 0x12, win: 0x5B, cmd: 0x5B,
+  enter: 0x0D, return: 0x0D, esc: 0x1B, escape: 0x1B, tab: 0x09, space: 0x20, backspace: 0x08,
+  delete: 0x2E, del: 0x2E, insert: 0x2D, home: 0x24, end: 0x23, pgup: 0x21, pageup: 0x21, pgdn: 0x22, pagedown: 0x22,
+  left: 0x25, up: 0x26, right: 0x27, down: 0x28, capslock: 0x14, printscreen: 0x2C, menu: 0x5D,
+  playpause: 0xB3, next: 0xB0, prev: 0xB1, stop: 0xB2, mute: 0xAD, voldown: 0xAE, volup: 0xAF,
+  plus: 0xBB, '=': 0xBB, '-': 0xBD, minus: 0xBD, '`': 0xC0, '/': 0xBF, '\\': 0xDC, '[': 0xDB, ']': 0xDD,
+  ';': 0xBA, "'": 0xDE, ',': 0xBC, '.': 0xBE, period: 0xBE, comma: 0xBC,
+};
+function vkOf(k) {
+  k = k.toLowerCase();
+  if (VK[k] !== undefined) return VK[k];
+  if (/^[a-z0-9]$/.test(k)) return k.toUpperCase().charCodeAt(0);
+  const f = k.match(/^f([1-9]|1\d|2[0-4])$/);
+  if (f) return 0x6F + Number(f[1]);
+  return null;
+}
+function parseCombo(combo) {
+  // "ctrl++" is not supported; write "ctrl+plus"
+  const parts = combo.split('+').filter(Boolean);
+  const vks = parts.map(vkOf);
+  if (!parts.length || vks.includes(null)) return null;
+  return vks;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// An action is steps joined by " ; ". A step is one of:
+//   ctrl+k ctrl+s   key combos, pressed one after another
+//   type:hello      types text
+//   open:https://…  opens a link, file or app
+//   wait:200        pauses (milliseconds)
+function check(action) {
+  for (const step of String(action).split(/\s*;\s*/).filter(Boolean)) {
+    const m = step.match(/^(type|open|wait):/);
+    if (m) continue;
+    for (const combo of step.trim().split(/\s+/)) if (!parseCombo(combo)) return 'Unknown key: ' + combo;
+  }
+  return null;
+}
+async function run(action) {
+  const err = check(action);
+  if (err) throw new Error(err);
+  for (const step of String(action).split(/\s*;\s*/).filter(Boolean)) {
+    const m = step.match(/^(type|open|wait):([\s\S]*)$/);
+    if (!m) {
+      for (const combo of step.trim().split(/\s+/)) { toHelper('k ' + parseCombo(combo).join(',')); await sleep(60); }
+    } else if (m[1] === 'type') toHelper('t ' + Buffer.from(m[2], 'utf8').toString('base64'));
+    else if (m[1] === 'wait') await sleep(Math.min(Number(m[2]) || 0, 10000));
+    else if (m[1] === 'open') exec(`start "" "${m[2].trim().replace(/"/g, '')}"`);
+  }
+}
+
+// ---------- live updates ----------
+const clients = new Set();
+function pageFor(app) {
+  const a = (app || '').toLowerCase();
+  const hit = config.pages.find(p => (p.apps || []).some(x => x.toLowerCase() === a));
+  return (hit || config.pages.find(p => !(p.apps || []).length) || config.pages[0] || {}).id || null;
+}
+function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp) }); }
+function broadcast() { const s = 'data: ' + state() + '\n\n'; for (const res of clients) res.write(s); }
+setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000);
+
+// ---------- http ----------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+function json(res, code, body) { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); }
+function readBody(req) {
+  return new Promise((ok, bad) => {
+    let s = ''; req.on('data', d => { s += d; if (s.length > 1e6) { bad(new Error('too big')); req.destroy(); } });
+    req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { bad(e); } });
+  });
+}
+function authed(req, url) {
+  const t = req.headers['x-token'] || url.searchParams.get('token');
+  return !!t && tokens.includes(t);
+}
+
+const server = http.createServer(async (req, res) => {
+  const ip = req.socket.remoteAddress;
+  if (!isHome(ip)) { res.writeHead(403); return res.end('Home network only'); }
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  try {
+    if (p === '/pc' || p === '/api/pcinfo') {
+      if (!isLocalhost(ip)) { res.writeHead(403); return res.end('Open this on the PC'); }
+      if (p === '/pc') return serve(res, path.join(PUB, 'pc.html'));
+      const link = `http://${lanAddress()}:${PORT}/`;
+      return json(res, 200, { link, pin, app: fgApp, qr: await QRCode.toDataURL(link, { margin: 1, width: 320 }), phones: tokens.length });
+    }
+    if (p === '/api/pair' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (String(body.pin || '').trim() !== pin) {
+        if (++wrongPins >= 5) { pin = newPin(); wrongPins = 0; console.log('Too many wrong PINs. New PIN: ' + pin); }
+        return json(res, 401, { error: 'Wrong PIN' });
+      }
+      wrongPins = 0;
+      const t = crypto.randomBytes(24).toString('hex');
+      tokens.push(t); fs.writeFileSync(TOK, JSON.stringify(tokens));
+      return json(res, 200, { token: t });
+    }
+    if (p.startsWith('/api/')) {
+      if (!authed(req, url)) return json(res, 401, { error: 'Not paired' });
+      if (p === '/api/config' && req.method === 'GET') return json(res, 200, config);
+      if (p === '/api/config' && req.method === 'POST') {
+        const body = await readBody(req);
+        if (!Array.isArray(body.pages)) return json(res, 400, { error: 'pages missing' });
+        for (const pg of body.pages) for (const b of pg.buttons || []) {
+          const e = check(b.do || ''); if (e) return json(res, 400, { error: `${b.label}: ${e}` });
+        }
+        config = body; fs.writeFileSync(CFG, JSON.stringify(config, null, 2));
+        broadcast();
+        return json(res, 200, { ok: true });
+      }
+      if (p === '/api/press' && req.method === 'POST') {
+        const body = await readBody(req);
+        await run(body.do || '');
+        return json(res, 200, { ok: true });
+      }
+      if (p === '/api/check' && req.method === 'POST') {
+        const body = await readBody(req);
+        return json(res, 200, { error: check(body.do || '') });
+      }
+      if (p === '/api/events') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+        res.write('data: ' + state() + '\n\n');
+        clients.add(res); req.on('close', () => clients.delete(res));
+        return;
+      }
+      return json(res, 404, { error: 'not found' });
+    }
+    const file = path.join(PUB, p === '/' ? 'index.html' : path.normalize(p).replace(/^[\\/]+/, ''));
+    if (!file.startsWith(PUB)) { res.writeHead(403); return res.end(); }
+    return serve(res, file);
+  } catch (e) {
+    return json(res, 400, { error: e.message });
+  }
+});
+function serve(res, file) {
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.end(data);
+  });
+}
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Phone Deck running.\n  On this PC: http://localhost:${PORT}/pc  (QR code + PIN)\n  On the phone: http://${lanAddress()}:${PORT}/\n  PIN: ${pin}`);
+});
