@@ -173,27 +173,15 @@
           "do": "ctrl+shift+n"
         },
         {
-          "label": "Zoom in",
-          "icon": "🔎",
-          "color": "green",
-          "do": "ctrl+="
-        },
-        {
-          "label": "Zoom out",
-          "icon": "🔍",
-          "color": "green",
-          "do": "ctrl+-"
-        },
-        {
           "label": "Zoom reset",
-          "icon": "💯",
+          "icon": "🔍",
           "color": "green",
           "do": "ctrl+0"
         },
         {
           "kind": "dial",
-          "label": "Zoom",
-          "icon": "🔎",
+          "label": "Zoom − / +",
+          "icon": "🔍",
           "color": "green",
           "left": "ctrl+-",
           "right": "ctrl+="
