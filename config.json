@@ -174,14 +174,14 @@
         },
         {
           "label": "Zoom reset",
-          "icon": "🔍",
+          "icon": "↺",
           "color": "green",
           "do": "ctrl+0"
         },
         {
           "kind": "dial",
           "label": "Zoom − / +",
-          "icon": "🔍",
+          "icon": "🔎",
           "color": "green",
           "left": "ctrl+-",
           "right": "ctrl+="
