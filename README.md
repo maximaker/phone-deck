@@ -41,6 +41,7 @@ What a button does:
 Key names: letters, digits, `f1`–`f24`, `enter esc tab space backspace delete home end pgup pgdn left right up down`, `ctrl shift alt win`, `playpause next prev mute volup voldown`, and `= - ` / \ [ ] ; ' , .` (write `plus` for +).
 
 ## Notes
+- Icons are [Lucide](https://lucide.dev) (ISC licence), served from node_modules/lucide-static. In a button, `"icon"` is a Lucide name (`heart`) or an emoji.
 - Only phones on your home network (private IP addresses) are answered, and each needs the PIN once. Five wrong PINs and the PIN changes.
 - Keys can't reach apps running as administrator unless Phone Deck runs as administrator too.
 - Port: 8777 (set `PORT` to change).

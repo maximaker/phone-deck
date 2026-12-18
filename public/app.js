@@ -17,6 +17,14 @@ const settings = {
 };
 
 const $ = s => document.querySelector(s);
+// Icons: a Lucide name ("heart") draws a line icon; anything else (an emoji) is shown as text.
+const isIconName = v => /^[a-z0-9-]+$/.test(v || "");
+function setIcon(el, v, fallback) {
+  v = v || fallback || "circle";
+  el.classList.toggle("lu", isIconName(v));
+  if (isIconName(v)) { el.textContent = ""; el.style.setProperty("--i", `url(/icons/${v}.svg)`); }
+  else { el.textContent = v; el.style.removeProperty("--i"); }
+}
 const haptic = p => { if (settings.haptic && navigator.vibrate) navigator.vibrate(p); };
 const uid = () => 'p' + Math.random().toString(36).slice(2, 8);
 const anyDialogOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open);
@@ -164,7 +172,7 @@ function render() {
   $('#editHint').hidden = !editing;
 
   if (path.length) {
-    const back = tile({ icon: '◀', label: 'Back', color: 'back' });
+    const back = tile({ icon: 'arrow-left', label: 'Back', color: 'back' });
     bindPress(back, { onTap: () => { path.pop(); render(); } });
     grid.append(back);
   }
@@ -186,7 +194,7 @@ function render() {
     grid.append(t);
   });
   if (editing) {
-    const add = tile({ icon: '＋', label: path.length ? 'Add here' : 'Add button', color: 'add' });
+    const add = tile({ icon: 'plus', label: path.length ? 'Add here' : 'Add button', color: 'add' });
     bindPress(add, { onTap: () => openEditor(list, -1) });
     grid.append(add);
   }
@@ -196,8 +204,8 @@ function render() {
 // ---------- sliders ----------
 let levelViews = [];      // { target, show } for sliders on screen
 let sliding = false;      // don't overwrite a slider while a finger is on it
-const SLIDER_ICON = { volume: '🔊', brightness: '☀️' };
-const sliderIcon = b => b.icon || SLIDER_ICON[b.target] || '🎚️';
+const SLIDER_ICON = { volume: 'volume-2', brightness: 'sun' };
+const sliderIcon = b => b.icon || SLIDER_ICON[b.target] || 'sliders-horizontal';
 const notAvail = b => b.target === 'brightness' ? 'Not available on this screen' : b.target.startsWith('app:') ? `${b.target.slice(4)} isn't playing` : 'Not available';
 
 async function refreshLevels() {
@@ -219,7 +227,9 @@ function sliderTile(b, list, i) {
   t.dataset.i = i;
   t.innerHTML = '<button class="sl-ic" type="button"></button><div class="sl-main"><div class="sl-top"><span class="lb"></span><span class="val">…</span></div><input type="range" min="0" max="100" step="1"></div>';
   const ic = t.querySelector('.sl-ic'), range = t.querySelector('input'), val = t.querySelector('.val');
-  ic.textContent = sliderIcon(b);
+  ic.innerHTML = '<span class="ic"></span>';
+  const icInner = ic.firstChild;
+  setIcon(icInner, sliderIcon(b));
   ic.setAttribute('aria-label', b.target === 'brightness' ? b.label : 'Mute ' + b.label);
   t.querySelector('.lb').textContent = b.label;
   range.setAttribute('aria-label', b.label);
@@ -228,6 +238,7 @@ function sliderTile(b, list, i) {
     const na = r.value < 0;
     t.classList.toggle('na', na);
     t.classList.toggle('muted', !!r.muted);
+    if (b.target === 'volume' && !b.icon) setIcon(icInner, r.muted ? 'volume-x' : r.value < 34 ? 'volume-1' : 'volume-2');
     range.disabled = na || editing;
     if (na) { val.textContent = notAvail(b); paint(0); return; }
     if (!sliding) range.value = r.value;
@@ -273,8 +284,8 @@ function dialTile(b, list, i) {
   const t = document.createElement('div');
   t.className = 'tile wide dial ' + (b.color || 'slate');
   t.dataset.i = i;
-  t.innerHTML = '<span class="dl-arrow">‹</span><div class="dl-mid"><div class="dl-ticks"></div><div class="dl-label"><span class="ic"></span><span class="lb"></span></div></div><span class="dl-arrow">›</span>';
-  t.querySelector('.ic').textContent = b.icon || '↔';
+  t.innerHTML = '<span class="dl-arrow"><span class="ic lu" style="--i:url(/icons/chevron-left.svg)"></span></span><div class="dl-mid"><div class="dl-ticks"></div><div class="dl-label"><span class="ic"></span><span class="lb"></span></div></div><span class="dl-arrow"><span class="ic lu" style="--i:url(/icons/chevron-right.svg)"></span></span>';
+  setIcon(t.querySelector('.dl-label .ic'), b.icon, 'move-horizontal');
   t.querySelector('.lb').textContent = b.label;
   t.setAttribute('role', 'group');
   t.setAttribute('aria-label', `${b.label}: drag or tap left and right`);
@@ -325,7 +336,7 @@ function tile(b) {
   const t = document.createElement('button');
   t.className = 'tile ' + (b.color || 'slate') + (b.folder ? ' folder' : '');
   t.innerHTML = '<span class="ic"></span><span class="lb"></span>';
-  t.querySelector('.ic').textContent = b.icon || (b.folder ? '📁' : '•');
+  setIcon(t.querySelector('.ic'), b.icon, b.folder ? 'folder' : 'circle');
   t.querySelector('.lb').textContent = b.label;
   if (b.folder) {
     const n = document.createElement('span');
@@ -503,8 +514,9 @@ function openEditor(list, index) {
   $('#moveRow').hidden = places.length < 2;
   $('#edErr').textContent = '';
   $('#edDelete').hidden = index < 0;
-  document.querySelectorAll('.rec').forEach(r => { r.textContent = '⏺ Record from the PC keyboard'; });
+  document.querySelectorAll('.rec').forEach(r => { r.textContent = 'Record from the PC keyboard'; });
   showKind();
+  refreshIconUI();
   $('#editor').showModal();
 }
 
@@ -519,7 +531,7 @@ document.querySelectorAll('.rec').forEach(btn => btn.onclick = async () => {
     else $('#edErr').textContent = 'Nothing recorded. Try again and press the keys within 8 seconds.';
   } catch (e) { $('#edErr').textContent = e.message; }
   document.querySelectorAll('.rec').forEach(r => { r.disabled = false; });
-  btn.textContent = '⏺ Record again';
+  btn.textContent = 'Record again';
 });
 
 $('#editForm').onsubmit = async e => {
@@ -531,6 +543,7 @@ $('#editForm').onsubmit = async e => {
     icon: $('#edIcon').value.trim(),
     color: document.querySelector('input[name=color]:checked').value,
   };
+  if (isIconName(b.icon) && ICONS && !ICONS.has(b.icon)) { $('#edErr').textContent = `There is no icon called “${b.icon}”. Pick one from the list.`; return; }
   const checkKeys = async (v, what) => {
     const { error } = await api('/api/check', { do: v });
     if (error) { $('#edErr').textContent = what + error; return false; }
@@ -565,6 +578,46 @@ $('#edDelete').onclick = async () => {
   haptic(20);
   toast(`Deleted “${gone.label}”`, async () => { list.splice(index, 0, gone); await saveCfg(); });
 };
+
+// ---------- icon picker ----------
+let ICONS = null;
+fetch("/icons/index.json").then(r => r.json()).then(l => { ICONS = new Set(l); refreshIconUI(); }).catch(() => {});
+const COMMON = ["play", "circle-play", "pause", "skip-back", "skip-forward", "volume-2", "mic", "camera", "monitor", "app-window",
+  "plus", "x", "check", "search", "link", "globe", "mail", "message-square", "save", "copy", "clipboard", "scissors",
+  "undo-2", "redo-2", "refresh-cw", "arrow-left", "arrow-right", "home", "settings", "terminal", "code-xml", "git-branch",
+  "folder", "file", "image", "music", "heart", "star", "bell", "lock", "sun", "moon", "zap", "rocket"];
+function iconMatches(q) {
+  if (!ICONS) return [];
+  q = q.toLowerCase().trim();
+  const all = [...ICONS];
+  const words = q ? [q] : ($("#edLabel").value.toLowerCase().match(/[a-z]{3,}/g) || []);
+  const hits = [];
+  for (const w of words) {
+    for (const n of all) if (n === w || n.startsWith(w + "-") || n.startsWith(w)) hits.push(n);
+    for (const n of all) if (n.includes(w)) hits.push(n);
+  }
+  return [...new Set([...hits, ...(q ? [] : COMMON)])].filter(n => ICONS.has(n)).slice(0, 24);
+}
+function refreshIconUI() {
+  const v = $("#edIcon").value.trim();
+  const known = ICONS && ICONS.has(v);
+  const pv = $("#edIconPv");
+  if (!v) setIcon(pv, kind() === "folder" ? "folder" : "circle");
+  else if (known || !isIconName(v)) setIcon(pv, v);
+  else { pv.classList.remove("lu"); pv.textContent = "?"; }
+  const grid = $("#iconGrid");
+  grid.innerHTML = "";
+  for (const n of iconMatches(known ? "" : (isIconName(v) ? v : ""))) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "ipick" + (n === v ? " on" : ""); b.title = n; b.setAttribute("aria-label", n);
+    b.innerHTML = "<span class=\"ic lu\"></span>";
+    b.firstChild.style.setProperty("--i", `url(/icons/${n}.svg)`);
+    b.onclick = () => { $("#edIcon").value = n; haptic(8); refreshIconUI(); };
+    grid.append(b);
+  }
+}
+$("#edIcon").addEventListener("input", refreshIconUI);
+$("#edLabel").addEventListener("input", () => { if (!$("#edIcon").value) refreshIconUI(); });
 
 // ---------- page editor ----------
 function openPageEditor(p) {

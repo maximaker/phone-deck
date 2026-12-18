@@ -4,6 +4,11 @@
   "private": true,
   "description": "Use your phone as a Stream Deck for your Windows PC, over home Wi-Fi.",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "dependencies": { "qrcode": "^1.5.4" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "lucide-static": "^1.94.0",
+    "qrcode": "^1.5.4"
+  }
 }

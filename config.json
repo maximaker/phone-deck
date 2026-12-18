@@ -8,86 +8,86 @@
         {
           "kind": "slider",
           "label": "PC volume",
-          "icon": "🔊",
+          "icon": "",
           "color": "slate",
           "target": "volume"
         },
         {
           "kind": "slider",
           "label": "Brightness",
-          "icon": "☀️",
+          "icon": "",
           "color": "slate",
           "target": "brightness"
         },
         {
           "label": "Play / Pause",
-          "icon": "⏯",
+          "icon": "circle-play",
           "color": "slate",
           "do": "playpause"
         },
         {
           "label": "Previous",
-          "icon": "⏮",
+          "icon": "skip-back",
           "color": "slate",
           "do": "prev"
         },
         {
           "label": "Next",
-          "icon": "⏭",
+          "icon": "skip-forward",
           "color": "slate",
           "do": "next"
         },
         {
           "label": "Volume down",
-          "icon": "🔉",
+          "icon": "volume-1",
           "color": "slate",
           "do": "voldown"
         },
         {
           "label": "Volume up",
-          "icon": "🔊",
+          "icon": "volume-2",
           "color": "slate",
           "do": "volup"
         },
         {
           "label": "Mute",
-          "icon": "🔇",
+          "icon": "volume-x",
           "color": "slate",
           "do": "mute"
         },
         {
           "label": "Desktop",
-          "icon": "🖥",
+          "icon": "monitor",
           "color": "blue",
           "do": "win+d"
         },
         {
           "label": "Task view",
-          "icon": "🗂",
+          "icon": "layout-grid",
           "color": "blue",
           "do": "win+tab"
         },
         {
           "label": "Snip",
-          "icon": "✂",
+          "icon": "scissors",
           "color": "blue",
           "do": "win+shift+s"
         },
         {
           "label": "Emoji",
-          "icon": "😀",
+          "icon": "smile",
           "color": "purple",
           "do": "win+."
         },
         {
           "label": "Clipboard",
-          "icon": "📋",
+          "icon": "clipboard",
           "color": "purple",
           "do": "win+v"
         },
         {
           "label": "Chrome",
-          "icon": "🌐",
+          "icon": "globe",
           "color": "green",
           "do": "open:chrome"
         }
@@ -102,86 +102,86 @@
       "buttons": [
         {
           "label": "New tab",
-          "icon": "➕",
+          "icon": "plus",
           "color": "blue",
           "do": "ctrl+t"
         },
         {
           "label": "Reopen tab",
-          "icon": "↩",
+          "icon": "history",
           "color": "blue",
           "do": "ctrl+shift+t"
         },
         {
           "label": "Close tab",
-          "icon": "✖",
+          "icon": "x",
           "color": "red",
           "do": "ctrl+w"
         },
         {
           "label": "Prev tab",
-          "icon": "⬅",
+          "icon": "chevrons-left",
           "color": "slate",
           "do": "ctrl+shift+tab"
         },
         {
           "label": "Next tab",
-          "icon": "➡",
+          "icon": "chevrons-right",
           "color": "slate",
           "do": "ctrl+tab"
         },
         {
           "label": "Reload",
-          "icon": "🔄",
+          "icon": "refresh-cw",
           "color": "slate",
           "do": "f5"
         },
         {
           "label": "Back",
-          "icon": "◀",
+          "icon": "arrow-left",
           "color": "slate",
           "do": "alt+left"
         },
         {
           "label": "Forward",
-          "icon": "▶",
+          "icon": "arrow-right",
           "color": "slate",
           "do": "alt+right"
         },
         {
           "label": "Address bar",
-          "icon": "🔗",
+          "icon": "link",
           "color": "purple",
           "do": "ctrl+l"
         },
         {
           "label": "Find",
-          "icon": "🔍",
+          "icon": "search",
           "color": "purple",
           "do": "ctrl+f"
         },
         {
           "label": "DevTools",
-          "icon": "🛠",
+          "icon": "code-xml",
           "color": "orange",
           "do": "f12"
         },
         {
           "label": "Incognito",
-          "icon": "🕶",
+          "icon": "venetian-mask",
           "color": "orange",
           "do": "ctrl+shift+n"
         },
         {
           "label": "Zoom reset",
-          "icon": "↺",
+          "icon": "rotate-ccw",
           "color": "green",
           "do": "ctrl+0"
         },
         {
           "kind": "dial",
           "label": "Zoom − / +",
-          "icon": "🔎",
+          "icon": "zoom-in",
           "color": "green",
           "left": "ctrl+-",
           "right": "ctrl+="
@@ -189,7 +189,7 @@
         {
           "kind": "dial",
           "label": "Switch tabs",
-          "icon": "🗂",
+          "icon": "layers",
           "color": "slate",
           "left": "ctrl+shift+tab",
           "right": "ctrl+tab"
@@ -205,62 +205,62 @@
       "buttons": [
         {
           "label": "Commands",
-          "icon": "⌘",
+          "icon": "command",
           "color": "purple",
           "do": "ctrl+shift+p"
         },
         {
           "label": "Open file",
-          "icon": "📄",
+          "icon": "file-search",
           "color": "purple",
           "do": "ctrl+p"
         },
         {
           "label": "Search files",
-          "icon": "🔍",
+          "icon": "folder-search",
           "color": "purple",
           "do": "ctrl+shift+f"
         },
         {
           "label": "Panels",
-          "icon": "🗂",
+          "icon": "panels-top-left",
           "color": "slate",
           "folder": true,
           "autoBack": true,
           "buttons": [
             {
               "label": "Explorer",
-              "icon": "📁",
+              "icon": "files",
               "color": "slate",
               "do": "ctrl+shift+e"
             },
             {
               "label": "Search",
-              "icon": "🔍",
+              "icon": "search",
               "color": "slate",
               "do": "ctrl+shift+f"
             },
             {
               "label": "Source control",
-              "icon": "🌿",
+              "icon": "git-branch",
               "color": "green",
               "do": "ctrl+shift+g"
             },
             {
               "label": "Extensions",
-              "icon": "🧩",
+              "icon": "blocks",
               "color": "purple",
               "do": "ctrl+shift+x"
             },
             {
               "label": "Problems",
-              "icon": "⚠",
+              "icon": "triangle-alert",
               "color": "orange",
               "do": "ctrl+shift+m"
             },
             {
               "label": "Output",
-              "icon": "📜",
+              "icon": "scroll-text",
               "color": "slate",
               "do": "ctrl+shift+u"
             }
@@ -268,80 +268,80 @@
         },
         {
           "label": "Sidebar",
-          "icon": "◧",
+          "icon": "panel-left",
           "color": "slate",
           "do": "ctrl+b"
         },
         {
           "label": "Terminal",
-          "icon": "⌨",
+          "icon": "square-terminal",
           "color": "slate",
           "do": "ctrl+`"
         },
         {
           "label": "Split editor",
-          "icon": "◫",
+          "icon": "columns-2",
           "color": "slate",
           "do": "ctrl+\\"
         },
         {
           "label": "Save",
-          "icon": "💾",
+          "icon": "save",
           "color": "blue",
           "do": "ctrl+s"
         },
         {
           "label": "Save all",
-          "icon": "🗄",
+          "icon": "save-all",
           "color": "blue",
           "do": "ctrl+k s"
         },
         {
           "label": "Format",
-          "icon": "✨",
+          "icon": "wand-sparkles",
           "color": "blue",
           "do": "shift+alt+f"
         },
         {
           "label": "Comment",
-          "icon": "💬",
+          "icon": "message-square-code",
           "color": "green",
           "do": "ctrl+/"
         },
         {
           "label": "Go to definition",
-          "icon": "🎯",
+          "icon": "crosshair",
           "color": "green",
           "do": "f12"
         },
         {
           "label": "Rename",
-          "icon": "✏",
+          "icon": "pencil",
           "color": "green",
           "do": "f2"
         },
         {
           "label": "Run / Debug",
-          "icon": "▶",
+          "icon": "play",
           "color": "orange",
           "do": "f5"
         },
         {
           "label": "Zen mode",
-          "icon": "🧘",
+          "icon": "maximize",
           "color": "orange",
           "do": "ctrl+k z"
         },
         {
           "label": "Close editor",
-          "icon": "✖",
+          "icon": "x",
           "color": "red",
           "do": "ctrl+w"
         },
         {
           "kind": "dial",
           "label": "Undo / Redo",
-          "icon": "↶",
+          "icon": "undo-2",
           "color": "blue",
           "left": "ctrl+z",
           "right": "ctrl+y"
@@ -357,26 +357,26 @@
       "buttons": [
         {
           "label": "Previous",
-          "icon": "⏮",
+          "icon": "skip-back",
           "color": "slate",
           "do": "prev"
         },
         {
           "label": "Play / Pause",
-          "icon": "⏯",
+          "icon": "circle-play",
           "color": "green",
           "do": "playpause"
         },
         {
           "label": "Next",
-          "icon": "⏭",
+          "icon": "skip-forward",
           "color": "slate",
           "do": "next"
         },
         {
           "kind": "dial",
           "label": "Spotify volume",
-          "icon": "🎵",
+          "icon": "volume-2",
           "color": "green",
           "left": "ctrl+down",
           "right": "ctrl+up"
@@ -384,51 +384,51 @@
         {
           "kind": "slider",
           "label": "PC volume",
-          "icon": "🔊",
+          "icon": "",
           "color": "slate",
           "target": "volume"
         },
         {
           "kind": "dial",
           "label": "Seek",
-          "icon": "⏩",
+          "icon": "fast-forward",
           "color": "slate",
           "left": "shift+left",
           "right": "shift+right"
         },
         {
           "label": "Like",
-          "icon": "💚",
+          "icon": "heart",
           "color": "green",
           "do": "alt+shift+b"
         },
         {
           "label": "Shuffle",
-          "icon": "🔀",
+          "icon": "shuffle",
           "color": "purple",
           "do": "ctrl+s"
         },
         {
           "label": "Repeat",
-          "icon": "🔁",
+          "icon": "repeat",
           "color": "purple",
           "do": "ctrl+r"
         },
         {
           "label": "Search",
-          "icon": "🔍",
+          "icon": "search",
           "color": "blue",
           "do": "ctrl+k"
         },
         {
           "label": "Back",
-          "icon": "◀",
+          "icon": "arrow-left",
           "color": "slate",
           "do": "alt+left"
         },
         {
           "label": "Forward",
-          "icon": "▶",
+          "icon": "arrow-right",
           "color": "slate",
           "do": "alt+right"
         }

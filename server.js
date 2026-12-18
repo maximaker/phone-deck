@@ -12,6 +12,13 @@ const DIR = __dirname;
 const CFG = path.join(DIR, 'config.json');
 const TOK = path.join(DIR, 'tokens.json');
 const PUB = path.join(DIR, 'public');
+// Lucide icons (ISC licence), one consistent line-icon set
+const ICONS = path.join(DIR, 'node_modules', 'lucide-static', 'icons');
+let iconList = null;
+function iconNames() {
+  if (!iconList) iconList = fs.readdirSync(ICONS).filter(f => f.endsWith('.svg')).map(f => f.slice(0, -4));
+  return iconList;
+}
 
 let config = JSON.parse(fs.readFileSync(CFG, 'utf8'));
 let tokens = fs.existsSync(TOK) ? JSON.parse(fs.readFileSync(TOK, 'utf8')) : [];
@@ -262,6 +269,14 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       return json(res, 404, { error: 'not found' });
+    }
+    if (p === '/icons/index.json') return json(res, 200, iconNames());
+    const ic = p.match(/^\/icons\/([a-z0-9-]+)\.svg$/);
+    if (ic) {
+      const f = path.join(ICONS, ic[1] + '.svg');
+      if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=604800' });
+      return fs.createReadStream(f).pipe(res);
     }
     const file = path.join(PUB, p === '/' ? 'index.html' : path.normalize(p).replace(/^[\\/]+/, ''));
     if (!file.startsWith(PUB)) { res.writeHead(403); return res.end(); }

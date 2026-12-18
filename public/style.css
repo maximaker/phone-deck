@@ -145,3 +145,25 @@ video.wake { position: fixed; width: 2px; height: 2px; left: 0; bottom: 0; opaci
 /* editor: 4 kinds fit in one row */
 #editor .seg span { padding: 8px 2px; font-size: 13px; }
 .kindhint { margin-top: -6px; }
+
+/* ---------- icons: one Lucide line set, tinted with the text colour ---------- */
+.ic.lu { display: inline-block; width: 30px; height: 30px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.tile .ic.lu { width: 32px; height: 32px; }
+#grid[style*="--cols: 4"] .tile .ic.lu { width: 28px; height: 28px; }
+#grid[style*="--cols: 5"] .tile .ic.lu { width: 24px; height: 24px; }
+.tile .lb { font-size: 13px; font-weight: 500; letter-spacing: .01em; }
+header .btn.icon .ic.lu { width: 20px; height: 20px; }
+.slider .sl-ic { display: grid; place-items: center; }
+.slider .sl-ic .ic.lu { width: 26px; height: 26px; }
+.dl-arrow .ic.lu { width: 26px; height: 26px; }
+.dl-label .ic.lu { width: 22px; height: 22px; }
+.tile.add .ic.lu, .back .ic.lu { width: 26px; height: 26px; }
+
+/* editor icon picker */
+.iconpick { display: flex; gap: 10px; align-items: flex-end; }
+.iconpick .pv { flex: none; width: 52px; height: 52px; margin-bottom: 10px; border-radius: 12px; background: #2b2f36; display: grid; place-items: center; font-size: 26px; color: #fff; }
+.iconpick .pv .ic.lu { width: 28px; height: 28px; }
+.icongrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin: -2px 0 14px; max-height: 152px; overflow-y: auto; }
+.ipick { height: 44px; border: 1px solid #2e3136; border-radius: 10px; background: #111214; color: #cfd3d8; display: grid; place-items: center; }
+.ipick .ic.lu { width: 22px; height: 22px; }
+.ipick.on { background: #e8e9ec; color: #111214; border-color: #e8e9ec; }
