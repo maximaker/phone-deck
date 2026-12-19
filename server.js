@@ -383,7 +383,8 @@ function screenShot(w, cw, ch) {
   return shotPending;
 }
 const NOT_APPS = new Set(['', 'explorer', 'applicationframehost', 'shellexperiencehost', 'startmenuexperiencehost',
-  'searchhost', 'searchapp', 'lockapp', 'idle', 'textinputhost', 'shellhost', 'loginwindow', 'dock', 'systemuiserver']);
+  'searchhost', 'searchapp', 'lockapp', 'idle', 'textinputhost', 'shellhost', 'loginwindow', 'dock', 'systemuiserver',
+  'credentialuibroker', 'consent', 'pickerhost', 'lockscreencontent', 'useroobebroker', 'securityhealthhost', 'openwith', 'rundll32', 'taskmgr', 'dllhost', 'werfault']);
 const APP_NAME = /^[\w .+-]{1,60}$/;
 const today = () => new Date().toISOString().slice(0, 10);
 function appInfo(name) {
@@ -423,7 +424,7 @@ function homeApps() {
   const cut = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   // pinned apps first, in their order, whether used lately or not; then the rest by use
   return Object.entries(usage)
-    .filter(([, u]) => !u.hidden)
+    .filter(([n, u]) => !u.hidden && !NOT_APPS.has(n.toLowerCase()))
     .map(([app, u]) => {
       const secs = Object.entries(u.days || {}).reduce((n, [k, v]) => n + (k >= cut ? v : 0), 0);
       const page = config.pages.find(p => (p.apps || []).some(x => x.toLowerCase() === app.toLowerCase()));

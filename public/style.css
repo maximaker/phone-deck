@@ -45,7 +45,7 @@ header .btn.icon { width: 40px; padding: 0; font-size: 17px; }
 .tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 16px; color: #fff; font: inherit; padding: 8px 6px; height: var(--th); min-height: 64px;
   background: var(--c); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 0 rgba(0,0,0,.35); transition: transform .1s ease-out, filter .1s, opacity .2s; touch-action: manipulation; }
 .tile .ic { font-size: 30px; line-height: 1; pointer-events: none; }
-.tile .lb { font-size: 12.5px; text-align: center; line-height: 1.15; opacity: .92; pointer-events: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tile .lb { font-size: 12.5px; text-align: center; line-height: 1.15; opacity: .92; pointer-events: none; max-width: calc(100% - 12px); overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 #grid[style*="--cols: 5"] .tile .ic { font-size: 24px; }
 #grid[style*="--cols: 5"] .tile .lb { font-size: 11px; }
 .tile.down { transform: scale(.93); filter: brightness(1.3); }
