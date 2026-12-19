@@ -248,13 +248,12 @@ $('#pcFind').onclick = async () => {
 
 function setOnline(on) {
   $('#dot').classList.toggle('on', on);
-  if (on) $('#grid').classList.remove('off');
+  if (on) { $('#grid').classList.remove('off'); document.body.dataset.conn = 'ok'; }
   if (on) localStorage.setItem('pdSeen', Date.now());
   if (on === conn.online) return;
   conn.online = on;
   clearTimeout(conn.timer); clearInterval(conn.tick);
   if (on) {
-    if (!$('#offline').hidden) { haptic([10, 40, 10]); toast('Connected to your PC again'); }
     $('#offline').hidden = true; conn.finding = false; conn.note = '';
     return;
   }
@@ -263,10 +262,11 @@ function setOnline(on) {
   // "Reconnecting…" line, and only after 10 s the full card with what to check
   conn.timer = setTimeout(() => {
     document.body.classList.remove('idle');
+    document.body.dataset.conn = 'weak';
     $('#grid').classList.add('off');
     paintOffline(false);
     $('#offline').hidden = false;
-    conn.timer = setTimeout(() => { paintOffline(true); maybeGoAway(); }, 6500);
+    conn.timer = setTimeout(() => { document.body.dataset.conn = 'off'; paintOffline(true); maybeGoAway(); }, 6500);
   }, 3500);
   conn.tick = setInterval(() => { if (!conn.finding) paintOffline(!$('#olMore').hidden); }, 1000);
 }
@@ -629,6 +629,7 @@ function render() {
     grid.classList.remove('enter'); void grid.offsetWidth; grid.classList.add('enter'); enterAt = Date.now();
   } else if (Date.now() - enterAt > 1000) grid.classList.remove('enter');
   fitGrid();
+  $('#pageName').textContent = path.length ? folderNames(page, path).at(-1) : page.name;
   const dots = $('#dots');
   dots.hidden = screenCount < 2;
   dots.innerHTML = '';
