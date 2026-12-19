@@ -563,3 +563,15 @@ dialog[open] form > :nth-child(n+6) { animation-delay: .16s; }
 #sayMic[hidden] { display: none; }
 #sayMic .ic { width: 18px; height: 18px; }
 #sayMic.on { background: #b91c1c; color: #fff; }
+
+/* notes from the PC */
+#note { position: fixed; z-index: 70; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; gap: 12px; align-items: center; text-align: left;
+  padding: 14px 16px; border: 0; border-radius: 18px; background: #f5f6f8; color: #111; font: inherit; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+#note[hidden] { display: none; }
+#note.go { animation: noteIn .45s cubic-bezier(.2,.9,.3,1.2); }
+#note .ic { flex: none; width: 24px; height: 24px; background-color: #111; }
+#note b { display: block; font-size: 13px; color: #555; font-weight: 600; }
+#noteText { display: block; font-size: 16px; }
+@keyframes noteIn { from { transform: translateY(-120%); } }
+#clNote { font-size: 15px; color: #e8eaed; margin-top: 6px; max-width: 86vw; text-align: center; }
+#clNote:empty { display: none; }

@@ -95,6 +95,7 @@ function listen() {
   es.onmessage = async ev => {
     setOnline(true);
     live = JSON.parse(ev.data);
+    showNote(live.note);
     if (!editing && !anyDialogOpen()) { try { cfg = await api('/api/config'); } catch {} }
     if (!anyDialogOpen()) render(); else renderStatus();
   };
@@ -1504,6 +1505,22 @@ const CLIENT = {
     openSay('clip');   // the browser won't read the clipboard here: paste it by hand
   },
 };
+
+// ---------- notes from the PC: a banner, a buzz, and a line on the clock ----------
+let lastNote = Number(localStorage.getItem('pdNoteAt')) || 0;
+function showNote(n) {
+  if (!n || n.at <= lastNote) return;
+  const fresh = Date.now() - n.at < 10 * 60000;   // an old note (from before the phone connected) stays quiet
+  lastNote = n.at; localStorage.setItem('pdNoteAt', n.at);
+  if (!fresh) return;
+  $('#noteTitle').textContent = n.title || 'From your PC';
+  $('#noteText').textContent = n.text;
+  $('#note').hidden = false; $('#note').classList.remove('go'); void $('#note').offsetWidth; $('#note').classList.add('go');
+  haptic([20, 80, 20, 80, 40]);
+  clearTimeout(showNote.t); showNote.t = setTimeout(() => { $('#note').hidden = true; }, 8000);
+  $('#clNote').textContent = n.text;
+}
+$('#note').onclick = () => { $('#note').hidden = true; };
 
 // ---------- quiet clock: after a minute untouched, the deck becomes a desk clock ----------
 function paintClock() {

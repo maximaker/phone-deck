@@ -470,7 +470,8 @@ async function launchApp(app) {
   exec(`start "" "${target.replace(/"/g, '')}"`, { windowsHide: true });
 }
 let status = {}; // { np: { title, artist, playing }, mic: { level, muted } }
-function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles, status }); }
+let note = null;   // the latest note for the phone (see /api/notify)
+function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles, status, note }); }
 function usesSource(src) {
   const walk = list => (list || []).some(b => (b.kind === 'status' && b.source === src) || (b.folder && walk(b.buttons)));
   return config.pages.some(p => walk(p.buttons));
@@ -571,6 +572,18 @@ const server = http.createServer(async (req, res) => {
       phones = phones.filter(x => phoneId(x.t) !== body.id); savePhones();
       for (const c of [...clients]) if (gone.some(g => g.t === c.token)) { c.end(); clients.delete(c); }
       return json(res, 200, { ok: true, removed: gone.length });
+    }
+    // a note for the phone from anything on this PC: a script, a build, a Claude Code hook.
+    // POST with a JSON body only, so a web page in a browser here can't send one.
+    if (p === '/api/notify') {
+      if (!isLocalhost(ip)) return json(res, 403, { error: 'Only from this PC' });
+      if (req.method !== 'POST' || !/json/.test(req.headers['content-type'] || '')) return json(res, 405, { error: 'POST JSON: {"text": "..."}' });
+      const b = await readBody(req);
+      const text = String(b.text || '').trim().slice(0, 140);
+      if (!text) return json(res, 400, { error: 'text missing' });
+      note = { text, title: String(b.title || '').trim().slice(0, 40), at: Date.now() };
+      broadcast();
+      return json(res, 200, { ok: true, phones: clients.size });
     }
     if (p === '/api/remote') {
       if (!isLocalhost(ip)) return json(res, 403, { error: 'Open this on the PC' });
