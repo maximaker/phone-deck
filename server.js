@@ -274,6 +274,22 @@ if (process.env.PHONE_DECK_NO_UPDATE_CHECK !== '1') { setTimeout(checkUpdate, 20
 
 // ---------- OBS Studio (obs-websocket 5, built into OBS 28+) ----------
 const OBSF = path.join(DATA, 'obs.json');
+
+// ---------- use away from home (through the relay) ----------
+const { startRemote } = require('./remote');
+const REMOTEF = path.join(DATA, 'remote.json');
+const RELAY = (process.env.PHONE_DECK_RELAY || 'https://relay.heymax.im').replace(/\/$/, '');
+const REMOTE_MARK = crypto.randomBytes(24).toString('hex'); // tells this server a request came through the relay
+let remoteCfg = {}; try { remoteCfg = JSON.parse(fs.readFileSync(REMOTEF, 'utf8')); } catch {}
+if (!remoteCfg.id) { remoteCfg = { on: false, id: crypto.randomBytes(16).toString('hex'), secret: crypto.randomBytes(32).toString('hex') }; fs.writeFileSync(REMOTEF, JSON.stringify(remoteCfg)); }
+let remoteState = 'off', remoteLink = null;
+const awayLink = () => remoteCfg.on ? `${remoteCfg.relay || RELAY}/to/${remoteCfg.id}` : null;
+function applyRemote() {
+  if (remoteLink) { remoteLink.stop(); remoteLink = null; }
+  remoteState = 'off';
+  if (remoteCfg.on) remoteLink = startRemote({ relay: remoteCfg.relay || RELAY, id: remoteCfg.id, secret: remoteCfg.secret, port: PORT, mark: REMOTE_MARK, onState: s => { remoteState = s; } });
+}
+setTimeout(applyRemote, 1000);
 let obsCfg = fs.existsSync(OBSF) ? JSON.parse(fs.readFileSync(OBSF, 'utf8')) : { url: 'ws://127.0.0.1:4455', password: '' };
 let obsSock = null, obsReady = null, obsSeq = 0;
 const obsWait = new Map();
@@ -489,8 +505,10 @@ function authed(req, url) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const ip = req.socket.remoteAddress;
-  if (!isHome(ip)) { res.writeHead(403); return res.end('Home network only'); }
+  // through the relay: never local, never "home" (no pairing, no PC-only pages); the phone's token decides
+  const viaRelay = req.headers['x-pd-remote'] === REMOTE_MARK && isLocalhost(req.socket.remoteAddress);
+  const ip = viaRelay ? 'relay' : req.socket.remoteAddress;
+  if (!viaRelay && !isHome(ip)) { res.writeHead(403); return res.end('Home network only'); }
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   try {
@@ -508,6 +526,14 @@ const server = http.createServer(async (req, res) => {
       phones = phones.filter(x => phoneId(x.t) !== body.id); savePhones();
       for (const c of [...clients]) if (gone.some(g => g.t === c.token)) { c.end(); clients.delete(c); }
       return json(res, 200, { ok: true, removed: gone.length });
+    }
+    if (p === '/api/remote') {
+      if (!isLocalhost(ip)) return json(res, 403, { error: 'Open this on the PC' });
+      if (req.method === 'POST') {
+        const b = await readBody(req);
+        remoteCfg.on = !!b.on; fs.writeFileSync(REMOTEF, JSON.stringify(remoteCfg)); applyRemote();
+      }
+      return json(res, 200, { on: !!remoteCfg.on, state: remoteState, link: awayLink(), relay: remoteCfg.relay || RELAY });
     }
     if (p === '/api/update' || p === '/api/obs' || p === '/api/restore') {
       if (!isLocalhost(ip)) { res.writeHead(403); return res.end('Open this on the PC'); }
@@ -551,6 +577,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ app: 'phone-deck', id: SERVER_ID, name: PC_NAME, ip: lanAddress(), port: PORT, pc: os.hostname() }));
     }
     if (p === '/api/pair' && req.method === 'POST') {
+      if (viaRelay) return json(res, 403, { error: 'Pair at home first: open Phone Deck on the PC and scan its QR code on the same Wi‑Fi.' });
       const body = await readBody(req);
       if (String(body.pin || '').trim() !== pin) {
         if (++wrongPins >= 5) { pin = newPin(); wrongPins = 0; console.log('Too many wrong PINs. New PIN: ' + pin); }
@@ -569,7 +596,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/me') {
         const me = phones.find(x => x.t === (req.headers['x-token'] || url.searchParams.get('token')));
         if (req.method === 'POST') { const b = await readBody(req); const n = String(b.name || '').trim().slice(0, 40); if (n) { me.name = n; savePhones(); } }
-        return json(res, 200, { name: me.name, added: me.added });
+        return json(res, 200, { name: me.name, added: me.added, away: awayLink() });
       }
       if (p === '/api/config' && req.method === 'POST') {
         const body = await readBody(req);

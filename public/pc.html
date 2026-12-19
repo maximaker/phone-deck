@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phone Deck on this PC</title>
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/pc.css?v=2">
+<link rel="stylesheet" href="/pc.css?v=3">
 </head>
 <body>
 <header><img src="/icon.svg" alt="" width="34" height="34"><div><h1>Phone Deck</h1><p class="muted" id="status">Running</p></div><span id="update" hidden></span></header>
@@ -26,6 +26,13 @@
     <h2>Paired phones</h2>
     <p class="muted">Each phone pairs once. Remove one you no longer use, or one you don't recognise; it will need the PIN again.</p>
     <ul id="phones" class="rows"></ul>
+  </section>
+
+  <section class="card" id="awayCard">
+    <h2>Use away from home</h2>
+    <p class="muted">Lets your paired phones reach this PC over the internet, through relay.heymax.im. Pairing still happens only at home, and a phone needs its pairing for every press. Turn it off and the phones can reach this PC only on your Wi‑Fi again.</p>
+    <label class="switch"><input type="checkbox" id="awayOn"> <span>Allow paired phones to connect from anywhere</span></label>
+    <p id="awayMsg" class="muted small"></p>
   </section>
 
   <section class="card" id="obsCard">
@@ -51,6 +58,6 @@
 
   <p class="muted small foot">In front now: <b id="app">…</b> · <span id="ver"></span></p>
 </main>
-<script src="/pc.js?v=3"></script>
+<script src="/pc.js?v=4"></script>
 </body>
 </html>

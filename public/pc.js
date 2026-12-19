@@ -73,3 +73,19 @@ $('restore').onchange = async e => {
 
 refresh();
 setInterval(refresh, 3000);
+
+// use away from home
+async function drawAway(r) {
+  try { r = r || await (await fetch('/api/remote')).json(); } catch { return; }
+  $('awayOn').checked = r.on;
+  const say = { off: 'Off. Phones reach this PC only on your Wi‑Fi.', connecting: 'Connecting to the relay…',
+    connected: 'On. Paired phones can connect from anywhere: on the phone, Settings, then “Connect over the internet”.',
+    unreachable: "On, but the relay can't be reached right now. Trying again by itself.", disconnected: 'On, reconnecting to the relay…' };
+  $('awayMsg').className = 'small ' + (r.state === 'connected' ? 'ok' : r.on && r.state !== 'connecting' ? 'bad' : 'muted');
+  $('awayMsg').textContent = say[r.state] || r.state;
+}
+$('awayOn').onchange = async e => {
+  const r = await (await fetch('/api/remote', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: e.target.checked }) })).json();
+  drawAway(r);
+};
+drawAway(); setInterval(() => drawAway(), 3000);

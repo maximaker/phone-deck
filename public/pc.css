@@ -35,3 +35,6 @@ input { font: inherit; color: #eceef1; background: #1f2330; border: 1px solid #2
 .foot { text-align: center; }
 #update a { color: #111214; background: #f08a24; padding: 7px 14px; border-radius: 999px; font-weight: 600; text-decoration: none; font-size: 13px; }
 @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } #qr { justify-self: center; } }
+
+.switch { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px; font-size: 16px; cursor: pointer; }
+.switch input { width: 22px; height: 22px; accent-color: #2f6fe0; margin: 0; }

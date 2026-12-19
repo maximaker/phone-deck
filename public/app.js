@@ -116,8 +116,30 @@ async function sayHello() {
     hello = h; localStorage.setItem('pdHello', JSON.stringify(h));
     rememberPC();
     offerName();
+    // the PC's away-from-home link, if it allows that; kept so the phone can use it when it's out
+    const me = await api('/api/me').catch(() => null);
+    if (me) {
+      const all = pcs(); const mine = all[hello.id];
+      if (mine) { if (me.away) mine.away = me.away; else delete mine.away; localStorage.setItem('pdPCs', JSON.stringify(all)); }
+    }
+    drawAway();
   } catch {}
 }
+const viaRelay = () => { const m = hello && pcs()[hello.id]; return !!(m && m.away && new URL(m.away).origin === location.origin); };
+function drawAway() {
+  const m = hello && pcs()[hello.id];
+  const away = viaRelay();
+  $('#awayBtn').hidden = !(m && (away ? m.base : m.away));
+  $('#awayBtn').textContent = away ? 'Back to home Wi‑Fi' : 'Connect over the internet';
+  $('#olAway').hidden = away || !(m && m.away);
+  $('#olFind').hidden = away; // finding by Wi‑Fi means nothing away from home
+}
+function goAway() {
+  const m = hello && pcs()[hello.id]; if (!m) return;
+  if (viaRelay()) moveTo(m.base, 'Back on your Wi‑Fi'); else if (m.away) moveTo(m.away, 'Connecting over the internet');
+}
+$('#awayBtn').onclick = () => { haptic(10); goAway(); };
+$('#olAway').onclick = () => { haptic(10); goAway(); };
 // ---------- several PCs ----------
 // Each PC serves its own copy of this app, so switching PCs means opening the other PC's address.
 // The list of PCs and each one's pairing travel along (see moveTo / takeCarry).
@@ -125,7 +147,9 @@ const pcs = () => JSON.parse(localStorage.getItem('pdPCs') || '{}');
 function rememberPC() {
   if (!hello || !token) return;
   const all = pcs();
-  all[hello.id] = { name: hello.pc || hello.name, base: location.origin, token };
+  const old = all[hello.id] || {};
+  const away = old.away && new URL(old.away).origin === location.origin;   // through the relay: keep the home address
+  all[hello.id] = { ...old, name: hello.pc || hello.name, base: away ? old.base : location.origin, token };
   localStorage.setItem('pdPCs', JSON.stringify(all));
   $('#pcSwitch').hidden = Object.keys(all).length < 2;
 }
@@ -230,6 +254,12 @@ function paintOffline(full) {
     : (seen ? `Last connected ${ago(Date.now() - seen)} ago · ` : '') + 'Trying again by itself';
   if (!full) return;
   const pc = hello && hello.pc ? `“${hello.pc}”` : 'your PC';
+  if (viaRelay()) {
+    $('#olSteps').innerHTML = [`Is ${pc} on and awake, and connected to the internet?`, 'Is “Use away from home” still on? It’s on the PC’s Phone Deck page.']
+      .map(t => `<li>${t}</li>`).join('');
+    if (!conn.finding) $('#olNote').textContent = conn.note || '';
+    return;
+  }
   $('#olSteps').innerHTML = [
     `Is ${pc} on and awake? A sleeping PC can't hear the phone.`,
     `Is this phone on the same Wi‑Fi as the PC, not on mobile data?`,
@@ -313,6 +343,7 @@ async function findPC() {
 async function offerName() {
   if (localStorage.getItem('pdMoved') === '1') {
     localStorage.removeItem('pdMoved');
+    if (viaRelay()) return showTip(`Connected over the internet. To keep Phone Deck on your phone, open the browser menu and choose “Install app”. It works from anywhere.`);
     if (!isIP(location.hostname)) return showTip(`Now connected by name (${location.hostname}). If you use a home-screen shortcut, add this page again so the shortcut keeps working when the PC's address changes.`);
     return;
   }
@@ -1458,3 +1489,6 @@ async function flushPad() {
   area.addEventListener('pointerup', end);
   area.addEventListener('pointercancel', end);
 })();
+
+// installable as an app where the browser allows it (HTTPS, so the relay address; plain home addresses can't)
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});

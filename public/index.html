@@ -25,7 +25,7 @@
   <div class="ol-head"><span class="ol-spin" aria-hidden="true"></span><div><b id="olTitle">Reconnecting to your PC…</b><small id="olSub"></small></div></div>
   <div id="olMore" hidden>
     <ul id="olSteps"></ul>
-    <div class="ol-actions"><button id="olRetry" class="btn primary">Try again</button><button id="olFind" class="btn ghost">Find my PC</button></div>
+    <div class="ol-actions"><button id="olRetry" class="btn primary">Try again</button><button id="olFind" class="btn ghost">Find my PC</button><button id="olAway" class="btn ghost" hidden>Connect over the internet</button></div>
     <p id="olNote"></p>
   </div>
 </div>
@@ -193,6 +193,7 @@
     <h3 class="subhead">Your PCs</h3>
     <ul id="pcList" class="pclist"></ul>
     <button type="button" id="pcFind" class="btn ghost wide">Find other PCs</button>
+    <button type="button" id="awayBtn" class="btn ghost wide" hidden>Connect over the internet</button>
     <div class="row">
       <button type="button" id="setUnpair" class="btn danger">Unpair this phone</button>
       <span class="grow"></span>
@@ -212,6 +213,6 @@
     <button type="button" id="padX" class="btn ghost">Done</button>
   </div>
 </dialog>
-<script src="/app.js?v=42"></script>
+<script src="/app.js?v=44"></script>
 </body>
 </html>

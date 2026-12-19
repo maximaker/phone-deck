@@ -1,0 +1,9 @@
+{
+  "name": "phone-deck-relay",
+  "version": "1.0.0",
+  "description": "Lets a Phone Deck phone reach its PC from anywhere. The PC connects out; the relay passes requests through.",
+  "main": "relay.js",
+  "license": "MIT",
+  "scripts": { "start": "node relay.js" },
+  "dependencies": { "ws": "^8.18.0" }
+}

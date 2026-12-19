@@ -7,7 +7,7 @@ Remove-Item $dist -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $stage, $pack, (Join-Path $stage 'node') | Out-Null
 
 # app files (no personal data: tokens, state, log, your config are left out)
-foreach ($f in 'server.js', 'helper.ps1', 'tray.ps1', 'start-hidden.vbs', 'install-startup.ps1', 'package.json', 'config.default.json', 'library.json', 'README.md') { Copy-Item (Join-Path $root $f) $stage }
+foreach ($f in 'server.js', 'remote.js', 'helper.ps1', 'tray.ps1', 'start-hidden.vbs', 'install-startup.ps1', 'package.json', 'config.default.json', 'library.json', 'README.md') { Copy-Item (Join-Path $root $f) $stage }
 Copy-Item (Join-Path $PSScriptRoot 'uninstall.ps1') $stage
 Copy-Item (Join-Path $root 'public') $stage -Recurse
 Push-Location $stage; npm install --omit=dev --no-audit --no-fund --silent | Out-Null; Pop-Location
