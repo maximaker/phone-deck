@@ -1373,6 +1373,7 @@ const pad = { acc: [0, 0], wheel: [0, 0], busy: false, touches: new Map(), lastT
 function openPad() { $('#pad').showModal(); haptic(8); showScreen(localStorage.getItem('pdPadScreen') === '1'); }
 // Screen view: pictures of the PC's screen under the pad, fetched one after another while it's on
 let shotOn = false, shotUrl = null, shotLoop = 0;
+{ const im = new Image(); im.id = 'padShot'; im.alt = ''; im.hidden = true; $('#padArea').prepend(im); } // filled once the screen view starts
 function showScreen(on, remember = true) {
   shotOn = on; if (remember) localStorage.setItem('pdPadScreen', on ? '1' : '0');
   $('#padScreen').setAttribute('aria-pressed', on);
