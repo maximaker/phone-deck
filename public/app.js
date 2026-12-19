@@ -1775,9 +1775,10 @@ async function nextShot(me) {
       pad.size = [SW, SH]; pad.pic = [ax, ay];
       // left alone for a moment (or moved with the PC's own mouse): follow where the pointer really is
       const idle = !pad.touches.size && !pad.fling && !pad.dragging && Date.now() - (pad.touchedAt || 0) > 1200;
-      if (!pad.at || (idle && (Math.abs(pad.at[0] - ax) > 2 || Math.abs(pad.at[1] - ay) > 2))) { pad.at = [ax, ay]; pad.view = [ax, ay]; pad.sent = [ax, ay]; }
+      if (!pad.at || (idle && (Math.abs(pad.at[0] - ax) > 2 || Math.abs(pad.at[1] - ay) > 2))) { pad.at = [ax, ay]; pad.view = [ax, ay]; pad.sent = [ax, ay]; pad.viewFresh = true; }
     }
-    placeCursor(x, y, W, H);
+    placeCursor(x, y, W, H, ax, ay);
+    if (pad.view) pad.view = clampView(pad.view);
   } catch (e) { if (document.visibilityState === 'visible') toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message); showScreen(false, false); return; }
   setTimeout(() => nextShot(me), shotPause(t0));
 }
@@ -1791,33 +1792,48 @@ function showZoom() {
 }
 // phone points per PC pixel as shown now: the picture's own scale, times any pinch since it was taken
 const ke = () => pad.k * (pad.zoom / (pad.picZoom || 1));
-function placeCursor(x, y, W, H) {
-  // the picture is fitted inside its box (contain); find where the pointer was on it
-  const img = $('#padShot');
+function placeCursor(x, y, W, H, ax, ay) {
+  // the picture is fitted inside its box (contain). Remember its scale and which part of the screen it shows;
+  // the pointer dot rests in the middle of the pad, like the centre of a map
+  const img = $('#padShot'), area = $('#padArea');
   if (!W || !H) return;
   const bw = img.clientWidth, bh = img.clientHeight, k = Math.min(bw / W, bh / H);
-  pad.k = k; pad.cur = [img.offsetLeft + (bw - W * k) / 2 + x * k, img.offsetTop + (bh - H * k) / 2 + y * k];
+  pad.k = k;
+  pad.box = [img.offsetLeft, img.offsetTop]; pad.fit = [(bw - W * k) / 2, (bh - H * k) / 2];   // where the picture sits in its box
+  pad.O = Number.isFinite(ax) ? [ax - x, ay - y] : [0, 0];                                        // the picture's top-left on the PC screen
+  pad.cur = [area.clientWidth / 2, area.clientHeight / 2];
+  if (pad.view) pad.view = clampView(pad.view);
   paintPan();
 }
 const clampPt = p => pad.size ? [Math.max(0, Math.min(pad.size[0] - 1, p[0])), Math.max(0, Math.min(pad.size[1] - 1, p[1]))] : p;
-// drag the picture by (dx, dy) phone points: the view, and the pointer with it, go the other way,
-// and stop at the screen's edges with a small bump
+// the view stops where the picture would no longer fill the pad (no black beyond the screen's edge)
+function clampView(v) {
+  if (!pad.size || !pad.cur) return v;
+  const k = ke(), out = [];
+  for (const i of [0, 1]) {
+    const lo = pad.cur[i] / k, hi = pad.size[i] - pad.cur[i] / k;
+    out[i] = lo > hi ? pad.size[i] / 2 : Math.max(lo, Math.min(hi, v[i]));
+  }
+  return out;
+}
+// drag the picture by (dx, dy) phone points: the pointer goes the other way. Near an edge the picture stops
+// and the pointer dot carries on to the very edge, with a small bump there
 function panBy(dx, dy) {
-  if (!pad.view) return;
-  const want = [pad.view[0] - dx / ke(), pad.view[1] - dy / ke()], got = clampPt(want);
+  if (!pad.at) return;
+  const want = [pad.at[0] - dx / ke(), pad.at[1] - dy / ke()], got = clampPt(want);
   const hit = got[0] !== want[0] || got[1] !== want[1];
   if (hit && !pad.edge) haptic(6);
   pad.edge = hit;
-  pad.view = got; pad.at = [...got];
+  pad.at = got; pad.view = clampView(got);
   paintPan(); flushPad();
 }
 function paintPan() {
-  if (!pad.cur) return;
-  const k = ke(), live = pad.zoom / (pad.picZoom || 1), v = pad.view || pad.pic || [0, 0], pic = pad.pic || v, at = pad.at || v;
-  const ox = (pic[0] - v[0]) * k, oy = (pic[1] - v[1]) * k, img = $('#padShot');
-  // a pinch scales the picture around the pointer until a sharper one arrives
-  img.style.transformOrigin = `${pad.cur[0] - img.offsetLeft}px ${pad.cur[1] - img.offsetTop}px`;
-  img.style.transform = ox || oy || live !== 1 ? `translate(${ox}px, ${oy}px) scale(${live})` : '';
+  if (!pad.cur || !pad.box) return;
+  const k = ke(), live = pad.zoom / (pad.picZoom || 1), v = pad.view || pad.pic || [0, 0], at = pad.at || v, img = $('#padShot');
+  // put the picture's top-left (screen point O) at  centre + (O - view) * k
+  const T = [0, 1].map(i => pad.cur[i] + (pad.O[i] - v[i]) * k - pad.box[i] - pad.fit[i] * live);
+  img.style.transformOrigin = '0 0';
+  img.style.transform = `translate(${T[0]}px, ${T[1]}px) scale(${live})`;
   $('#padCursor').style.transform = `translate(${pad.cur[0] + (at[0] - v[0]) * k}px, ${pad.cur[1] + (at[1] - v[1]) * k}px)`;
 }
 $('#padScreen').onclick = () => { haptic(8); showScreen(!shotOn); };
