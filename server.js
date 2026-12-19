@@ -106,6 +106,8 @@ helper.stdout.on('data', d => {
     } else if (line.startsWith('sc ')) {
       const p = line.slice(3).split(' '), b64 = p.pop(), [x, y, W, H, ax, ay, SW, SH] = p.map(Number);
       const w = scWaiters.shift(); if (w) w({ x, y, W, H, ax, ay, SW, SH, jpg: b64 ? Buffer.from(b64, 'base64') : null });
+    } else if (line.startsWith('fx ')) {
+      const w = fxWaiters.shift(); if (w) w(line.slice(3).trim() === '1');
     } else if (line.startsWith('xi ')) {
       let v = {}; try { v = JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8') || '{}'); } catch {}
       const w = xiWaiters.shift(); if (w) w(v);
@@ -371,7 +373,7 @@ function pageFor(app) {
 const USAGE = path.join(DATA, 'usage.json');
 let usage = {}; try { usage = JSON.parse(fs.readFileSync(USAGE, 'utf8')); } catch {}
 let usageDirty = false;
-const xiWaiters = [];
+const xiWaiters = [], fxWaiters = [];
 // trackpad screen view: one capture at a time, shared by every phone asking meanwhile
 const scWaiters = []; let shotPending = null;
 let shotKey = '';
@@ -712,6 +714,18 @@ const server = http.createServer(async (req, res) => {
         const type = b[0] === 0x89 ? 'image/png' : 'image/jpeg';
         res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=86400' });
         return res.end(b);
+      }
+      if (p === '/api/focus') {
+        // is the PC's keyboard focus in a text field? (Windows only; the trackpad offers the keyboard then)
+        if (MAC) return json(res, 200, { text: false });
+        const text = await new Promise(ok => { fxWaiters.push(ok); toHelper('fx'); setTimeout(() => { const i = fxWaiters.indexOf(ok); if (i >= 0) { fxWaiters.splice(i, 1); ok(false); } }, 3000); });
+        return json(res, 200, { text });
+      }
+      if (p === '/api/key' && req.method === 'POST') {
+        // one key or combo from the phone's keyboard: backspace, enter, tab, ctrl+a ...
+        const b = await readBody(req), combo = String(b.combo || '').toLowerCase();
+        if (/^[a-z0-9+]{1,40}$/.test(combo)) { try { toHelper('k ' + parseCombo(combo).join(',')); } catch { return json(res, 400, { error: 'Unknown key' }); } }
+        return json(res, 200, { ok: true });
       }
       if (p === '/api/type' && req.method === 'POST') {
         const b = await readBody(req); const text = String(b.text || '').slice(0, 20000);

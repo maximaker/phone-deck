@@ -44,8 +44,10 @@ public static class PD {
       foreach (bool up in new[] { false, true }) {
         var i = new INPUT(); i.type = 1; i.u.ki.scan = c; i.u.ki.flags = (uint)(4 | (up ? 2 : 0)); l.Add(i);
       }
+      // one letter at a time: some apps (the new Notepad) mix letters up when a whole word arrives at once
+      Send(l); l.Clear(); System.Threading.Thread.Sleep(6);
     }
-    Send(l);
+    if (l.Count > 0) Send(l);
   }
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
   static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
@@ -376,6 +378,22 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($line -match '^ma (\d+) (\d+)$') { [PD]::MoveTo([int]$Matches[1], [int]$Matches[2]) }
     elseif ($line -match '^b ([lrm]) ([duc])$') { [PD]::Button($Matches[1][0], $Matches[2][0]) }
     elseif ($line -match '^wh (-?\d+) (-?\d+)$') { [PD]::Wheel([int]$Matches[1], [int]$Matches[2]) }
+    elseif ($line -eq 'fx') {
+      # is the keyboard focus in something you can type into? (UI Automation; answers 0 when unsure)
+      $ok = 0
+      try {
+        if (-not $script:uia) { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $script:uia = $true }
+        $f = [System.Windows.Automation.AutomationElement]::FocusedElement
+        if ($f) {
+          $ct = $f.Current.ControlType
+          $vp = $null
+          if ($f.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp) -and -not $vp.Current.IsReadOnly) { $ok = 1 }
+          elseif ($ct -eq [System.Windows.Automation.ControlType]::Edit -or $ct -eq [System.Windows.Automation.ControlType]::Document) { $ok = 1 }
+          if ($ct -eq [System.Windows.Automation.ControlType]::Document -and $vp -eq $null -and -not $f.Current.IsKeyboardFocusable) { $ok = 0 }
+        }
+      } catch { $ok = 0 }
+      [Console]::Out.WriteLine("fx $ok"); [Console]::Out.Flush()
+    }
     elseif ($line -match '^sc (\d+)(?: (\d+) (\d+))?$') { try { Reply-Screen ([int]$Matches[1]) ([int]$Matches[2]) ([int]$Matches[3]) } catch { [Console]::Out.WriteLine('sc 0 0 0 0 '); [Console]::Out.Flush(); throw } }
     elseif ($line -eq 'np') { Reply-NowPlaying }
     elseif ($line.StartsWith('x ')) { Reply-AppInfo ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }

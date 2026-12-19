@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <meta name="theme-color" content="#111214">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
-<link rel="stylesheet" href="/style.css?v=48">
+<link rel="stylesheet" href="/style.css?v=50">
 </head>
 <body>
 <section id="pair" hidden>
@@ -242,10 +242,12 @@
   <div class="padBtns">
     <button type="button" id="padL" class="btn" aria-label="Left click">Left</button>
     <button type="button" id="padR" class="btn" aria-label="Right click">Right</button>
+    <button type="button" id="padKb" class="btn" aria-pressed="false" aria-label="Type on the PC">Type</button>
     <button type="button" id="padScreen" class="btn" aria-pressed="false">Screen</button>
     <button type="button" id="padX" class="btn ghost">Done</button>
   </div>
+  <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=61"></script>
+<script src="/app.js?v=62"></script>
 </body>
 </html>

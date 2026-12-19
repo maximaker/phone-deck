@@ -1811,7 +1811,7 @@ function paintPan() {
 }
 $('#padScreen').onclick = () => { haptic(8); showScreen(!shotOn); };
 $('#padX').onclick = () => { shotLoop++; if (pad.dragging) mouse({ b: 'l', a: 'u' }); pad.dragging = false; $('#pad').close(); };
-$('#padL').onclick = () => { haptic(8); pad.touchedAt = Date.now(); mouse({ b: 'l', a: 'c' }); };
+$('#padL').onclick = () => { haptic(8); pad.touchedAt = Date.now(); mouse({ b: 'l', a: 'c' }); padCheckFocus(); };
 $('#padR').onclick = () => { haptic(8); pad.touchedAt = Date.now(); mouse({ b: 'r', a: 'c' }); };
 function mouse(body) { api('/api/mouse', body).catch(e => toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message)); }
 async function flushPad() {
@@ -1923,13 +1923,63 @@ async function flushPad() {
       const again = pad.tapAt && Date.now() - pad.lastTap < 450 && Math.hypot(e.clientX - pad.tapAt[0], e.clientY - pad.tapAt[1]) < 30;
       (again ? api('/api/mouse', { b: 'l', a: 'c' }) : pointAt(spot(e.clientX, e.clientY), { b: 'l', a: 'c' }))
         .catch(er => toast(er.message === 'Failed to fetch' ? 'Your PC is not reachable' : er.message));
-      haptic(6); pad.lastTap = Date.now(); pad.tapAt = [e.clientX, e.clientY]; return;
+      haptic(6); pad.lastTap = Date.now(); pad.tapAt = [e.clientX, e.clientY]; padCheckFocus(); return;
     }
-    else if (quick) { mouse({ b: 'l', a: 'c' }); haptic(6); pad.lastTap = Date.now(); return; }
+    else if (quick) { mouse({ b: 'l', a: 'c' }); haptic(6); pad.lastTap = Date.now(); padCheckFocus(); return; }
     pad.lastTap = 0;
   };
   area.addEventListener('pointerup', end);
   area.addEventListener('pointercancel', end);
+})();
+
+// ---------- typing on the PC ----------
+// A hidden text field holds the phone's keyboard. Whatever changes in it is sent on as typing or
+// backspaces (this also copes with keyboards that rewrite the whole word as you go).
+(() => {
+  const box = $('#padType'), btn = $('#padKb'), PAD = '\u200b';   // a hidden character, so backspace on "empty" still counts
+  let prev = PAD, queue = Promise.resolve();
+  const send = (path, body) => { queue = queue.then(() => api(path, body).catch(() => {})); };
+  const reset = () => { box.value = prev = PAD; box.setSelectionRange(1, 1); };
+  const kbOpen = () => document.activeElement === box;
+  const setPressed = on => { btn.setAttribute('aria-pressed', on); btn.classList.remove('hint'); };
+  window.padKeyboard = on => {
+    if (on) { box.style.pointerEvents = 'auto'; reset(); box.focus(); setPressed(true); }
+    else { box.blur(); setPressed(false); }
+    box.style.pointerEvents = 'none';
+  };
+  btn.onclick = () => { haptic(8); pad.touchedAt = Date.now(); window.padKeyboard(!kbOpen()); };
+  box.addEventListener('blur', () => setPressed(false));
+  box.addEventListener('input', () => {
+    if (box.value === prev) return;
+    const now = box.value;
+    let i = 0; while (i < prev.length && i < now.length && prev[i] === now[i]) i++;
+    let back = prev.length - i; const add = now.slice(i);
+    if (!now.startsWith(PAD)) back = Math.max(0, back - 1);   // the hidden character itself was deleted
+    for (let n = 0; n < back; n++) send('/api/key', { combo: 'backspace' });
+    add.replaceAll(PAD, '').split('\n').forEach((part, j) => {
+      if (j) send('/api/key', { combo: 'enter' });
+      if (part) send('/api/type', { text: part });
+    });
+    pad.touchedAt = Date.now();
+    prev = now;
+    if (!now.startsWith(PAD) || now.includes('\n') || (now.length > 60 && /\s$/.test(now))) reset();
+  });
+  // the keyboard's own Enter on some phones never reaches "input"
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); send('/api/key', { combo: 'enter' }); }
+    else if (e.key === 'Tab') { e.preventDefault(); send('/api/key', { combo: 'tab' }); }
+  });
+  // tapping the picture must not take the focus away, or the keyboard would close
+  $('#padArea').addEventListener('touchstart', e => { if (kbOpen()) e.preventDefault(); }, { passive: false });
+  // after a click on the PC: is it a text field now? Then offer the keyboard (phones open it only on a tap)
+  window.padCheckFocus = () => setTimeout(async () => {
+    try {
+      const { text } = await api('/api/focus');
+      if (text && !kbOpen()) { btn.classList.add('hint'); haptic(6); }
+      else if (!text) btn.classList.remove('hint');
+    } catch {}
+  }, 350);
+  $('#pad').addEventListener('close', () => { box.blur(); btn.classList.remove('hint'); });
 })();
 
 // installable as an app where the browser allows it (HTTPS, so the relay address; plain home addresses can't)
