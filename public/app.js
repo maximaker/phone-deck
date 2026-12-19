@@ -1729,7 +1729,7 @@ if (token) start(); else showPair();
 
 // ---------- trackpad ----------
 // Moves are added up and sent one request at a time, so a slow Wi-Fi never queues up a backlog.
-const pad = { gen: 0, exact: [0, 0], acc: [0, 0], wheel: [0, 0], busy: false, touches: new Map(), lastTap: 0, dragging: false, k: 0, cur: null, off: [0, 0], tapAt: null };
+const pad = { trail: [], fling: 0, at: null, size: null, edge: false, gen: 0, exact: [0, 0], acc: [0, 0], wheel: [0, 0], busy: false, touches: new Map(), lastTap: 0, dragging: false, k: 0, cur: null, off: [0, 0], tapAt: null };
 function openPad() { $('#pad').showModal(); haptic(8); showScreen(localStorage.getItem('pdPadScreen') === '1'); }
 // Screen view: pictures of the PC's screen under the pad, fetched one after another while it's on
 let shotOn = false, shotUrl = null, shotLoop = 0;
@@ -1749,15 +1749,16 @@ async function nextShot(me) {
   const t0 = Date.now();
   try {
     // a picture asked for mid-drag, or before the drag's moves reached the PC, would fight the finger: skip it
-    const gen = pad.gen, settled = !pad.touches.size && !pad.busy && Math.abs(pad.exact[0]) < 1 && Math.abs(pad.exact[1]) < 1;
+    const gen = pad.gen, settled = !pad.touches.size && !(pad.fling && performance.now() < pad.flingEnd) && !pad.busy && Math.abs(pad.exact[0]) < 1 && Math.abs(pad.exact[1]) < 1;
     const area = $('#padArea').getBoundingClientRect();
     // the area around the pointer, shaped like the pad: 1.5 PC pixels per phone point reads well
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    const cw = Math.round(area.width * 1.5), ch = Math.round(area.height * 1.5);
-    const w = Math.min(1600, Math.round(area.width * dpr));
+    const M = 1.4;   // keep in step with #padShot's 140% in style.css
+    const cw = Math.round(area.width * 1.5 * M), ch = Math.round(area.height * 1.5 * M);
+    const w = Math.min(1800, Math.round(area.width * dpr * M));
     const r = await fetch(`/api/screen?w=${w}&cw=${cw}&ch=${ch}`, { headers: { 'x-token': token || '' }, cache: 'no-store' });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
-    const [x, y, W, H] = (r.headers.get('x-cursor') || '0,0,0,0').split(',').map(Number);
+    const [x, y, W, H, ax, ay, SW, SH] = (r.headers.get('x-cursor') || '0,0,0,0').split(',').map(Number);
     const blob = await r.blob();
     if (!settled || gen !== pad.gen || pad.touches.size) { setTimeout(() => nextShot(me), 60); return; }
     const url = URL.createObjectURL(blob);
@@ -1765,6 +1766,7 @@ async function nextShot(me) {
     await new Promise(ok => { img.onload = img.onerror = ok; img.src = url; });
     if (shotUrl) URL.revokeObjectURL(shotUrl); shotUrl = url;
     pad.off = [0, 0];
+    pad.at = SW ? [ax, ay] : null; pad.size = SW ? [SW, SH] : null;   // where the pointer is on the whole screen
     placeCursor(x, y, W, H);
   } catch (e) { if (document.visibilityState === 'visible') toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message); showScreen(false, false); return; }
   setTimeout(() => nextShot(me), Math.max(0, 150 - (Date.now() - t0)));
@@ -1776,6 +1778,20 @@ function placeCursor(x, y, W, H) {
   const bw = img.clientWidth, bh = img.clientHeight, k = Math.min(bw / W, bh / H);
   pad.k = k; pad.cur = [img.offsetLeft + (bw - W * k) / 2 + x * k, img.offsetTop + (bh - H * k) / 2 + y * k];
   paintPan();
+}
+// touch mode: slide the picture by (dx, dy) phone points. The pointer goes the other way on the PC,
+// and stops at the screen's edges (so does the picture, with a small bump).
+function panBy(dx, dy) {
+  let mx = -dx / pad.k, my = -dy / pad.k;
+  if (pad.at && pad.size) {
+    const nx = Math.max(0, Math.min(pad.size[0] - 1, pad.at[0] + mx)), ny = Math.max(0, Math.min(pad.size[1] - 1, pad.at[1] + my));
+    const hit = (nx !== pad.at[0] + mx) || (ny !== pad.at[1] + my);
+    mx = nx - pad.at[0]; my = ny - pad.at[1]; pad.at = [nx, ny];
+    if (hit && !pad.edge) { pad.edge = true; haptic(6); } else if (!hit) pad.edge = false;
+  }
+  pad.exact[0] += mx; pad.exact[1] += my;
+  pad.gen++; pad.off[0] -= mx * pad.k; pad.off[1] -= my * pad.k; paintPan();
+  flushPad();
 }
 // touch mode: while a finger drags the picture, it moves right away; the next picture from the PC replaces the guess
 function paintPan() {
@@ -1806,15 +1822,17 @@ async function flushPad() {
   const toPoint = (cx, cy) => {
     const a = area.getBoundingClientRect();
     // moves still waiting to be sent are added in and taken off the queue, so the click lands where the finger is
-    const p = [Math.round((cx - a.left - pad.cur[0]) / pad.k + pad.exact[0]), Math.round((cy - a.top - pad.cur[1]) / pad.k + pad.exact[1])];
+    const rel = [(cx - a.left - pad.cur[0]) / pad.k, (cy - a.top - pad.cur[1]) / pad.k];
+    const p = [Math.round(rel[0] + pad.exact[0]), Math.round(rel[1] + pad.exact[1])];
     pad.exact = [0, 0];
+    if (pad.at) pad.at = [pad.at[0] + rel[0], pad.at[1] + rel[1]];
     return p;
   };
   const touchMode = () => shotOn && pad.k > 0 && pad.cur;
   area.addEventListener('pointerdown', e => {
     area.setPointerCapture(e.pointerId);
     pad.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    clearTimeout(held); longDone = false;
+    clearTimeout(held); longDone = false; cancelAnimationFrame(pad.fling); pad.fling = 0; pad.trail = [];
     if (pad.touches.size === 1) {
       start = Date.now(); moved = 0; maxFingers = 1;
       // a second tap that stays down starts a drag
@@ -1851,8 +1869,8 @@ async function flushPad() {
       if (touchMode() && pad.dragging) { pad.exact[0] += dx / pad.k; pad.exact[1] += dy / pad.k; }   // the selection follows the finger
       else if (touchMode()) {
         // drag the picture: the view moves under the finger, so the pointer goes the other way
-        pad.exact[0] -= dx / pad.k; pad.exact[1] -= dy / pad.k;
-        pad.gen++; pad.off[0] += dx; pad.off[1] += dy; paintPan();
+        panBy(dx, dy);
+        const now = performance.now(); pad.trail.push([now, dx, dy]); while (pad.trail.length && now - pad.trail[0][0] > 90) pad.trail.shift();
       } else {
         const v = Math.hypot(dx, dy), gain = 1.4 + Math.min(v, 40) * 0.09; // faster swipes go further
         pad.acc[0] += dx * gain; pad.acc[1] += dy * gain;
@@ -1866,6 +1884,23 @@ async function flushPad() {
     if (longDone) { pad.lastTap = 0; return; }
     const quick = Date.now() - start < 250 && moved < 10;
     if (pad.dragging) { pad.dragging = false; mouse({ b: 'l', a: 'u' }); }
+    else if (touchMode() && maxFingers === 1 && !quick && pad.trail.length > 1) {
+      // a flick keeps the picture going for a moment, slowing down
+      const t = pad.trail, span = Math.max(16, t.at(-1)[0] - t[0][0]);
+      let vx = t.reduce((a, s) => a + s[1], 0) / span, vy = t.reduce((a, s) => a + s[2], 0) / span;
+      pad.trail = [];
+      if (Math.hypot(vx, vy) > 0.3 && !pad.edge) {
+        pad.flingEnd = performance.now() + 1500;   // never holds up the pictures for longer
+        let prev = performance.now();
+        const step = now => {
+          const dt = Math.min(32, now - prev); prev = now;
+          panBy(vx * dt, vy * dt);
+          const f = Math.pow(0.92, dt / 16); vx *= f; vy *= f;
+          pad.fling = Math.hypot(vx, vy) > 0.03 && !pad.edge ? requestAnimationFrame(step) : 0;
+        };
+        pad.fling = requestAnimationFrame(step);
+      }
+    }
     else if (quick && maxFingers >= 2) { mouse({ b: 'r', a: 'c' }); haptic(8); }
     else if (quick && touchMode()) {
       // tap: click right there. A second tap close by soon after clicks the same spot (a double-click),

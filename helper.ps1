@@ -271,7 +271,8 @@ function Reply-Screen([int]$w, [int]$cw = 0, [int]$ch = 0) {
   $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
   $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 55L
   $ms = New-Object IO.MemoryStream; $small.Save($ms, $script:jpg, $ep); $small.Dispose()
-  [Console]::Out.WriteLine("sc $($c.X - $b.Left) $($c.Y - $b.Top) $($b.Width) $($b.Height) " + [Convert]::ToBase64String($ms.ToArray()))
+  # also where the pointer is on the whole screen, and its size, so the phone knows where the edges are
+  [Console]::Out.WriteLine("sc $($c.X - $b.Left) $($c.Y - $b.Top) $($b.Width) $($b.Height) $($c.X - $s.Left) $($c.Y - $s.Top) $($s.Width) $($s.Height) " + [Convert]::ToBase64String($ms.ToArray()))
   [Console]::Out.Flush()
 }
 

@@ -594,3 +594,7 @@ body { transition: --glow 1.2s ease; }
 body[data-conn="ok"] { --glow: rgba(56, 189, 248, .10); }
 body[data-conn="weak"] { --glow: rgba(245, 158, 11, .24); }
 body[data-conn="off"] { --glow: rgba(239, 68, 68, .32); }
+
+/* screen view: the picture is fetched a bit larger than the pad, so a drag shows more screen instead of black */
+#padArea { position: relative; overflow: hidden; }
+#padArea.screen #padShot { inset: auto; left: -20%; top: -20%; width: 140%; height: 140%; will-change: transform; }

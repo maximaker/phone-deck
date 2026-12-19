@@ -104,8 +104,8 @@ helper.stdout.on('data', d => {
       let v = {}; try { v = JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8') || '{}'); } catch {}
       if (npWaiter) { const w = npWaiter; npWaiter = null; w(v); }
     } else if (line.startsWith('sc ')) {
-      const [x, y, W, H, b64] = line.slice(3).split(' ');
-      const w = scWaiters.shift(); if (w) w({ x: +x, y: +y, W: +W, H: +H, jpg: b64 ? Buffer.from(b64, 'base64') : null });
+      const p = line.slice(3).split(' '), b64 = p.pop(), [x, y, W, H, ax, ay, SW, SH] = p.map(Number);
+      const w = scWaiters.shift(); if (w) w({ x, y, W, H, ax, ay, SW, SH, jpg: b64 ? Buffer.from(b64, 'base64') : null });
     } else if (line.startsWith('xi ')) {
       let v = {}; try { v = JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8') || '{}'); } catch {}
       const w = xiWaiters.shift(); if (w) w(v);
@@ -693,7 +693,7 @@ const server = http.createServer(async (req, res) => {
         const num = (k, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(url.searchParams.get(k)) || 0)));
         const s = await screenShot(num('w', 200, 1600) || 800, num('cw', 0, 8000), num('ch', 0, 8000));
         if (!s.jpg) return json(res, 503, { error: 'Could not see the screen' });
-        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-cursor': [s.x, s.y, s.W, s.H].join(',') });
+        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-cursor': [s.x, s.y, s.W, s.H, s.ax, s.ay, s.SW, s.SH].filter(v => Number.isFinite(v)).join(',') });
         return res.end(s.jpg);
       }
       if (p === '/api/np/art') {
