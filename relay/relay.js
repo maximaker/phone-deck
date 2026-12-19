@@ -38,6 +38,7 @@ function page(res, status, title, text) {
 <main style="max-width:34ch;padding:24px"><h1 style="font-size:22px;margin:0 0 8px">${title}</h1><p style="margin:0;color:#b9c0ca">${text}</p></main>`);
 }
 
+const STATIC = { '/manifest.json': 'application/manifest+json', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png', '/icon.svg': 'image/svg+xml' };
 const PASS_REQ = ['x-token', 'content-type', 'accept', 'user-agent', 'last-event-id'];
 const PASS_RES = ['content-type', 'cache-control', 'x-cursor', 'location'];
 
@@ -50,6 +51,13 @@ const server = http.createServer((req, res) => {
   if (to) {
     res.writeHead(302, { 'set-cookie': `pd_pc=${to[1]}; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax`, location: '/', 'cache-control': 'no-store' });
     return res.end();
+  }
+
+  // install files: phones fetch the manifest and its icons without cookies, so serve them from here
+  const st = STATIC[url.pathname];
+  if (st) {
+    res.writeHead(200, { 'content-type': st, 'cache-control': 'public, max-age=3600' });
+    return res.end(fs.readFileSync(path.join(__dirname, 'static', url.pathname.slice(1))));
   }
 
   const id = cookieId(req);
