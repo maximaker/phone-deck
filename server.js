@@ -479,7 +479,7 @@ let npWaiter = null;
 async function pollStatus() {
   if (!clients.size) return;
   const next = {};
-  if (usesSource('nowplaying')) {
+  if (!MAC || usesSource('nowplaying')) {   // always on Windows: the Now playing card and the quiet clock use it
     next.np = await new Promise(ok => { npWaiter = ok; toHelper('np'); setTimeout(() => { if (npWaiter === ok) { npWaiter = null; ok(status.np || {}); } }, 4000); });
   }
   if (usesSource('mic')) { const r = await query('lg mic'); next.mic = { level: r.value, muted: r.muted }; }
@@ -626,6 +626,14 @@ const server = http.createServer(async (req, res) => {
         if (!s.jpg) return json(res, 503, { error: 'Could not see the screen' });
         res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-cursor': [s.x, s.y, s.W, s.H].join(',') });
         return res.end(s.jpg);
+      }
+      if (p === '/api/np/art') {
+        const f = path.join(os.tmpdir(), 'phone-deck-cover.img');
+        if (!status.np || !status.np.art || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+        const b = fs.readFileSync(f);
+        const type = b[0] === 0x89 ? 'image/png' : 'image/jpeg';
+        res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=86400' });
+        return res.end(b);
       }
       if (p === '/api/mouse' && req.method === 'POST') {
         const b = await readBody(req), n = v => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));

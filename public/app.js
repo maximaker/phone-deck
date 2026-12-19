@@ -476,6 +476,7 @@ function pin(id) { pinned = id; localStorage.setItem('pdPinned', id); path = [];
 
 function render() {
   renderStatus();
+  renderNp();
   const page = currentPage();
   if (!page) return;
   if (shownPage !== page.id) { path = []; shownPage = page.id; }
@@ -852,7 +853,13 @@ async function press(t, b, page) {
   // a folder set to "go back" returns to the page's top after a press
   const parents = path.map((_, k) => listAt(page, path.slice(0, k))[path[k]]);
   if (parents.some(f => f.autoBack)) { path = []; setTimeout(render, 180); }
-  try { await api('/api/press', { do: b.do }); }
+  try {
+    await api('/api/press', { do: b.do });
+    // the PC has done it: a small tick on the tile, and a double pulse when a whole macro finished
+    if (String(b.do).includes(';')) haptic([8, 60, 8]);
+    t.classList.remove('ok'); void t.offsetWidth; t.classList.add('ok');
+    clearTimeout(t.okTimer); t.okTimer = setTimeout(() => t.classList.remove('ok'), 900);
+  }
   catch (e) {
     haptic([40, 40, 40]);
     t.classList.add('fail'); setTimeout(() => t.classList.remove('fail'), 600);
@@ -1358,6 +1365,62 @@ async function keepAwake(on) {
 if (settings.wake) document.addEventListener('pointerdown', () => keepAwake(true), { once: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && settings.wake) keepAwake(true); });
 
+// ---------- now playing: a full card on the music page ----------
+const npNow = np => Math.min(np.len || 0, (np.pos || 0) + (np.playing && np.at ? (Date.now() - np.at) / 1000 : 0));
+let npArtKey = '';
+function renderNp() {
+  const np = (live.status && live.status.np) || {};
+  const page = currentPage();
+  const show = !!(np.title && page && !path.length && !editing && /spotify|music|media/i.test(page.id + ' ' + page.name));
+  $('#np').hidden = !show;
+  if (!show) return;
+  $('#npTitle').textContent = np.title;
+  $('#npArtist').textContent = np.artist || '';
+  $('#np').classList.toggle('paused', !np.playing);
+  $('#npCtl .big .ic').style.setProperty('--i', `url(/icons/${np.playing ? 'pause' : 'play'}.svg)`);
+  const key = np.art ? np.art + '' : '';
+  if (key !== npArtKey) {
+    npArtKey = key;
+    const box = $('#npArt'); box.innerHTML = '';
+    if (key) {
+      fetch('/api/np/art?v=' + key, { headers: { 'x-token': token } }).then(r => r.ok ? r.blob() : null).then(b => {
+        if (!b || npArtKey !== key) return;
+        const im = new Image(); im.alt = ''; im.src = URL.createObjectURL(b); box.append(im);
+      }).catch(() => {});
+    }
+  }
+  npBar();
+}
+function npBar() {
+  const np = (live.status && live.status.np) || {};
+  $('#npBar i').style.width = np.len ? (100 * npNow(np) / np.len).toFixed(1) + '%' : '0';
+  $('#npBar').hidden = !np.len;
+}
+setInterval(() => { if (!$('#np').hidden) npBar(); }, 1000);
+$('#npCtl').onclick = async e => {
+  const b = e.target.closest('.np-b'); if (!b) return;
+  haptic(10);
+  const np = live.status && live.status.np;
+  if (b.dataset.do === 'playpause' && np) { np.playing = !np.playing; np.at = Date.now(); renderNp(); }
+  try { await api('/api/press', { do: b.dataset.do }); } catch (er) { toast(er.message); }
+};
+
+// ---------- quiet clock: after a minute untouched, the deck becomes a desk clock ----------
+function paintClock() {
+  if ($('#clock').hidden) return;
+  const d = new Date();
+  const parts = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }).formatToParts(d);
+  const main = parts.filter(x => x.type !== 'dayPeriod').map(x => x.value).join('').trim();
+  const ampm = parts.find(x => x.type === 'dayPeriod');
+  $('#clTime').innerHTML = ''; $('#clTime').append(main);
+  if (ampm) $('#clTime').append(Object.assign(document.createElement('small'), { textContent: ampm.value }));
+  $('#clDate').textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+  const np = live.status && live.status.np;
+  $('#clNp').textContent = np && np.title && np.playing ? `♪ ${np.title}${np.artist ? ' · ' + np.artist : ''}` : '';
+}
+setInterval(paintClock, 1000);
+let clockTimer;
+
 // ---------- quiet mode: header, tabs and details fade when nobody touches the screen ----------
 $('#setFade').onchange = e => { settings.fade = e.target.checked; localStorage.setItem('pdFade', e.target.checked ? '1' : '0'); wake(); };
 let idleTimer;
@@ -1367,8 +1430,21 @@ function wake() {
   idleTimer = setTimeout(() => {
     if (settings.fade && !editing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden) document.body.classList.add('idle');
   }, 5000);
+  clearTimeout(clockTimer);
+  clockTimer = setTimeout(() => {
+    if (settings.fade && !editing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden && !$('#pad').open) { $('#clock').hidden = false; paintClock(); }
+  }, 60000);
 }
 document.addEventListener('pointerdown', e => {
+  if (!$('#clock').hidden) {
+    // the tap that wakes the clock does nothing else
+    $('#clock').hidden = true; wake();
+    const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    e.stopPropagation(); e.preventDefault();
+    document.addEventListener('click', swallow, { capture: true });
+    setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 500);
+    return;
+  }
   const wasIdle = document.body.classList.contains('idle');
   wake();
   if (wasIdle && e.target.closest('.chrome')) {

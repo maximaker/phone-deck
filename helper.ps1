@@ -308,6 +308,27 @@ function Reply-NowPlaying {
       $t = $script:asTask.MakeGenericMethod([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]).Invoke($null, @($op)); $t.Wait(2000) | Out-Null
       $p = $t.Result
       $info = @{ title = $p.Title; artist = $p.Artist; app = $s.SourceAppUserModelId; playing = ($s.GetPlaybackInfo().PlaybackStatus -eq 'Playing') }
+      try {
+        $tl = $s.GetTimelineProperties()
+        $info.pos = [math]::Round($tl.Position.TotalSeconds, 1); $info.len = [math]::Round($tl.EndTime.TotalSeconds, 1)
+        $info.at = $tl.LastUpdatedTime.ToUnixTimeMilliseconds()
+      } catch {}
+      # the cover, saved once per track for the server to hand out
+      $key = "$($p.Title)|$($p.Artist)"
+      if ($key -ne $script:npKey) {
+        $script:npKey = $key; $script:npArt = 0
+        if ($p.Thumbnail) {
+          try {
+            $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+            $op = $p.Thumbnail.OpenReadAsync()
+            $t = $script:asTask.MakeGenericMethod([Windows.Storage.Streams.IRandomAccessStreamWithContentType]).Invoke($null, @($op)); $t.Wait(2000) | Out-Null
+            $in = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($t.Result)
+            $out = [IO.File]::Create((Join-Path $env:TEMP 'phone-deck-cover.img')); $in.CopyTo($out); $out.Close(); $in.Close()
+            $script:npArt = [Environment]::TickCount
+          } catch { [Console]::Error.WriteLine("helper cover: $_") }
+        }
+      }
+      $info.art = $script:npArt
     }
   } catch { [Console]::Error.WriteLine("helper np: $_") }
   [Console]::Out.WriteLine('np ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($info | ConvertTo-Json -Compress))))
