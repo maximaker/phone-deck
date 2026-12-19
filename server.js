@@ -103,6 +103,9 @@ helper.stdout.on('data', d => {
     } else if (line.startsWith('np ')) {
       let v = {}; try { v = JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8') || '{}'); } catch {}
       if (npWaiter) { const w = npWaiter; npWaiter = null; w(v); }
+    } else if (line.startsWith('xi ')) {
+      let v = {}; try { v = JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8') || '{}'); } catch {}
+      const w = xiWaiters.shift(); if (w) w(v);
     } else if (line.startsWith('res ')) {
       const w = resWaiters.shift();
       if (w) { const [v, m] = line.slice(4).split(' ').map(Number); w({ value: v, muted: m === 1 }); }
@@ -344,6 +347,65 @@ function pageFor(app) {
   const hit = config.pages.find(p => (p.apps || []).some(x => x.toLowerCase() === a));
   return (hit || config.pages.find(p => !(p.apps || []).length) || config.pages[0] || {}).id || null;
 }
+// ---------- home screen: the apps used most on this PC ----------
+// Every 5 s the app in front gets 5 s more, counted per day; the home screen ranks by the last 14 days.
+const USAGE = path.join(DATA, 'usage.json');
+let usage = {}; try { usage = JSON.parse(fs.readFileSync(USAGE, 'utf8')); } catch {}
+let usageDirty = false;
+const xiWaiters = [];
+const NOT_APPS = new Set(['', 'explorer', 'applicationframehost', 'shellexperiencehost', 'startmenuexperiencehost',
+  'searchhost', 'searchapp', 'lockapp', 'idle', 'textinputhost', 'shellhost', 'loginwindow', 'dock', 'systemuiserver']);
+const APP_NAME = /^[\w .+-]{1,60}$/;
+const today = () => new Date().toISOString().slice(0, 10);
+function appInfo(name) {
+  if (MAC) return Promise.resolve({});
+  return new Promise(ok => {
+    xiWaiters.push(ok); toHelper('x ' + Buffer.from(name, 'utf8').toString('base64'));
+    setTimeout(() => { const i = xiWaiters.indexOf(ok); if (i >= 0) { xiWaiters.splice(i, 1); ok({}); } }, 8000);
+  });
+}
+setInterval(async () => {
+  const name = fgApp;
+  if (!APP_NAME.test(name) || NOT_APPS.has(name.toLowerCase())) return;
+  const u = usage[name] || (usage[name] = { days: {} });
+  const d = today(); u.days[d] = (u.days[d] || 0) + 5; u.last = Date.now(); usageDirty = true;
+  if (!u.asked) {
+    u.asked = true;
+    const info = await appInfo(name);
+    if (info.path) u.path = info.path;
+    if (info.desc) u.desc = String(info.desc).slice(0, 60);
+    if (info.icon) u.icon = info.icon;
+  }
+}, 5000);
+setInterval(() => {
+  if (!usageDirty) return; usageDirty = false;
+  const cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  for (const u of Object.values(usage)) for (const k of Object.keys(u.days || {})) if (k < cut) delete u.days[k];
+  fs.writeFile(USAGE, JSON.stringify(usage), () => {});
+}, 60000);
+function homeApps() {
+  const cut = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  return Object.entries(usage)
+    .filter(([, u]) => !u.hidden)
+    .map(([app, u]) => {
+      const secs = Object.entries(u.days || {}).reduce((n, [k, v]) => n + (k >= cut ? v : 0), 0);
+      const page = config.pages.find(p => (p.apps || []).some(x => x.toLowerCase() === app.toLowerCase()));
+      return { app, secs, name: (page && page.name) || u.desc || app, page: page ? page.id : null,
+        icon: u.icon ? 'data:image/png;base64,' + u.icon : null };
+    })
+    .filter(a => a.secs >= 30)
+    .sort((a, b) => b.secs - a.secs)
+    .slice(0, 24);
+}
+async function launchApp(app) {
+  if (!APP_NAME.test(app)) throw new Error('Unknown app');
+  const u = usage[app] || {};
+  if (MAC) { exec(`open -a "${app.replace(/"/g, '')}"`); return; }
+  const running = await new Promise(ok => exec(`tasklist /FI "IMAGENAME eq ${app}.exe" /NH`, { windowsHide: true },
+    (e, out) => ok(!e && out.toLowerCase().includes(app.toLowerCase() + '.exe'))));
+  if (running) toHelper('w ' + Buffer.from(app, 'utf8').toString('base64'));
+  else exec(`start "" "${(u.path || app).replace(/"/g, '')}"`, { windowsHide: true });
+}
 let status = {}; // { np: { title, artist, playing }, mic: { level, muted } }
 function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles, status }); }
 function usesSource(src) {
@@ -476,6 +538,17 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/toggle' && req.method === 'POST') {
         const body = await readBody(req); // set the state without sending keys (to resync)
         setToggle(body.toggle, body.on); broadcast();
+        return json(res, 200, { ok: true });
+      }
+      if (p === '/api/apps' && req.method === 'GET') return json(res, 200, { apps: homeApps() });
+      if (p === '/api/apps/hide' && req.method === 'POST') {
+        const body = await readBody(req);
+        if (usage[body.app]) { usage[body.app].hidden = true; usageDirty = true; }
+        return json(res, 200, { ok: true });
+      }
+      if (p === '/api/launch' && req.method === 'POST') {
+        const body = await readBody(req);
+        await launchApp(String(body.app || ''));
         return json(res, 200, { ok: true });
       }
       if (p === '/api/press' && req.method === 'POST') {

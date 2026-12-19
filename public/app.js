@@ -330,7 +330,36 @@ function showTip(text, action, fn) {
 $('#tipClose').onclick = () => { $('#tip').hidden = true; };
 
 // ---------- model helpers ----------
+// Home: the apps used most on the PC, ranked by the PC. Tap one to open it there (or bring it forward).
+const HOME = '__home';
+let homeApps = null, homeAt = 0;
+function homePage() {
+  const buttons = (homeApps || []).map(a => ({ id: 'app:' + a.app, label: a.name, img: a.icon, icon: 'app-window', color: 'slate', launch: a.app }));
+  return { id: HOME, name: 'Home', buttons };
+}
+async function loadHome(force) {
+  if (!force && homeApps && Date.now() - homeAt < 30000) return;
+  homeAt = Date.now();
+  try { homeApps = (await api('/api/apps')).apps; } catch { homeApps = homeApps || []; }
+  if (pinned === HOME && !anyDialogOpen()) render();
+}
+async function launch(t, b) {
+  haptic(12); t.classList.add('sent'); setTimeout(() => t.classList.remove('sent'), 250);
+  try {
+    await api('/api/launch', { app: b.launch });
+    pinned = null; localStorage.removeItem('pdPinned'); path = []; enterDir = 'in'; // follow the app that just came forward
+    setTimeout(render, 350);
+  } catch (e) {
+    haptic([40, 40, 40]); t.classList.add('fail'); setTimeout(() => t.classList.remove('fail'), 600);
+    toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message);
+  }
+}
+async function hideFromHome(b) {
+  if (!confirm(`Take ${b.label} off Home? It comes back only if you reset the list on the PC.`)) return;
+  try { await api('/api/apps/hide', { app: b.launch }); await loadHome(true); render(); } catch (e) { toast(e.message); }
+}
 function currentPage() {
+  if (pinned === HOME) { loadHome(); return homePage(); }
   const id = pinned || live.page;
   return cfg.pages.find(p => p.id === id) || cfg.pages[0];
 }
@@ -357,7 +386,7 @@ async function saveCfg() {
 // ---------- render ----------
 function renderStatus() {
   const pinnedPage = pinned && cfg.pages.find(p => p.id === pinned);
-  $('#appName').textContent = pinnedPage ? `Pinned: ${pinnedPage.name}` : (live.app ? `In front: ${live.app}` : 'Connecting…');
+  $('#appName').textContent = pinned === HOME ? 'Home' : pinnedPage ? `Pinned: ${pinnedPage.name}` : (live.app ? `In front: ${live.app}` : 'Connecting…');
 }
 
 function renderTabs(page) {
@@ -370,6 +399,7 @@ function renderTabs(page) {
     tabs.append(b);
     return b;
   };
+  mk('Home', pinned === HOME ? 'on' : '', () => { pin(HOME); loadHome(true); });
   mk('Auto', pinned ? '' : 'on', () => { pinned = null; localStorage.removeItem('pdPinned'); path = []; render(); });
   for (const p of cfg.pages) {
     const isOn = page && page.id === p.id;
@@ -427,7 +457,8 @@ function render() {
     return [Math.min(w || 1, cols), Math.min(h || 1, rows)];
   };
   const items = list.map((b, i) => ({ b, i, wide: b.kind === 'slider' || b.kind === 'dial' }));
-  if (editing) items.push({ add: true });
+  const isHome = page.id === HOME;
+  if (editing && !isHome) items.push({ add: true });
   const screens = [];
   let cur, occ;
   const fits = (r, c, w, h) => { if (r + h > rows || c + w > cols) return false; for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (occ[y][x]) return false; return true; };
@@ -463,6 +494,11 @@ function render() {
       grid.append(add); continue;
     }
     const { b, i } = it;
+    if (b.launch) {
+      const t = tile(b);
+      bindPress(t, { onTap: () => launch(t, b), onLong: () => hideFromHome(b) });
+      grid.append(t); continue;
+    }
     if (b.kind === 'slider') { grid.append(sliderTile(b, list, i)); continue; }
     if (b.kind === 'dial') { grid.append(dialTile(b, list, i)); continue; }
     const t = b.kind === 'status' ? statusTile(b) : tile(b);
@@ -495,6 +531,12 @@ function render() {
   }
 
   delete grid.append;
+  if (isHome && !list.length) {
+    const note = document.createElement('p');
+    note.className = 'homeEmpty';
+    note.textContent = homeApps ? 'Use your PC for a while. The apps you use most will show up here.' : 'Loading your apps…';
+    grid.append(note);
+  }
   // staggered entrance whenever a different set of buttons comes on screen (not on every refresh)
   const shownKey = [where, screen, editing, dims().cols, dims().rows].join('|');
   if (shownKey !== lastShown) {
@@ -658,7 +700,8 @@ function tile(b) {
     t.setAttribute('aria-pressed', on);
     t.insertAdjacentHTML('beforeend', '<span class="led" aria-hidden="true"></span>');
   }
-  setIcon(t.querySelector('.ic'), b.icon, b.folder ? 'folder' : 'circle');
+  if (b.img) { t.classList.add('appicon'); const im = new Image(); im.src = b.img; im.alt = ''; t.querySelector('.ic').append(im); }
+  else setIcon(t.querySelector('.ic'), b.icon, b.folder ? 'folder' : 'circle');
   t.setAttribute('aria-label', b.label); // keeps its name when labels are hidden
   t.querySelector('.lb').textContent = b.label;
   if (b.folder) {
@@ -862,6 +905,7 @@ function mergeInto(list, from, to) {
     if (to >= 0 && to < screenCount) { screen = to; render(); return; }
     const page = currentPage();
     const i = cfg.pages.indexOf(page);
+    if (i < 0) { if (dx < 0 && cfg.pages[0]) pin(cfg.pages[0].id); return; } // from Home, left goes to the first page
     const next = cfg.pages[(i + (dx < 0 ? 1 : -1) + cfg.pages.length) % cfg.pages.length];
     pin(next.id);
   });

@@ -224,6 +224,27 @@ function Set-Bright([int]$v) {
 }
 # What is playing right now, from Windows' media controls. One line: "np <base64 JSON>".
 $script:gsmtc = $null
+function Reply-AppInfo($name) {
+  # what the home screen needs to show and reopen an app: its file, its proper name and its icon
+  $o = @{}
+  try {
+    $p = Get-Process -Name $name -ErrorAction Stop | Where-Object { $_.Path } | Select-Object -First 1
+    if ($p) {
+      $o.path = $p.Path
+      try { $o.desc = (Get-Item -LiteralPath $p.Path).VersionInfo.FileDescription } catch { }
+      try {
+        Add-Type -AssemblyName System.Drawing
+        $bmp = ([System.Drawing.Icon]::ExtractAssociatedIcon($p.Path)).ToBitmap()
+        $ms = New-Object IO.MemoryStream
+        $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+        $o.icon = [Convert]::ToBase64String($ms.ToArray())
+      } catch { }
+    }
+  } catch { }
+  [Console]::Out.WriteLine('xi ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $o -Compress))))
+  [Console]::Out.Flush()
+}
+
 function Reply-NowPlaying {
   $info = @{}
   try {
@@ -277,6 +298,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($line.StartsWith('k ')) { [PD]::Combo([int[]]($line.Substring(2).Split(',') | ForEach-Object { [int]$_ })) }
     elseif ($line.StartsWith('w ')) { [void][PD]::Focus([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
     elseif ($line -eq 'np') { Reply-NowPlaying }
+    elseif ($line.StartsWith('x ')) { Reply-AppInfo ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
     elseif ($line.StartsWith('t ')) { [PD]::Text([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
   } catch { [Console]::Error.WriteLine("helper: $_") }
 }

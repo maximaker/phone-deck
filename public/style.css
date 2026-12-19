@@ -481,3 +481,9 @@ dialog[open] form > :nth-child(n+6) { animation-delay: .16s; }
 .pclist .pcname small { color: var(--muted); font-size: 12px; }
 .pclist .btn { min-height: 36px; padding: 0 12px; }
 .pclist .btn.icon { width: 36px; padding: 0; font-size: 18px; }
+
+/* Home: the PC's most used apps, shown with their own icons */
+.tile.appicon .ic img { width: 40px; height: 40px; display: block; image-rendering: auto; }
+#grid[style*="--cols: 4"] .tile.appicon .ic img { width: 34px; height: 34px; }
+#grid[style*="--cols: 5"] .tile.appicon .ic img { width: 28px; height: 28px; }
+.homeEmpty { grid-column: 1 / -1; grid-row: 1 / -1; align-self: center; justify-self: center; max-width: 26ch; margin: 0; text-align: center; font-size: 15px; line-height: 1.45; color: var(--muted, #9aa3b2); }
