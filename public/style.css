@@ -605,3 +605,6 @@ body[data-conn="off"] { --glow: rgba(239, 68, 68, .32); }
 #padKb.hint { background: #2f6fe0; color: #fff; animation: kbHint 1.2s ease-in-out 2; }
 @keyframes kbHint { 50% { transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { #padKb.hint { animation: none; } }
+
+#padZoom { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.7); color: #fff; font-size: 15px; font-variant-numeric: tabular-nums; pointer-events: none; z-index: 3; }
+#padZoom[hidden] { display: none; }

@@ -1783,6 +1783,12 @@ async function nextShot(me) {
 }
 // quick right after a touch, calmer when only watching
 const shotPause = t0 => Math.max(0, (Date.now() - (pad.touchedAt || 0) < 3000 ? 120 : 900) - (Date.now() - t0));
+// how far in, shown for a moment while pinching
+let zoomTimer;
+function showZoom() {
+  const el = $('#padZoom'); el.textContent = (pad.zoom < 1 ? pad.zoom.toFixed(2) : pad.zoom.toFixed(1)).replace(/\.0$/, '') + '×';
+  el.hidden = false; clearTimeout(zoomTimer); zoomTimer = setTimeout(() => { el.hidden = true; }, 900);
+}
 // phone points per PC pixel as shown now: the picture's own scale, times any pinch since it was taken
 const ke = () => pad.k * (pad.zoom / (pad.picZoom || 1));
 function placeCursor(x, y, W, H) {
@@ -1878,14 +1884,16 @@ async function flushPad() {
       // two fingers in the screen view: spread or pinch to zoom (moving them together still scrolls)
       const pp = pad.pinch, d = spread();
       if (!pp.mode) {
-        if (Math.abs(Math.log(d / pp.d0)) > 0.12) pp.mode = 'zoom';
-        else if (Math.hypot(c[0] - pp.c0[0], c[1] - pp.c0[1]) > 14) pp.mode = 'scroll';
+        // fingers spreading or closing a little is a pinch, even while they also travel; only a clean slide scrolls
+        const spreadBy = Math.abs(d - pp.d0), travel = Math.hypot(c[0] - pp.c0[0], c[1] - pp.c0[1]);
+        if (spreadBy > 18 && spreadBy > travel * 0.35) pp.mode = 'zoom';
+        else if (travel > 30 && spreadBy < travel * 0.2) pp.mode = 'scroll';
       }
       if (pp.mode === 'zoom') {
         const z = Math.max(0.5, Math.min(5, pad.zoom * d / pp.d));
         if ((z === 5 || z === 0.5) && z !== pad.zoom) haptic(6);
         pad.zoom = z; localStorage.setItem('pdZoom', z.toFixed(3));
-        moved += 20; paintPan();
+        moved += 20; panBy(dx, dy); showZoom();
       } else if (pp.mode === 'scroll') { pad.wheel[0] += -dy * 6; pad.wheel[1] += dx * 6; }
       pp.d = d;
     }
