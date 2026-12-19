@@ -575,3 +575,8 @@ dialog[open] form > :nth-child(n+6) { animation-delay: .16s; }
 @keyframes noteIn { from { transform: translateY(-120%); } }
 #clNote { font-size: 15px; color: #e8eaed; margin-top: 6px; max-width: 86vw; text-align: center; }
 #clNote:empty { display: none; }
+
+/* first-minute tour */
+#coachStep { margin: 0 2px 2px; font-size: 12.5px; color: #aab1bd; }
+#coachText { margin: 0 2px; font-size: 16px; line-height: 1.45; }
+#coach { animation: up .35s ease-out; }

@@ -65,6 +65,15 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Top bar**: hidden by default; pull down on the buttons to show it, push up (or wait 6 s) to hide.
 - **Toggles**: buttons that remember on/off and light up when on; they can send different keys for on and off.
 - **Quiet mode**: after 5 s without a touch, the header, tabs and dots fade to 10% (the first tap on them only wakes them).
+- **Home**: your most-used apps with their real icons (tap to open or bring forward, long-press to hide one), the **Trackpad**, the **PC** folder (lock, sleep, restart…) and **Phone ⇄ PC**.
+- **Phone ⇄ PC**: *Talk to type* (speak or type, and it's typed where the cursor is on the PC), *Send clipboard* and *Get PC clipboard*, and *Send a photo* (saved in Downloads\Phone Deck and put on the PC clipboard, ready to paste into a chat).
+- **Now playing**: on the Spotify page, a card with the cover, the track, a progress bar and play, previous and next.
+- **Quiet clock**: after a minute without a touch (with quiet mode on), the deck turns into a desk clock with what's playing. One tap wakes it.
+- **Share a page**: Edit → tap a page name → **Share** makes a link that carries the page. To add one: **＋ Page** → *Start from* → *A page someone shared*. Command steps (`run:`) are left out of shared pages for safety.
+- **Suggestions**: when you use an app a lot and a ready-made page exists for it, the deck offers it once.
+- **Notes from the PC**: anything on the PC can put a banner on the phone, with a buzz:
+  `curl -X POST localhost:8777/api/notify -H "content-type: application/json" -d "{\"title\":\"Build\",\"text\":\"Done\"}"`
+  Only from the PC itself, and only as a JSON POST (so a web page can't send one). For a note when Claude Code finishes, add a `Stop` hook that runs that command.
 - **⚙ Settings**: grid size, show or hide labels, keep the screen on, vibration, your PCs, unpair.
 
 ## Buttons

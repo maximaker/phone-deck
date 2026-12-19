@@ -94,8 +94,10 @@ function listen() {
   };
   es.onmessage = async ev => {
     setOnline(true);
+    const was = live && live.app;
     live = JSON.parse(ev.data);
     showNote(live.note);
+    if (was && live.app && was !== live.app) tourSaw('switch');
     if (!editing && !anyDialogOpen()) { try { cfg = await api('/api/config'); } catch {} }
     if (!anyDialogOpen()) render(); else renderStatus();
   };
@@ -125,6 +127,7 @@ async function sayHello() {
     }
     drawAway();
     checkNear();
+    setTimeout(tour, 1200);
     setTimeout(suggest, 4000);
   } catch {}
 }
@@ -417,6 +420,7 @@ async function launch(t, b) {
   try {
     await api('/api/launch', { app: b.launch });
     pinned = null; localStorage.removeItem('pdPinned'); path = []; enterDir = 'in'; // follow the app that just came forward
+    tourSaw('launch');
     setTimeout(render, 350);
   } catch (e) {
     haptic([40, 40, 40]); t.classList.add('fail'); setTimeout(() => t.classList.remove('fail'), 600);
@@ -1593,6 +1597,38 @@ function showNote(n) {
   $('#clNote').textContent = n.text;
 }
 $('#note').onclick = () => { $('#note').hidden = true; };
+
+// ---------- the first minute: show the magic once, step by step ----------
+const TOUR = [
+  { text: 'Tap an app here. It opens on your PC, or comes to the front.', wait: 'launch' },
+  { text: 'Now click another window on your PC. Watch: the buttons here change to match it.', wait: 'switch' },
+  { text: 'Swipe sideways for more pages. Press and hold a button to change it, or tap Edit to add your own.', last: true },
+];
+let tourAt = -1, tourAt0 = 0;
+function tour() {
+  if (localStorage.getItem('pdTour') || !token || $('#deck').hidden) return;
+  pinned = HOME; render();
+  tourShow(0);
+}
+function tourShow(i) {
+  tourAt = i; tourAt0 = Date.now();
+  const st = TOUR[i];
+  $('#coachStep').textContent = `${i + 1} of ${TOUR.length}`;
+  $('#coachText').textContent = st.text;
+  $('#coachNext').textContent = st.last ? 'Got it' : 'Next';
+  $('#coachNext').className = 'btn ' + (st.last ? 'primary' : 'ghost');
+  $('#coachSkip').hidden = !!st.last;
+  $('#coach').hidden = false;
+}
+function tourEnd() { tourAt = -1; $('#coach').hidden = true; localStorage.setItem('pdTour', 'done'); }
+function tourSaw(what) {
+  if (tourAt < 0 || TOUR[tourAt].wait !== what || Date.now() - tourAt0 < 2500) return;   // not the switch the last step caused
+  haptic([8, 60, 8]);
+  $('#coachText').textContent = what === 'launch' ? 'There it is. ' : 'See? It follows you. ';
+  setTimeout(() => tourShow(tourAt + 1), 1400);
+}
+$('#coachNext').onclick = () => { if (TOUR[tourAt].last) tourEnd(); else tourShow(tourAt + 1); };
+$('#coachSkip').onclick = tourEnd;
 
 // ---------- quiet clock: after a minute untouched, the deck becomes a desk clock ----------
 function paintClock() {
