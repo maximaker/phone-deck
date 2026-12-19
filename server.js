@@ -103,6 +103,9 @@ helper.stdout.on('data', d => {
     } else if (line.startsWith('np ')) {
       let v = {}; try { v = JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8') || '{}'); } catch {}
       if (npWaiter) { const w = npWaiter; npWaiter = null; w(v); }
+    } else if (line.startsWith('sc ')) {
+      const [x, y, W, H, b64] = line.slice(3).split(' ');
+      const w = scWaiters.shift(); if (w) w({ x: +x, y: +y, W: +W, H: +H, jpg: b64 ? Buffer.from(b64, 'base64') : null });
     } else if (line.startsWith('xi ')) {
       let v = {}; try { v = JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8') || '{}'); } catch {}
       const w = xiWaiters.shift(); if (w) w(v);
@@ -353,6 +356,16 @@ const USAGE = path.join(DATA, 'usage.json');
 let usage = {}; try { usage = JSON.parse(fs.readFileSync(USAGE, 'utf8')); } catch {}
 let usageDirty = false;
 const xiWaiters = [];
+// trackpad screen view: one capture at a time, shared by every phone asking meanwhile
+const scWaiters = []; let shotPending = null;
+function screenShot(w) {
+  if (shotPending) return shotPending;
+  shotPending = new Promise(ok => {
+    scWaiters.push(ok); toHelper('sc ' + w);
+    setTimeout(() => { const i = scWaiters.indexOf(ok); if (i >= 0) { scWaiters.splice(i, 1); ok({}); } }, 5000);
+  }).finally(() => { shotPending = null; });
+  return shotPending;
+}
 const NOT_APPS = new Set(['', 'explorer', 'applicationframehost', 'shellexperiencehost', 'startmenuexperiencehost',
   'searchhost', 'searchapp', 'lockapp', 'idle', 'textinputhost', 'shellhost', 'loginwindow', 'dock', 'systemuiserver']);
 const APP_NAME = /^[\w .+-]{1,60}$/;
@@ -578,6 +591,12 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         if (usage[body.app]) { usage[body.app].hidden = true; usageDirty = true; }
         return json(res, 200, { ok: true });
+      }
+      if (p === '/api/screen') {
+        const s = await screenShot(Math.max(200, Math.min(1600, Number(url.searchParams.get('w')) || 800)));
+        if (!s.jpg) return json(res, 503, { error: 'Could not see the screen' });
+        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-cursor': [s.x, s.y, s.W, s.H].join(',') });
+        return res.end(s.jpg);
       }
       if (p === '/api/mouse' && req.method === 'POST') {
         const b = await readBody(req), n = v => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));

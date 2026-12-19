@@ -236,6 +236,32 @@ function Set-Bright([int]$v) {
 }
 # What is playing right now, from Windows' media controls. One line: "np <base64 JSON>".
 $script:gsmtc = $null
+$script:shotReady = $false
+function Reply-Screen([int]$w) {
+  # a JPEG of the main screen at most $w pixels wide, plus where the pointer is, for the trackpad's screen view
+  if (-not $script:shotReady) {
+    Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+    Add-Type -Name Dpi -Namespace PDS -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+    [void][PDS.Dpi]::SetProcessDPIAware()  # real pixels, so the picture covers the whole screen
+    $script:jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+    $script:shotReady = $true
+  }
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $full = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($full); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $full.Size); $g.Dispose()
+  $w = [Math]::Max(200, [Math]::Min($w, $b.Width)); $h = [int]($b.Height * $w / $b.Width)
+  $small = New-Object System.Drawing.Bitmap $w, $h
+  $g = [System.Drawing.Graphics]::FromImage($small)
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::Bilinear
+  $g.DrawImage($full, 0, 0, $w, $h); $g.Dispose(); $full.Dispose()
+  $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+  $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 55L
+  $ms = New-Object IO.MemoryStream; $small.Save($ms, $script:jpg, $ep); $small.Dispose()
+  $c = [System.Windows.Forms.Cursor]::Position
+  [Console]::Out.WriteLine("sc $($c.X - $b.Left) $($c.Y - $b.Top) $($b.Width) $($b.Height) " + [Convert]::ToBase64String($ms.ToArray()))
+  [Console]::Out.Flush()
+}
+
 function Reply-AppInfo($name) {
   # what the home screen needs to show and reopen an app: its file, its proper name and its icon
   $o = @{}
@@ -312,6 +338,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($line -match '^m (-?\d+) (-?\d+)$') { [PD]::Move([int]$Matches[1], [int]$Matches[2]) }
     elseif ($line -match '^b ([lrm]) ([duc])$') { [PD]::Button($Matches[1][0], $Matches[2][0]) }
     elseif ($line -match '^wh (-?\d+) (-?\d+)$') { [PD]::Wheel([int]$Matches[1], [int]$Matches[2]) }
+    elseif ($line -match '^sc (\d+)$') { try { Reply-Screen ([int]$Matches[1]) } catch { [Console]::Out.WriteLine('sc 0 0 0 0 '); [Console]::Out.Flush(); throw } }
     elseif ($line -eq 'np') { Reply-NowPlaying }
     elseif ($line.StartsWith('x ')) { Reply-AppInfo ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
     elseif ($line.StartsWith('t ')) { [PD]::Text([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }

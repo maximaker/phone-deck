@@ -50,6 +50,16 @@ async function press(vks) {
   await osa(`tell application "System Events" to key code ${KEY[key]}${mods.length ? ` using {${mods.join(', ')}}` : ''}`);
 }
 
+// trackpad screen view (needs Screen Recording permission for the app running Phone Deck)
+async function screenMac(w) {
+  const f = require('path').join(require('os').tmpdir(), 'phone-deck-screen.jpg');
+  await new Promise(ok => execFile('screencapture', ['-x', '-t', 'jpg', f], () => ok()));
+  await new Promise(ok => execFile('sips', ['-Z', String(w), f], () => ok()));
+  const pos = await osa(`ObjC.import('CoreGraphics'); ObjC.import('AppKit'); var p = $.CGEventGetLocation($.CGEventCreate(null)); var s = $.NSScreen.mainScreen.frame.size; [Math.round(p.x), Math.round(p.y), s.width, s.height].join(' ')`, 'JavaScript');
+  let b64 = ''; try { b64 = require('fs').readFileSync(f).toString('base64'); } catch {}
+  out(`sc ${pos || '0 0 0 0'} ${b64}`);
+}
+
 function mouse(js) { return osa(`ObjC.import('CoreGraphics'); ${js}`, 'JavaScript'); }
 
 async function typeText(text) {
@@ -111,6 +121,7 @@ async function handle(line) {
       ${JSON.stringify(kinds)}.forEach(function (k) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, k, p, ${btn})); });`);
   }
   if ((m = line.match(/^wh (-?\d+) (-?\d+)$/))) return mouse(`$.CGEventPost(0, $.CGEventCreateScrollWheelEvent(null, 0, 2, ${Math.round(m[1] / 4)}, ${Math.round(m[2] / 4)}));`);
+  if ((m = line.match(/^sc (\d+)$/))) return screenMac(Number(m[1]));
   if (line === 'r') return out('rec');
   if ((m = line.match(/^(lg|ls|lm) (\S+)(?: (\d+))?$/))) {
     const r = await level(m[1], m[2], m[3]);

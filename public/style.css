@@ -501,7 +501,21 @@ dialog[open] form > :nth-child(n+6) { animation-delay: .16s; }
 #pad[open] { display: flex; }
 #padArea { flex: 1; border-radius: var(--r); background: #1c2028; touch-action: none; user-select: none; -webkit-user-select: none; display: flex; align-items: flex-end; justify-content: center; padding: 20px; }
 #padArea p { margin: 0; max-width: 30ch; text-align: center; font-size: 14px; line-height: 1.45; color: var(--muted); pointer-events: none; }
-.padBtns { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; }
+.padBtns { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 10px; }
 .padBtns .btn { min-height: 64px; font-size: 16px; background: #2a2f39; color: var(--text); }
 .padBtns .btn:active { background: #353b47; }
 .padBtns .btn.ghost { background: transparent; }
+
+/* Screen view under the pad */
+#padArea { position: relative; overflow: hidden; }
+#padShot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+#padArea.screen { background: #000; }
+#padArea.screen p { display: none; }
+#padCursor { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #2f6fe0, 0 0 0 6px rgba(47,111,224,.35); pointer-events: none; }
+.padBtns .btn[aria-pressed="true"] { background: #2f6fe0; }
+/* sideways phone: the pad takes the width, buttons stack on the right */
+@media (orientation: landscape) {
+  #pad { flex-direction: row; padding: 8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left)); gap: 8px; }
+  .padBtns { grid-template-columns: 1fr; grid-auto-rows: 1fr; width: 96px; }
+  .padBtns .btn { min-height: 0; }
+}

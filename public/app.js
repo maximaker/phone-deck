@@ -1370,8 +1370,42 @@ if (token) start(); else showPair();
 // ---------- trackpad ----------
 // Moves are added up and sent one request at a time, so a slow Wi-Fi never queues up a backlog.
 const pad = { acc: [0, 0], wheel: [0, 0], busy: false, touches: new Map(), lastTap: 0, dragging: false };
-function openPad() { $('#pad').showModal(); haptic(8); }
-$('#padX').onclick = () => { if (pad.dragging) mouse({ b: 'l', a: 'u' }); pad.dragging = false; $('#pad').close(); };
+function openPad() { $('#pad').showModal(); haptic(8); showScreen(localStorage.getItem('pdPadScreen') === '1'); }
+// Screen view: pictures of the PC's screen under the pad, fetched one after another while it's on
+let shotOn = false, shotUrl = null, shotLoop = 0;
+function showScreen(on, remember = true) {
+  shotOn = on; if (remember) localStorage.setItem('pdPadScreen', on ? '1' : '0');
+  $('#padScreen').setAttribute('aria-pressed', on);
+  $('#padArea').classList.toggle('screen', on);
+  $('#padShot').hidden = $('#padCursor').hidden = !on;
+  if (on) { const me = ++shotLoop; nextShot(me); }
+}
+async function nextShot(me) {
+  if (!shotOn || me !== shotLoop || !$('#pad').open) return;
+  const t0 = Date.now();
+  try {
+    const area = $('#padArea').getBoundingClientRect();
+    const w = Math.min(1600, Math.round(Math.max(area.width, area.height * 16 / 9) * Math.min(devicePixelRatio || 1, 2)));
+    const r = await fetch('/api/screen?w=' + w, { headers: { 'x-token': token || '' }, cache: 'no-store' });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const [x, y, W, H] = (r.headers.get('x-cursor') || '0,0,0,0').split(',').map(Number);
+    const url = URL.createObjectURL(await r.blob());
+    const img = $('#padShot');
+    await new Promise(ok => { img.onload = img.onerror = ok; img.src = url; });
+    if (shotUrl) URL.revokeObjectURL(shotUrl); shotUrl = url;
+    placeCursor(x, y, W, H);
+  } catch (e) { if (document.visibilityState === 'visible') toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message); showScreen(false, false); return; }
+  setTimeout(() => nextShot(me), Math.max(0, 150 - (Date.now() - t0)));
+}
+function placeCursor(x, y, W, H) {
+  // the picture is fitted inside the pad (contain); find where the pointer lands on it
+  const img = $('#padShot'), cur = $('#padCursor');
+  if (!W || !H) return;
+  const bw = img.clientWidth, bh = img.clientHeight, k = Math.min(bw / W, bh / H);
+  cur.style.transform = `translate(${img.offsetLeft + (bw - W * k) / 2 + x * k}px, ${img.offsetTop + (bh - H * k) / 2 + y * k}px)`;
+}
+$('#padScreen').onclick = () => { haptic(8); showScreen(!shotOn); };
+$('#padX').onclick = () => { shotLoop++; if (pad.dragging) mouse({ b: 'l', a: 'u' }); pad.dragging = false; $('#pad').close(); };
 $('#padL').onclick = () => { haptic(8); mouse({ b: 'l', a: 'c' }); };
 $('#padR').onclick = () => { haptic(8); mouse({ b: 'r', a: 'c' }); };
 function mouse(body) { api('/api/mouse', body).catch(e => toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message)); }
