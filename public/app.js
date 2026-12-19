@@ -355,7 +355,7 @@ async function launch(t, b) {
   }
 }
 async function hideFromHome(b) {
-  if (!confirm(`Take ${b.label} off Home? It comes back only if you reset the list on the PC.`)) return;
+  if (!confirm(`Take ${b.label} off Home?`)) return;
   try { await api('/api/apps/hide', { app: b.launch }); await loadHome(true); render(); } catch (e) { toast(e.message); }
 }
 function currentPage() {
