@@ -377,6 +377,13 @@ setInterval(async () => {
     if (info.icon) u.icon = info.icon;
   }
 }, 5000);
+// pinned apps that are open now get their icon right away
+setTimeout(async () => {
+  for (const [name, u] of Object.entries(usage)) if (u.pin && !u.icon) {
+    const info = await appInfo(name);
+    if (info.icon) { u.icon = info.icon; u.path = info.path || u.path; u.asked = true; usageDirty = true; }
+  }
+}, 3000);
 setInterval(() => {
   if (!usageDirty) return; usageDirty = false;
   const cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
@@ -385,16 +392,17 @@ setInterval(() => {
 }, 60000);
 function homeApps() {
   const cut = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  // pinned apps first, in their order, whether used lately or not; then the rest by use
   return Object.entries(usage)
     .filter(([, u]) => !u.hidden)
     .map(([app, u]) => {
       const secs = Object.entries(u.days || {}).reduce((n, [k, v]) => n + (k >= cut ? v : 0), 0);
       const page = config.pages.find(p => (p.apps || []).some(x => x.toLowerCase() === app.toLowerCase()));
-      return { app, secs, name: (page && page.name) || u.desc || app, page: page ? page.id : null,
+      return { app, secs, pin: u.pin || 0, name: u.name || (page && page.name) || u.desc || app, page: page ? page.id : null,
         icon: u.icon ? 'data:image/png;base64,' + u.icon : null };
     })
-    .filter(a => a.secs >= 30)
-    .sort((a, b) => b.secs - a.secs)
+    .filter(a => a.pin || a.secs >= 30)
+    .sort((a, b) => (a.pin || 1e9) - (b.pin || 1e9) || b.secs - a.secs)
     .slice(0, 24);
 }
 async function launchApp(app) {
@@ -403,8 +411,11 @@ async function launchApp(app) {
   if (MAC) { exec(`open -a "${app.replace(/"/g, '')}"`); return; }
   const running = await new Promise(ok => exec(`tasklist /FI "IMAGENAME eq ${app}.exe" /NH`, { windowsHide: true },
     (e, out) => ok(!e && out.toLowerCase().includes(app.toLowerCase() + '.exe'))));
-  if (running) toHelper('w ' + Buffer.from(app, 'utf8').toString('base64'));
-  else exec(`start "" "${(u.path || app).replace(/"/g, '')}"`, { windowsHide: true });
+  if (running) { toHelper('w ' + Buffer.from(app, 'utf8').toString('base64')); return; }
+  // Store apps can't be started from their .exe; they open by their app id
+  const target = u.aumid ? 'shell:AppsFolder\\' + u.aumid
+    : (u.path && !/\\WindowsApps\\/i.test(u.path)) ? u.path : app;
+  exec(`start "" "${target.replace(/"/g, '')}"`, { windowsHide: true });
 }
 let status = {}; // { np: { title, artist, playing }, mic: { level, muted } }
 function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles, status }); }

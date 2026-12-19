@@ -3,7 +3,7 @@ const COLORS = ['slate', 'blue', 'green', 'orange', 'red', 'purple'];
 let token = localStorage.getItem('pdToken');
 let cfg = null;
 let live = { app: '', page: null };
-let pinned = localStorage.getItem('pdPinned') || null; // null = follow the PC
+let pinned = '__home'; // the deck opens on Home; null = follow the PC, or a page id
 let path = [];          // folder indexes inside the current page
 let shownPage = null;   // id of the page on screen, to reset path when it changes
 let editing = false;
