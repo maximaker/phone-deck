@@ -1417,8 +1417,11 @@ async function nextShot(me) {
   const t0 = Date.now();
   try {
     const area = $('#padArea').getBoundingClientRect();
-    const w = Math.min(1600, Math.round(Math.max(area.width, area.height * 16 / 9) * Math.min(devicePixelRatio || 1, 2)));
-    const r = await fetch('/api/screen?w=' + w, { headers: { 'x-token': token || '' }, cache: 'no-store' });
+    // the area around the pointer, shaped like the pad: 1.5 PC pixels per phone point reads well
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const cw = Math.round(area.width * 1.5), ch = Math.round(area.height * 1.5);
+    const w = Math.min(1600, Math.round(area.width * dpr));
+    const r = await fetch(`/api/screen?w=${w}&cw=${cw}&ch=${ch}`, { headers: { 'x-token': token || '' }, cache: 'no-store' });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     const [x, y, W, H] = (r.headers.get('x-cursor') || '0,0,0,0').split(',').map(Number);
     const url = URL.createObjectURL(await r.blob());

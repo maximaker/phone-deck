@@ -374,10 +374,10 @@ let usageDirty = false;
 const xiWaiters = [];
 // trackpad screen view: one capture at a time, shared by every phone asking meanwhile
 const scWaiters = []; let shotPending = null;
-function screenShot(w) {
+function screenShot(w, cw, ch) {
   if (shotPending) return shotPending;
   shotPending = new Promise(ok => {
-    scWaiters.push(ok); toHelper('sc ' + w);
+    scWaiters.push(ok); toHelper('sc ' + w + (cw && ch ? ` ${cw} ${ch}` : ''));
     setTimeout(() => { const i = scWaiters.indexOf(ok); if (i >= 0) { scWaiters.splice(i, 1); ok({}); } }, 5000);
   }).finally(() => { shotPending = null; });
   return shotPending;
@@ -620,7 +620,8 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true });
       }
       if (p === '/api/screen') {
-        const s = await screenShot(Math.max(200, Math.min(1600, Number(url.searchParams.get('w')) || 800)));
+        const num = (k, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(url.searchParams.get(k)) || 0)));
+        const s = await screenShot(num('w', 200, 1600) || 800, num('cw', 0, 8000), num('ch', 0, 8000));
         if (!s.jpg) return json(res, 503, { error: 'Could not see the screen' });
         res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-cursor': [s.x, s.y, s.W, s.H].join(',') });
         return res.end(s.jpg);

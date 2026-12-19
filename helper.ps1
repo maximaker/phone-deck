@@ -237,7 +237,7 @@ function Set-Bright([int]$v) {
 # What is playing right now, from Windows' media controls. One line: "np <base64 JSON>".
 $script:gsmtc = $null
 $script:shotReady = $false
-function Reply-Screen([int]$w) {
+function Reply-Screen([int]$w, [int]$cw = 0, [int]$ch = 0) {
   # a JPEG of the main screen at most $w pixels wide, plus where the pointer is, for the trackpad's screen view
   if (-not $script:shotReady) {
     Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -246,7 +246,16 @@ function Reply-Screen([int]$w) {
     $script:jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
     $script:shotReady = $true
   }
-  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $c = [System.Windows.Forms.Cursor]::Position
+  # $cw x $ch given: only the area around the pointer, kept inside the screen
+  $b = $s
+  if ($cw -gt 0 -and $ch -gt 0) {
+    $cw = [Math]::Min($cw, $s.Width); $ch = [Math]::Min($ch, $s.Height)
+    $x = [Math]::Max($s.Left, [Math]::Min($c.X - [int]($cw / 2), $s.Right - $cw))
+    $y = [Math]::Max($s.Top, [Math]::Min($c.Y - [int]($ch / 2), $s.Bottom - $ch))
+    $b = New-Object System.Drawing.Rectangle $x, $y, $cw, $ch
+  }
   $full = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   $g = [System.Drawing.Graphics]::FromImage($full); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $full.Size); $g.Dispose()
   $w = [Math]::Max(200, [Math]::Min($w, $b.Width)); $h = [int]($b.Height * $w / $b.Width)
@@ -257,7 +266,6 @@ function Reply-Screen([int]$w) {
   $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
   $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 55L
   $ms = New-Object IO.MemoryStream; $small.Save($ms, $script:jpg, $ep); $small.Dispose()
-  $c = [System.Windows.Forms.Cursor]::Position
   [Console]::Out.WriteLine("sc $($c.X - $b.Left) $($c.Y - $b.Top) $($b.Width) $($b.Height) " + [Convert]::ToBase64String($ms.ToArray()))
   [Console]::Out.Flush()
 }
@@ -338,7 +346,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($line -match '^m (-?\d+) (-?\d+)$') { [PD]::Move([int]$Matches[1], [int]$Matches[2]) }
     elseif ($line -match '^b ([lrm]) ([duc])$') { [PD]::Button($Matches[1][0], $Matches[2][0]) }
     elseif ($line -match '^wh (-?\d+) (-?\d+)$') { [PD]::Wheel([int]$Matches[1], [int]$Matches[2]) }
-    elseif ($line -match '^sc (\d+)$') { try { Reply-Screen ([int]$Matches[1]) } catch { [Console]::Out.WriteLine('sc 0 0 0 0 '); [Console]::Out.Flush(); throw } }
+    elseif ($line -match '^sc (\d+)(?: (\d+) (\d+))?$') { try { Reply-Screen ([int]$Matches[1]) ([int]$Matches[2]) ([int]$Matches[3]) } catch { [Console]::Out.WriteLine('sc 0 0 0 0 '); [Console]::Out.Flush(); throw } }
     elseif ($line -eq 'np') { Reply-NowPlaying }
     elseif ($line.StartsWith('x ')) { Reply-AppInfo ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
     elseif ($line.StartsWith('t ')) { [PD]::Text([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
