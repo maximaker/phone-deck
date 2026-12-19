@@ -50,6 +50,8 @@ async function press(vks) {
   await osa(`tell application "System Events" to key code ${KEY[key]}${mods.length ? ` using {${mods.join(', ')}}` : ''}`);
 }
 
+function mouse(js) { return osa(`ObjC.import('CoreGraphics'); ${js}`, 'JavaScript'); }
+
 async function typeText(text) {
   const s = text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   await osa(`tell application "System Events" to keystroke "${s}"`);
@@ -100,6 +102,15 @@ async function handle(line) {
   let m;
   if ((m = line.match(/^k ([\d,]+)$/))) return press(m[1].split(',').map(Number));
   if ((m = line.match(/^t (.*)$/))) return typeText(Buffer.from(m[1], 'base64').toString('utf8'));
+  if ((m = line.match(/^m (-?\d+) (-?\d+)$/))) return mouse(`var p = $.CGEventGetLocation($.CGEventCreate(null)); p.x += ${m[1]}; p.y += ${m[2]};
+    $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, p, 0));`);
+  if ((m = line.match(/^b ([lrm]) ([duc])$/))) {
+    const [dn, up, btn] = m[1] === 'r' ? [3, 4, 1] : m[1] === 'm' ? [25, 26, 2] : [1, 2, 0];
+    const kinds = m[2] === 'd' ? [dn] : m[2] === 'u' ? [up] : [dn, up];
+    return mouse(`var p = $.CGEventGetLocation($.CGEventCreate(null));
+      ${JSON.stringify(kinds)}.forEach(function (k) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, k, p, ${btn})); });`);
+  }
+  if ((m = line.match(/^wh (-?\d+) (-?\d+)$/))) return mouse(`$.CGEventPost(0, $.CGEventCreateScrollWheelEvent(null, 0, 2, ${Math.round(m[1] / 4)}, ${Math.round(m[2] / 4)}));`);
   if (line === 'r') return out('rec');
   if ((m = line.match(/^(lg|ls|lm) (\S+)(?: (\d+))?$/))) {
     const r = await level(m[1], m[2], m[3]);

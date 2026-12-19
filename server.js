@@ -579,6 +579,13 @@ const server = http.createServer(async (req, res) => {
         if (usage[body.app]) { usage[body.app].hidden = true; usageDirty = true; }
         return json(res, 200, { ok: true });
       }
+      if (p === '/api/mouse' && req.method === 'POST') {
+        const b = await readBody(req), n = v => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));
+        if (Array.isArray(b.m)) toHelper(`m ${n(b.m[0])} ${n(b.m[1])}`);
+        if (/^[lrm]$/.test(b.b || '') && /^[duc]$/.test(b.a || '')) toHelper(`b ${b.b} ${b.a}`);
+        if (Array.isArray(b.w)) toHelper(`wh ${n(b.w[0])} ${n(b.w[1])}`);
+        return json(res, 200, { ok: true });
+      }
       if (p === '/api/launch' && req.method === 'POST') {
         const body = await readBody(req);
         await launchApp(String(body.app || ''));

@@ -9,7 +9,7 @@
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
-<link rel="stylesheet" href="/style.css?v=34">
+<link rel="stylesheet" href="/style.css?v=36">
 </head>
 <body>
 <section id="pair" hidden>
@@ -200,6 +200,16 @@
     </div>
   </form>
 </dialog>
-<script src="/app.js?v=37"></script>
+<dialog id="pad" aria-label="Trackpad">
+  <div id="padArea">
+    <p>One finger moves and taps. Two fingers scroll, or tap to right-click. Tap twice and hold to drag.</p>
+  </div>
+  <div class="padBtns">
+    <button type="button" id="padL" class="btn">Left click</button>
+    <button type="button" id="padR" class="btn">Right click</button>
+    <button type="button" id="padX" class="btn ghost">Done</button>
+  </div>
+</dialog>
+<script src="/app.js?v=38"></script>
 </body>
 </html>

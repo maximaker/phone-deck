@@ -73,6 +73,18 @@ public static class PD {
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int dx, int dy, int data, UIntPtr extra);
+  // trackpad: relative moves, buttons (l/r/m, d=down u=up c=click), wheel in 1/120 notches
+  public static void Move(int dx, int dy) { mouse_event(0x0001, dx, dy, 0, UIntPtr.Zero); }
+  public static void Button(char b, char a) {
+    uint down = b == 'r' ? 0x0008u : b == 'm' ? 0x0020u : 0x0002u, up = down << 1;
+    if (a != 'u') mouse_event(down, 0, 0, 0, UIntPtr.Zero);
+    if (a != 'd') mouse_event(up, 0, 0, 0, UIntPtr.Zero);
+  }
+  public static void Wheel(int dy, int dx) {
+    if (dy != 0) mouse_event(0x0800, 0, 0, dy, UIntPtr.Zero);
+    if (dx != 0) mouse_event(0x1000, 0, 0, dx, UIntPtr.Zero);
+  }
   // "chrome" (process name) or "- Visual Studio Code" (part of a window title). "" when nothing matches.
   public static string Focus(string name) {
     Process hit = null;
@@ -297,6 +309,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($line -eq 'f') { [Console]::Out.WriteLine('fg ' + [PD]::Fg()); [Console]::Out.Flush() }
     elseif ($line.StartsWith('k ')) { [PD]::Combo([int[]]($line.Substring(2).Split(',') | ForEach-Object { [int]$_ })) }
     elseif ($line.StartsWith('w ')) { [void][PD]::Focus([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
+    elseif ($line -match '^m (-?\d+) (-?\d+)$') { [PD]::Move([int]$Matches[1], [int]$Matches[2]) }
+    elseif ($line -match '^b ([lrm]) ([duc])$') { [PD]::Button($Matches[1][0], $Matches[2][0]) }
+    elseif ($line -match '^wh (-?\d+) (-?\d+)$') { [PD]::Wheel([int]$Matches[1], [int]$Matches[2]) }
     elseif ($line -eq 'np') { Reply-NowPlaying }
     elseif ($line.StartsWith('x ')) { Reply-AppInfo ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
     elseif ($line.StartsWith('t ')) { [PD]::Text([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }

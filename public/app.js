@@ -335,6 +335,7 @@ const HOME = '__home';
 let homeApps = null, homeTools = [], homeAt = 0;
 function homePage() {
   const buttons = (homeApps || []).map(a => ({ id: 'app:' + a.app, label: a.name, img: a.icon, icon: 'app-window', color: 'slate', launch: a.app }));
+  if (homeApps) buttons.push({ id: 'trackpad', label: 'Trackpad', icon: 'mouse-pointer-2', color: 'blue', pad: true });
   if (homeApps && homeTools.length) buttons.push({ id: 'pc-tools', label: 'PC', icon: 'power', color: 'slate', folder: true, buttons: homeTools.map((t, i) => ({ id: 'tool' + i, ...t })) });
   return { id: HOME, name: 'Home', buttons };
 }
@@ -495,6 +496,11 @@ function render() {
       grid.append(add); continue;
     }
     const { b, i } = it;
+    if (b.pad) {
+      const t = tile(b);
+      bindPress(t, { onTap: openPad });
+      grid.append(t); continue;
+    }
     if (b.launch) {
       const t = tile(b);
       bindPress(t, { onTap: () => launch(t, b), onLong: () => hideFromHome(b) });
@@ -1358,3 +1364,61 @@ let wasLandscape = landscape();
 addEventListener('resize', () => { if (landscape() !== wasLandscape) { wasLandscape = landscape(); render(); } });
 
 if (token) start(); else showPair();
+
+
+// ---------- trackpad ----------
+// Moves are added up and sent one request at a time, so a slow Wi-Fi never queues up a backlog.
+const pad = { acc: [0, 0], wheel: [0, 0], busy: false, touches: new Map(), lastTap: 0, dragging: false };
+function openPad() { $('#pad').showModal(); haptic(8); }
+$('#padX').onclick = () => { if (pad.dragging) mouse({ b: 'l', a: 'u' }); pad.dragging = false; $('#pad').close(); };
+$('#padL').onclick = () => { haptic(8); mouse({ b: 'l', a: 'c' }); };
+$('#padR').onclick = () => { haptic(8); mouse({ b: 'r', a: 'c' }); };
+function mouse(body) { api('/api/mouse', body).catch(e => toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message)); }
+async function flushPad() {
+  if (pad.busy) return;
+  const [dx, dy] = pad.acc.map(Math.round), [wy, wx] = pad.wheel.map(Math.round);
+  if (!dx && !dy && !wy && !wx) return;
+  pad.acc[0] -= dx; pad.acc[1] -= dy; pad.wheel[0] -= wy; pad.wheel[1] -= wx;
+  pad.busy = true;
+  try { await api('/api/mouse', { m: (dx || dy) ? [dx, dy] : undefined, w: (wy || wx) ? [wy, wx] : undefined }); } catch {}
+  pad.busy = false; flushPad();
+}
+(() => {
+  const area = $('#padArea');
+  let start = null, moved = 0, maxFingers = 0, last = null;
+  const centre = () => { let x = 0, y = 0; for (const t of pad.touches.values()) { x += t.x; y += t.y; } const n = pad.touches.size || 1; return [x / n, y / n]; };
+  area.addEventListener('pointerdown', e => {
+    area.setPointerCapture(e.pointerId);
+    pad.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pad.touches.size === 1) {
+      start = Date.now(); moved = 0; maxFingers = 1;
+      // a second tap that stays down starts a drag
+      pad.dragArmed = Date.now() - pad.lastTap < 300;
+    }
+    maxFingers = Math.max(maxFingers, pad.touches.size);
+    last = centre();
+  });
+  area.addEventListener('pointermove', e => {
+    if (!pad.touches.has(e.pointerId)) return;
+    pad.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const c = centre(), dx = c[0] - last[0], dy = c[1] - last[1]; last = c;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (pad.touches.size >= 2) { pad.wheel[0] += -dy * 6; pad.wheel[1] += dx * 6; }
+    else {
+      if (pad.dragArmed && !pad.dragging && moved > 6) { pad.dragging = true; mouse({ b: 'l', a: 'd' }); haptic(10); }
+      const v = Math.hypot(dx, dy), gain = 1.4 + Math.min(v, 40) * 0.09; // faster swipes go further
+      pad.acc[0] += dx * gain; pad.acc[1] += dy * gain;
+    }
+    flushPad();
+  });
+  const end = e => {
+    if (!pad.touches.delete(e.pointerId) || pad.touches.size) { if (pad.touches.size) last = centre(); return; }
+    const quick = Date.now() - start < 250 && moved < 10;
+    if (pad.dragging) { pad.dragging = false; mouse({ b: 'l', a: 'u' }); }
+    else if (quick && maxFingers >= 2) { mouse({ b: 'r', a: 'c' }); haptic(8); }
+    else if (quick) { mouse({ b: 'l', a: 'c' }); haptic(6); pad.lastTap = Date.now(); return; }
+    pad.lastTap = 0;
+  };
+  area.addEventListener('pointerup', end);
+  area.addEventListener('pointercancel', end);
+})();
