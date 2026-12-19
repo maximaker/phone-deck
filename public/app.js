@@ -1734,7 +1734,7 @@ if (token) start(); else showPair();
 //   pad.at    where the PC pointer should be (the same as view while panning; the finger's spot after a tap)
 //   pad.pic   where the pointer really was when the picture on show was taken
 // so the picture's place is always (pic - view), and a picture that arrives mid-drag lands exactly right.
-const pad = { trail: [], fling: 0, at: null, view: null, pic: null, size: null, sent: null, edge: false, acc: [0, 0], wheel: [0, 0], busy: false, touches: new Map(), lastTap: 0, dragging: false, k: 0, cur: null, tapAt: null };
+const pad = { zoom: Number(localStorage.getItem('pdZoom')) || 1, picZoom: 1, pinch: null, trail: [], fling: 0, at: null, view: null, pic: null, size: null, sent: null, edge: false, acc: [0, 0], wheel: [0, 0], busy: false, touches: new Map(), lastTap: 0, dragging: false, k: 0, cur: null, tapAt: null };
 function openPad() { $('#pad').showModal(); haptic(8); showScreen(localStorage.getItem('pdPadScreen') === '1'); }
 // Screen view: pictures of the PC's screen under the pad, fetched one after another while it's on
 let shotOn = false, shotUrl = null, shotLoop = 0;
@@ -1757,9 +1757,10 @@ async function nextShot(me) {
     // the area around the pointer, shaped like the pad: 1.5 PC pixels per phone point reads well
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const M = 1.4;   // keep in step with #padShot's 140% in style.css
-    const cw = Math.round(area.width * 1.5 * M), ch = Math.round(area.height * 1.5 * M);
+    const z = pad.zoom;   // pinch: a smaller area of the screen, shown bigger
+    const cw = Math.round(area.width * 1.5 * M / z), ch = Math.round(area.height * 1.5 * M / z);
     const w = Math.min(1600, Math.round(area.width * dpr * M));
-    const r = await fetch(`/api/screen?w=${w}&cw=${cw}&ch=${ch}&since=${pad.tag || 0}`, { headers: { 'x-token': token || '' }, cache: 'no-store' });
+    const r = await fetch(`/api/screen?w=${w}&cw=${cw}&ch=${ch}&since=${pad.picZoom === z ? pad.tag || 0 : 0}`, { headers: { 'x-token': token || '' }, cache: 'no-store' });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     const hd = (r.headers.get('x-cursor') || '0,0,0,0').split(',').map(Number);
     const [x, y, W, H, ax, ay, SW, SH] = hd, tag = hd.length > 8 ? hd[8] : 0;
@@ -1768,7 +1769,7 @@ async function nextShot(me) {
       const img = $('#padShot');
       await new Promise(ok => { img.onload = img.onerror = ok; img.src = url; });
       if (shotUrl) URL.revokeObjectURL(shotUrl); shotUrl = url;
-      pad.tag = tag;
+      pad.tag = tag; pad.picZoom = z;
     }
     if (SW) {
       pad.size = [SW, SH]; pad.pic = [ax, ay];
@@ -1782,6 +1783,8 @@ async function nextShot(me) {
 }
 // quick right after a touch, calmer when only watching
 const shotPause = t0 => Math.max(0, (Date.now() - (pad.touchedAt || 0) < 3000 ? 120 : 900) - (Date.now() - t0));
+// phone points per PC pixel as shown now: the picture's own scale, times any pinch since it was taken
+const ke = () => pad.k * (pad.zoom / (pad.picZoom || 1));
 function placeCursor(x, y, W, H) {
   // the picture is fitted inside its box (contain); find where the pointer was on it
   const img = $('#padShot');
@@ -1795,7 +1798,7 @@ const clampPt = p => pad.size ? [Math.max(0, Math.min(pad.size[0] - 1, p[0])), M
 // and stop at the screen's edges with a small bump
 function panBy(dx, dy) {
   if (!pad.view) return;
-  const want = [pad.view[0] - dx / pad.k, pad.view[1] - dy / pad.k], got = clampPt(want);
+  const want = [pad.view[0] - dx / ke(), pad.view[1] - dy / ke()], got = clampPt(want);
   const hit = got[0] !== want[0] || got[1] !== want[1];
   if (hit && !pad.edge) haptic(6);
   pad.edge = hit;
@@ -1804,9 +1807,11 @@ function panBy(dx, dy) {
 }
 function paintPan() {
   if (!pad.cur) return;
-  const k = pad.k, v = pad.view || pad.pic || [0, 0], pic = pad.pic || v, at = pad.at || v;
-  const ox = (pic[0] - v[0]) * k, oy = (pic[1] - v[1]) * k;
-  $('#padShot').style.transform = ox || oy ? `translate(${ox}px, ${oy}px)` : '';
+  const k = ke(), live = pad.zoom / (pad.picZoom || 1), v = pad.view || pad.pic || [0, 0], pic = pad.pic || v, at = pad.at || v;
+  const ox = (pic[0] - v[0]) * k, oy = (pic[1] - v[1]) * k, img = $('#padShot');
+  // a pinch scales the picture around the pointer until a sharper one arrives
+  img.style.transformOrigin = `${pad.cur[0] - img.offsetLeft}px ${pad.cur[1] - img.offsetTop}px`;
+  img.style.transform = ox || oy || live !== 1 ? `translate(${ox}px, ${oy}px) scale(${live})` : '';
   $('#padCursor').style.transform = `translate(${pad.cur[0] + (at[0] - v[0]) * k}px, ${pad.cur[1] + (at[1] - v[1]) * k}px)`;
 }
 $('#padScreen').onclick = () => { haptic(8); showScreen(!shotOn); };
@@ -1829,12 +1834,13 @@ async function flushPad() {
 (() => {
   const area = $('#padArea');
   let start = null, moved = 0, maxFingers = 0, last = null;
+  const spread = () => { const t = [...pad.touches.values()]; return t.length < 2 ? 0 : Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y); };
   const centre = () => { let x = 0, y = 0; for (const t of pad.touches.values()) { x += t.x; y += t.y; } const n = pad.touches.size || 1; return [x / n, y / n]; };
   let held = null, longDone = false;
   // touch mode: the spot on the PC screen under a finger
   const spot = (cx, cy) => {
     const a = area.getBoundingClientRect();
-    return clampPt([pad.view[0] + (cx - a.left - pad.cur[0]) / pad.k, pad.view[1] + (cy - a.top - pad.cur[1]) / pad.k]).map(Math.round);
+    return clampPt([pad.view[0] + (cx - a.left - pad.cur[0]) / ke(), pad.view[1] + (cy - a.top - pad.cur[1]) / ke()]).map(Math.round);
   };
   // put the pointer there now, with a button action in the same request
   const pointAt = (pt, extra) => { pad.at = pt; pad.sent = pt; paintPan(); return api('/api/mouse', { p: pt, ...extra }); };
@@ -1860,6 +1866,7 @@ async function flushPad() {
     }
     maxFingers = Math.max(maxFingers, pad.touches.size);
     last = centre();
+    pad.pinch = pad.touches.size === 2 ? { d: spread(), d0: spread(), c0: last, mode: null } : null;
   });
   area.addEventListener('pointermove', e => {
     if (!pad.touches.has(e.pointerId)) return;
@@ -1867,7 +1874,22 @@ async function flushPad() {
     const c = centre(), dx = c[0] - last[0], dy = c[1] - last[1]; last = c;
     moved += Math.abs(dx) + Math.abs(dy);
     pad.touchedAt = Date.now();
-    if (pad.touches.size >= 2) { pad.wheel[0] += -dy * 6; pad.wheel[1] += dx * 6; }
+    if (pad.touches.size >= 2 && pad.pinch && touchMode()) {
+      // two fingers in the screen view: spread or pinch to zoom (moving them together still scrolls)
+      const pp = pad.pinch, d = spread();
+      if (!pp.mode) {
+        if (Math.abs(Math.log(d / pp.d0)) > 0.12) pp.mode = 'zoom';
+        else if (Math.hypot(c[0] - pp.c0[0], c[1] - pp.c0[1]) > 14) pp.mode = 'scroll';
+      }
+      if (pp.mode === 'zoom') {
+        const z = Math.max(0.5, Math.min(5, pad.zoom * d / pp.d));
+        if ((z === 5 || z === 0.5) && z !== pad.zoom) haptic(6);
+        pad.zoom = z; localStorage.setItem('pdZoom', z.toFixed(3));
+        moved += 20; paintPan();
+      } else if (pp.mode === 'scroll') { pad.wheel[0] += -dy * 6; pad.wheel[1] += dx * 6; }
+      pp.d = d;
+    }
+    else if (pad.touches.size >= 2) { pad.wheel[0] += -dy * 6; pad.wheel[1] += dx * 6; }
     else {
       if (longDone) return;
       if (pad.dragArmed && !pad.dragging && moved > 6) {
@@ -1891,7 +1913,7 @@ async function flushPad() {
   });
   const end = e => {
     pad.touchedAt = Date.now();
-    if (!pad.touches.delete(e.pointerId) || pad.touches.size) { if (pad.touches.size) last = centre(); return; }
+    if (!pad.touches.delete(e.pointerId) || pad.touches.size) { if (pad.touches.size) last = centre(); pad.pinch = null; return; }
     clearTimeout(held);
     if (longDone) { pad.lastTap = 0; return; }
     const quick = Date.now() - start < 250 && moved < 10;
