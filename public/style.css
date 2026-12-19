@@ -283,7 +283,15 @@ dialog::backdrop { background: rgba(5,6,8,.65); backdrop-filter: blur(3px); }
 .tile { container-type: size; }
 /* short slots: smaller icon, then icon only */
 @container (max-height: 86px) { .tile .ic.lu { width: 24px; height: 24px; } .tile .lb { font-size: 11px; } }
-@container (max-height: 58px) { .tile:not(.wide) .lb { display: none; } }
+/* short slots keep their label on one small line; only the very shortest go icon-only */
+@container (max-height: 62px) {
+  .tile:not(.wide) { gap: 2px; padding-top: 2px; padding-bottom: 2px; }
+  .tile:not(.wide) .ic.lu { width: 18px; height: 18px; }
+  .tile:not(.wide) .ic { font-size: 18px; }
+  .tile.appicon .ic img { width: 22px !important; height: 22px !important; }
+  .tile:not(.wide) .lb { font-size: 10px; -webkit-line-clamp: 1; }
+}
+@container (max-height: 38px) { .tile:not(.wide) .lb { display: none; } }
 /* wide controls in a short row */
 @container (max-height: 70px) { .slider .sl-ic { width: 40px; height: 40px; } .sl-top { margin-bottom: 0; } }
 

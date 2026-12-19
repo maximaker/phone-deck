@@ -914,6 +914,7 @@ function mergeInto(list, from, to) {
     const page = currentPage();
     const i = cfg.pages.indexOf(page);
     if (i < 0) { if (dx < 0 && cfg.pages[0]) pin(cfg.pages[0].id); return; } // from Home, left goes to the first page
+    if (i === 0 && dx > 0) { pin(HOME); loadHome(true); return; } // right from the first page: back to Home
     const next = cfg.pages[(i + (dx < 0 ? 1 : -1) + cfg.pages.length) % cfg.pages.length];
     pin(next.id);
   });
