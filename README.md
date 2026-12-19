@@ -121,6 +121,11 @@ button on the "can't reach your PC" card) opens the deck from anywhere, and **Ba
   It does carry the app's page to the phone, so you trust it the way you'd trust any remote-desktop service.
   Turn the switch off and phones can reach the PC only on your Wi‑Fi again.
 - Over the relay the address is HTTPS, so the browser can **install Phone Deck as an app** (menu → Install app).
+- **Want no relay in the middle?** Use [Tailscale](https://tailscale.com) (free for personal use) instead:
+  install it on the PC and the phone, sign in to the same account on both, and open
+  `http://<your PC's Tailscale name or 100.x address>:8777` on the phone. The link is encrypted end to end
+  between your own devices, and *Use away from home* can stay off. Phone Deck answers Tailscale
+  addresses (100.64.0.0/10) like the home network, so pair once there or at home.
 - Run your own relay: it's in [`relay/`](relay) (Node + `ws`, Dockerfile included). Point the PC at it with
   the `PHONE_DECK_RELAY` environment variable. `ALLOW_PCS` limits it to listed PC ids.
 

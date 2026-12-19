@@ -70,12 +70,12 @@ function isHome(ip) {
   const m = ip.match(/^(\d+)\.(\d+)\./);
   if (!m) return /^fe80:/i.test(ip); // IPv6 link-local
   const [a, b] = [Number(m[1]), Number(m[2])];
-  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127); // last: Tailscale
 }
 function lanAddress() {
   for (const list of Object.values(os.networkInterfaces())) {
     for (const n of list || []) {
-      if (n.family === 'IPv4' && !n.internal && isHome(n.address) && !n.address.startsWith('172.')) return n.address;
+      if (n.family === 'IPv4' && !n.internal && isHome(n.address) && !n.address.startsWith('172.') && !n.address.startsWith('100.')) return n.address;
     }
   }
   for (const list of Object.values(os.networkInterfaces()))
