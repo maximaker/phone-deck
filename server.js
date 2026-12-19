@@ -376,6 +376,8 @@ let usageDirty = false;
 const xiWaiters = [], fxWaiters = [];
 // trackpad screen view: one capture at a time, shared by every phone asking meanwhile
 const scWaiters = []; let shotPending = null;
+// the last few hundred trackpad requests, for working out screen-view problems (read on the PC only: /api/trace)
+const trace = []; const traceAdd = (...a) => { trace.push([Date.now() % 1e6, ...a]); if (trace.length > 400) trace.shift(); };
 let shotKey = '';
 async function screenShot(w, cw, ch) {
   // two phones asking at once share a picture only if they asked for the same one
@@ -582,6 +584,7 @@ const server = http.createServer(async (req, res) => {
     }
     // a note for the phone from anything on this PC: a script, a build, a Claude Code hook.
     // POST with a JSON body only, so a web page in a browser here can't send one.
+    if (p === '/api/trace' && isLocalhost(req.socket.remoteAddress) && !viaRelay) return json(res, 200, trace);
     if (p === '/api/notify') {
       if (!isLocalhost(ip)) return json(res, 403, { error: 'Only from this PC' });
       if (req.method !== 'POST' || !/json/.test(req.headers['content-type'] || '')) return json(res, 405, { error: 'POST JSON: {"text": "..."}' });
@@ -704,6 +707,7 @@ const server = http.createServer(async (req, res) => {
         const tag = parseInt(crypto.createHash('sha1').update(s.jpg).digest('hex').slice(0, 8), 16);
         const head = [s.x, s.y, s.W, s.H, s.ax, s.ay, s.SW, s.SH].filter(v => Number.isFinite(v));
         const same = Number(url.searchParams.get('since')) === tag;
+        traceAdd(ip, 'shot', url.searchParams.get('cw') + 'x' + url.searchParams.get('ch'), head.join(','), same ? 'same' : 'new');
         res.writeHead(same ? 204 : 200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-cursor': [...head, tag].join(',') });
         return res.end(same ? undefined : s.jpg);
       }
@@ -742,7 +746,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { file: path.basename(f), folder: 'Downloads\\Phone Deck' });
       }
       if (p === '/api/mouse' && req.method === 'POST') {
-        const b = await readBody(req), n = v => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));
+        const b = await readBody(req); traceAdd(ip, 'mouse', JSON.stringify(b)); const n = v => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));
         if (Array.isArray(b.m)) toHelper(`m ${n(b.m[0])} ${n(b.m[1])}`);
         if (Array.isArray(b.x)) toHelper(`${MAC ? 'm' : 'mx'} ${n(b.x[0])} ${n(b.x[1])}`);   // exact, for touch mode
         if (Array.isArray(b.p) && !MAC) toHelper(`ma ${Math.max(0, Math.min(16000, Math.round(+b.p[0] || 0)))} ${Math.max(0, Math.min(16000, Math.round(+b.p[1] || 0)))}`);   // to a spot on the main screen, for touch mode
