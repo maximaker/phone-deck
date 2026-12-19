@@ -374,8 +374,13 @@ let usageDirty = false;
 const xiWaiters = [];
 // trackpad screen view: one capture at a time, shared by every phone asking meanwhile
 const scWaiters = []; let shotPending = null;
-function screenShot(w, cw, ch) {
+let shotKey = '';
+async function screenShot(w, cw, ch) {
+  // two phones asking at once share a picture only if they asked for the same one
+  const key = `${w} ${cw} ${ch}`;
+  while (shotPending && shotKey !== key) await shotPending;
   if (shotPending) return shotPending;
+  shotKey = key;
   shotPending = new Promise(ok => {
     scWaiters.push(ok); toHelper('sc ' + w + (cw && ch ? ` ${cw} ${ch}` : ''));
     setTimeout(() => { const i = scWaiters.indexOf(ok); if (i >= 0) { scWaiters.splice(i, 1); ok({}); } }, 5000);
@@ -726,6 +731,7 @@ const server = http.createServer(async (req, res) => {
         const b = await readBody(req), n = v => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));
         if (Array.isArray(b.m)) toHelper(`m ${n(b.m[0])} ${n(b.m[1])}`);
         if (Array.isArray(b.x)) toHelper(`${MAC ? 'm' : 'mx'} ${n(b.x[0])} ${n(b.x[1])}`);   // exact, for touch mode
+        if (Array.isArray(b.p) && !MAC) toHelper(`ma ${Math.max(0, Math.min(16000, Math.round(+b.p[0] || 0)))} ${Math.max(0, Math.min(16000, Math.round(+b.p[1] || 0)))}`);   // to a spot on the main screen, for touch mode
         if (/^[lrm]$/.test(b.b || '') && /^[duc]$/.test(b.a || '')) toHelper(`b ${b.b} ${b.a}`);
         if (Array.isArray(b.w)) toHelper(`wh ${n(b.w[0])} ${n(b.w[1])}`);
         return json(res, 200, { ok: true });
