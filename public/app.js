@@ -158,6 +158,8 @@ function maybeGoAway() {
 }
 setInterval(checkNear, 30000);
 document.addEventListener('visibilitychange', checkNear);
+// back from the lock screen: reconnect now instead of waiting for the browser's own retry
+document.addEventListener('visibilitychange', () => { if (!document.hidden && conn.online === false && token && !$('#deck').hidden) { clearTimeout(conn.retry); listen(); } });
 $('#awayBtn').onclick = () => { haptic(10); goAway(); };
 $('#olAway').onclick = () => { haptic(10); goAway(); };
 // ---------- several PCs ----------
@@ -241,7 +243,7 @@ $('#pcFind').onclick = async () => {
 
 function setOnline(on) {
   $('#dot').classList.toggle('on', on);
-  $('#grid').classList.toggle('off', !on);
+  if (on) $('#grid').classList.remove('off');
   if (on) localStorage.setItem('pdSeen', Date.now());
   if (on === conn.online) return;
   conn.online = on;
@@ -252,10 +254,15 @@ function setOnline(on) {
     return;
   }
   conn.since = Date.now();
-  document.body.classList.remove('idle');
-  paintOffline(false);
-  $('#offline').hidden = false;
-  conn.timer = setTimeout(() => { paintOffline(true); maybeGoAway(); }, 6000);   // a short blip stays a quiet line
+  // waking the phone always drops the connection for a moment: say nothing for 3.5 s, then a quiet
+  // "Reconnecting…" line, and only after 10 s the full card with what to check
+  conn.timer = setTimeout(() => {
+    document.body.classList.remove('idle');
+    $('#grid').classList.add('off');
+    paintOffline(false);
+    $('#offline').hidden = false;
+    conn.timer = setTimeout(() => { paintOffline(true); maybeGoAway(); }, 6500);
+  }, 3500);
   conn.tick = setInterval(() => { if (!conn.finding) paintOffline(!$('#olMore').hidden); }, 1000);
 }
 function ago(ms) {
