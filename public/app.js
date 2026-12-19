@@ -125,6 +125,7 @@ async function sayHello() {
     }
     drawAway();
     checkNear();
+    setTimeout(suggest, 4000);
   } catch {}
 }
 const viaRelay = () => { const m = hello && pcs()[hello.id]; return !!(m && m.away && new URL(m.away).origin === location.origin); };
@@ -382,6 +383,7 @@ async function offerName() {
   showTip(`Use your PC's name (${hello.name}) instead of its number, so the deck still finds it if the address changes?`, 'Switch', () => moveTo(base, 'Switching to the name'));
 }
 function showTip(text, action, fn) {
+  $('#tipClose').onclick = () => { $('#tip').hidden = true; };
   $('#tipText').textContent = text;
   $('#tipGo').hidden = !action; if (action) { $('#tipGo').textContent = action; $('#tipGo').onclick = () => { $('#tip').hidden = true; fn(); }; }
   $('#tip').hidden = false;
@@ -1278,16 +1280,20 @@ function openPageEditor(p) {
   if (!p && !library) api('/api/library').then(list => {
     library = list;
     for (const [i, x] of list.entries()) $('#pgFrom').add(new Option(`${x.name} (${x.buttons.length} buttons)`, i));
+    $('#pgFrom').add(new Option('A page someone shared…', 'shared'));
   }).catch(() => { $('#pgFromRow').hidden = true; });
   $('#pgApps').value = p ? (p.apps || []).join(', ') : '';
   $('#pgUseApp').hidden = !live.app;
   $('#pgUseApp').textContent = `＋ Add the app in front now: ${live.app}`;
   $('#pgDelete').hidden = !p || cfg.pages.length < 2;
+  $('#pgShare').hidden = !p; $('#pgSharedRow').hidden = true; $('#pgShared').value = ''; shared = null;
   $('#pgErr').textContent = '';
   $('#pageEd').showModal();
 }
 let library = null;
 $('#pgFrom').onchange = () => {
+  $('#pgSharedRow').hidden = $('#pgFrom').value !== 'shared';
+  if ($('#pgFrom').value === 'shared') return $('#pgShared').focus();
   const x = library && library[$('#pgFrom').value];
   if (!x) return;
   $('#pgName').value = x.name;
@@ -1304,7 +1310,8 @@ $('#pageForm').onsubmit = async e => {
   const apps = $('#pgApps').value.split(',').map(s => s.trim()).filter(Boolean);
   if (pageEdit) { pageEdit.name = name; pageEdit.apps = apps; }
   else {
-    const x = library && library[$('#pgFrom').value];
+    const x = $('#pgFrom').value === 'shared' ? shared : library && library[$('#pgFrom').value];
+    if ($('#pgFrom').value === 'shared' && !shared) { $('#pgErr').textContent = 'Paste a shared link first.'; return; }
     const p = { id: uid(), name, apps, buttons: x ? structuredClone(x.buttons) : [] }; cfg.pages.push(p); pinned = p.id; localStorage.setItem('pdPinned', p.id); }
   $('#pageEd').close();
   await saveCfg();
@@ -1318,6 +1325,71 @@ $('#pgDelete').onclick = async () => {
   await saveCfg();
   toast(`Deleted page “${gone.name}”`, async () => { cfg.pages.splice(i, 0, gone); await saveCfg(); });
 };
+
+// ---------- sharing a page: a link that carries the page itself ----------
+const SHARE_AT = 'https://maximaker.github.io/phone-deck/#p=';
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function packPage(p) {
+  const data = new TextEncoder().encode(JSON.stringify({ v: 1, n: p.name, a: p.apps || [], b: p.buttons }));
+  return b64u(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+}
+async function unpackPage(code) {
+  const text = await new Response(new Blob([unb64u(code)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  const o = JSON.parse(text);
+  if (!o || !Array.isArray(o.b)) throw new Error('bad');
+  // someone else's commands never run here unseen: drop "run:" steps from what was shared
+  let dropped = 0;
+  const clean = list => list.map(b => {
+    const c = { ...b, id: uid() };
+    if (c.buttons) c.buttons = clean(c.buttons);
+    for (const k of ['do', 'off', 'left', 'right']) if (typeof c[k] === 'string') {
+      const steps = c[k].split(/\s*;\s*/); const keep = steps.filter(x => !/^run:/i.test(x));
+      dropped += steps.length - keep.length; c[k] = keep.join('; ');
+    }
+    return c;
+  });
+  return { name: String(o.n || 'Shared page').slice(0, 24), apps: (o.a || []).map(String).slice(0, 10), buttons: clean(o.b), dropped };
+}
+let shared = null;
+$('#pgShared').oninput = async () => {
+  shared = null; $('#pgErr').textContent = '';
+  const m = $('#pgShared').value.match(/[#&]p=([\w-]+)/) || $('#pgShared').value.trim().match(/^([\w-]{20,})$/);
+  if (!m) return;
+  try {
+    shared = await unpackPage(m[1]);
+    $('#pgName').value = shared.name; $('#pgApps').value = shared.apps.join(', ');
+    $('#pgErr').textContent = `${shared.buttons.length} buttons ready.` + (shared.dropped ? ` ${shared.dropped} command step${shared.dropped > 1 ? 's were' : ' was'} left out for safety.` : '');
+  } catch { $('#pgErr').textContent = 'That link doesn’t hold a page.'; }
+};
+$('#pgShare').onclick = async () => {
+  const p = pageEdit; if (!p) return;
+  const url = SHARE_AT + await packPage(p);
+  const text = `My “${p.name}” page for Phone Deck`;
+  try {
+    if (navigator.share) await navigator.share({ title: text, text, url });
+    else { await copyHere(url); toast('Link copied. Send it to anyone'); }
+  } catch (e) { if (e.name !== 'AbortError') { await copyHere(url).catch(() => {}); toast('Link copied. Send it to anyone'); } }
+};
+
+// ---------- suggestions: a ready-made page for an app you use a lot ----------
+async function suggest() {
+  if (localStorage.getItem('pdTour') !== 'done') return;   // after the first-minute tour
+  const no = JSON.parse(localStorage.getItem('pdNoSuggest') || '[]');
+  const last = Number(localStorage.getItem('pdSuggestAt')) || 0;
+  if (Date.now() - last < 6 * 3600e3) return;   // at most one offer every few hours
+  let list; try { list = await api('/api/suggest'); } catch { return; }
+  const x = list.find(s => !no.includes(s.name)); if (!x) return;
+  localStorage.setItem('pdSuggestAt', Date.now());
+  const h = x.minutes >= 90 ? `${Math.round(x.minutes / 60)} hours` : `${x.minutes} minutes`;
+  showTip(`You used ${x.name} for ${h} in the last two weeks. Add its ready-made page? Its buttons show up whenever ${x.name} is in front.`, 'Add page', async () => {
+    const lib = library || (library = await api('/api/library'));
+    const src = lib[x.i]; if (!src) return;
+    cfg.pages.push({ id: uid(), name: src.name, apps: src.apps, buttons: structuredClone(src.buttons) });
+    await saveCfg(); haptic([8, 60, 8]); toast(`Added the ${src.name} page`);
+  });
+  $('#tipClose').onclick = () => { $('#tip').hidden = true; no.push(x.name); localStorage.setItem('pdNoSuggest', JSON.stringify(no)); };
+}
 
 // ---------- settings ----------
 $('#setBtn').onclick = () => {

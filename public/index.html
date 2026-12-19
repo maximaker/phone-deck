@@ -168,6 +168,9 @@
     <label id="pgFromRow">Start from
       <select id="pgFrom"><option value="">An empty page</option></select>
     </label>
+    <label id="pgSharedRow" hidden>Shared link
+      <input id="pgShared" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste the link here">
+    </label>
     <label>Name <input id="pgName" required maxlength="24"></label>
     <label>Show this page when these apps are in front
       <input id="pgApps" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="chrome, Code">
@@ -177,6 +180,7 @@
     <p id="pgErr" class="err"></p>
     <div class="row">
       <button type="button" id="pgDelete" class="btn danger">Delete page</button>
+      <button type="button" id="pgShare" class="btn ghost">Share</button>
       <span class="grow"></span>
       <button type="button" id="pgCancel" class="btn ghost">Cancel</button>
       <button type="submit" class="btn primary">Save</button>
@@ -240,6 +244,6 @@
     <button type="button" id="padX" class="btn ghost">Done</button>
   </div>
 </dialog>
-<script src="/app.js?v=50"></script>
+<script src="/app.js?v=51"></script>
 </body>
 </html>

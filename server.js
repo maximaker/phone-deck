@@ -617,6 +617,18 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true, pages: pages.length });
       }
     }
+    if (p === '/api/suggest') {
+      // ready-made pages for apps used a lot on this PC that have no page yet
+      if (!isLocalhost(ip) && !authed(req, url)) return json(res, 401, { error: 'Not paired' });
+      const lib = JSON.parse(fs.readFileSync(path.join(DIR, 'library.json'), 'utf8')).pages;
+      const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+      const mins = {};
+      for (const [app, u] of Object.entries(usage)) mins[app.toLowerCase()] = Object.entries(u.days || {}).filter(([d]) => d >= since).reduce((a, [, v]) => a + v, 0) / 60;
+      const has = new Set(config.pages.flatMap(pg => (pg.apps || []).map(a => a.toLowerCase())));
+      const out = lib.map((pg, i) => ({ i, name: pg.name, apps: pg.apps, minutes: Math.round(Math.max(0, ...pg.apps.map(a => mins[a.toLowerCase()] || 0))) }))
+        .filter(x => x.minutes >= 20 && !x.apps.some(a => has.has(a.toLowerCase()))).sort((a, b) => b.minutes - a.minutes);
+      return json(res, 200, out);
+    }
     if (p === '/api/library') {
       if (!isLocalhost(ip) && !authed(req, url)) return json(res, 401, { error: 'Not paired' });
       const lib = JSON.parse(fs.readFileSync(path.join(DIR, 'library.json'), 'utf8'));
