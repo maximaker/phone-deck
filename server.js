@@ -693,8 +693,12 @@ const server = http.createServer(async (req, res) => {
         const num = (k, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(url.searchParams.get(k)) || 0)));
         const s = await screenShot(num('w', 200, 1600) || 800, num('cw', 0, 8000), num('ch', 0, 8000));
         if (!s.jpg) return json(res, 503, { error: 'Could not see the screen' });
-        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-cursor': [s.x, s.y, s.W, s.H, s.ax, s.ay, s.SW, s.SH].filter(v => Number.isFinite(v)).join(',') });
-        return res.end(s.jpg);
+        // the same picture as the phone already has: say so instead of sending it again (the view then doesn't repaint)
+        const tag = parseInt(crypto.createHash('sha1').update(s.jpg).digest('hex').slice(0, 8), 16);
+        const head = [s.x, s.y, s.W, s.H, s.ax, s.ay, s.SW, s.SH].filter(v => Number.isFinite(v));
+        const same = Number(url.searchParams.get('since')) === tag;
+        res.writeHead(same ? 204 : 200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-cursor': [...head, tag].join(',') });
+        return res.end(same ? undefined : s.jpg);
       }
       if (p === '/api/np/art') {
         const f = path.join(os.tmpdir(), 'phone-deck-cover.img');

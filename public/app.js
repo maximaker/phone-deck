@@ -1739,7 +1739,7 @@ function showScreen(on, remember = true) {
   $('#padScreen').setAttribute('aria-pressed', on);
   $('#padArea').classList.toggle('screen', on);
   $('#padShot').hidden = $('#padCursor').hidden = !on;
-  pad.off = [0, 0];
+  pad.off = [0, 0]; pad.tag = 0; pad.touchedAt = Date.now();
   const seen = Number(localStorage.getItem('pdTouchHint')) || 0;
   if (on && seen < 4) { localStorage.setItem('pdTouchHint', seen + 1); toast('Drag the picture to look around. Tap to click there, hold to right-click.'); }
   if (on) { const me = ++shotLoop; nextShot(me); }
@@ -1756,11 +1756,18 @@ async function nextShot(me) {
     const M = 1.4;   // keep in step with #padShot's 140% in style.css
     const cw = Math.round(area.width * 1.5 * M), ch = Math.round(area.height * 1.5 * M);
     const w = Math.min(1800, Math.round(area.width * dpr * M));
-    const r = await fetch(`/api/screen?w=${w}&cw=${cw}&ch=${ch}`, { headers: { 'x-token': token || '' }, cache: 'no-store' });
+    const r = await fetch(`/api/screen?w=${w}&cw=${cw}&ch=${ch}&since=${pad.tag || 0}`, { headers: { 'x-token': token || '' }, cache: 'no-store' });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
-    const [x, y, W, H, ax, ay, SW, SH] = (r.headers.get('x-cursor') || '0,0,0,0').split(',').map(Number);
+    const hd = (r.headers.get('x-cursor') || '0,0,0,0').split(',').map(Number);
+    const [x, y, W, H, ax, ay, SW, SH] = hd, tag = hd.length > 8 ? hd[8] : 0;
+    if (r.status === 204) {
+      // nothing changed on the PC: keep the picture, only the pointer may need placing
+      if (settled && gen === pad.gen && !pad.touches.size) { pad.off = [0, 0]; pad.at = SW ? [ax, ay] : null; placeCursor(x, y, W, H); }
+      setTimeout(() => nextShot(me), shotPause(t0)); return;
+    }
     const blob = await r.blob();
     if (!settled || gen !== pad.gen || pad.touches.size) { setTimeout(() => nextShot(me), 60); return; }
+    pad.tag = tag;
     const url = URL.createObjectURL(blob);
     const img = $('#padShot');
     await new Promise(ok => { img.onload = img.onerror = ok; img.src = url; });
@@ -1769,8 +1776,10 @@ async function nextShot(me) {
     pad.at = SW ? [ax, ay] : null; pad.size = SW ? [SW, SH] : null;   // where the pointer is on the whole screen
     placeCursor(x, y, W, H);
   } catch (e) { if (document.visibilityState === 'visible') toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message); showScreen(false, false); return; }
-  setTimeout(() => nextShot(me), Math.max(0, 150 - (Date.now() - t0)));
+  setTimeout(() => nextShot(me), shotPause(t0));
 }
+// quick right after a touch, calmer when only watching
+const shotPause = t0 => Math.max(0, (Date.now() - (pad.touchedAt || 0) < 3000 ? 150 : 900) - (Date.now() - t0));
 function placeCursor(x, y, W, H) {
   // the picture is fitted inside the pad (contain); find where the pointer lands on it
   const img = $('#padShot'), cur = $('#padCursor');
@@ -1801,8 +1810,8 @@ function paintPan() {
 }
 $('#padScreen').onclick = () => { haptic(8); showScreen(!shotOn); };
 $('#padX').onclick = () => { shotLoop++; if (pad.dragging) mouse({ b: 'l', a: 'u' }); pad.dragging = false; $('#pad').close(); };
-$('#padL').onclick = () => { haptic(8); mouse({ b: 'l', a: 'c' }); };
-$('#padR').onclick = () => { haptic(8); mouse({ b: 'r', a: 'c' }); };
+$('#padL').onclick = () => { haptic(8); pad.touchedAt = Date.now(); mouse({ b: 'l', a: 'c' }); };
+$('#padR').onclick = () => { haptic(8); pad.touchedAt = Date.now(); mouse({ b: 'r', a: 'c' }); };
 function mouse(body) { api('/api/mouse', body).catch(e => toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message)); }
 async function flushPad() {
   if (pad.busy) return;
@@ -1832,7 +1841,7 @@ async function flushPad() {
   area.addEventListener('pointerdown', e => {
     area.setPointerCapture(e.pointerId);
     pad.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    clearTimeout(held); longDone = false; cancelAnimationFrame(pad.fling); pad.fling = 0; pad.trail = [];
+    clearTimeout(held); longDone = false; pad.touchedAt = Date.now(); cancelAnimationFrame(pad.fling); pad.fling = 0; pad.trail = [];
     if (pad.touches.size === 1) {
       start = Date.now(); moved = 0; maxFingers = 1;
       // a second tap that stays down starts a drag
@@ -1879,6 +1888,7 @@ async function flushPad() {
     flushPad();
   });
   const end = e => {
+    pad.touchedAt = Date.now();
     if (!pad.touches.delete(e.pointerId) || pad.touches.size) { if (pad.touches.size) last = centre(); return; }
     clearTimeout(held);
     if (longDone) { pad.lastTap = 0; return; }
