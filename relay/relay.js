@@ -27,6 +27,11 @@ const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const live = new Map(); // id -> { ws, pending: Map(rid -> { res, started }) }
 let nextRid = 1;
 
+// the client's public address, as Cloudflare / the proxy saw it; IPv6 compared by its /64 (one home network)
+function clientNet(req) {
+  const ip = String(req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
+  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+}
 function cookieId(req) {
   const m = (req.headers.cookie || '').match(/(?:^|;\s*)pd_pc=([a-f0-9]{32})/);
   return m ? m[1] : null;
@@ -63,6 +68,11 @@ const server = http.createServer((req, res) => {
   const id = cookieId(req);
   if (!id) return page(res, 404, 'Phone Deck relay', 'This passes Phone Deck between your phone and your PC when you are away from home. Open it from your phone’s Phone Deck: Settings, then “Connect over the internet”.');
   const pc = live.get(id);
+  // is the phone on the same network as its PC? (then it's faster to talk on the Wi-Fi). Only a yes/no leaves.
+  if (url.pathname === '/relay/near') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    return res.end(JSON.stringify({ near: !!(pc && pc.net && pc.net === clientNet(req)) }));
+  }
   if (!pc) {
     if (url.pathname.startsWith('/api/')) {
       res.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -108,7 +118,7 @@ server.on('upgrade', (req, sock, head) => {
   }
   wss.handleUpgrade(req, sock, head, ws => {
     const old = live.get(id); if (old) old.ws.close(4000, 'replaced');
-    const pc = { ws, pending: new Map() };
+    const pc = { ws, pending: new Map(), net: clientNet(req) };
     live.set(id, pc);
     ws.alive = true; ws.on('pong', () => { ws.alive = true; });
     ws.on('message', raw => {

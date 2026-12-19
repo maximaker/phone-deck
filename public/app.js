@@ -123,6 +123,7 @@ async function sayHello() {
       if (mine) { if (me.away) mine.away = me.away; else delete mine.away; localStorage.setItem('pdPCs', JSON.stringify(all)); }
     }
     drawAway();
+    checkNear();
   } catch {}
 }
 const viaRelay = () => { const m = hello && pcs()[hello.id]; return !!(m && m.away && new URL(m.away).origin === location.origin); };
@@ -138,6 +139,25 @@ function goAway() {
   const m = hello && pcs()[hello.id]; if (!m) return;
   if (viaRelay()) moveTo(m.base, 'Back on your Wi‑Fi'); else if (m.away) moveTo(m.away, 'Connecting over the internet');
 }
+// Pick the faster route by itself: home Wi-Fi when the phone is home, the relay when it isn't.
+// Not inside the installed app: it lives on the relay's https address and can't open the Wi-Fi one without leaving.
+const installed = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+const autoOk = () => !installed() && Date.now() - (Number(localStorage.getItem('pdAuto')) || 0) > 60000;
+async function checkNear() {
+  if (!viaRelay() || !autoOk() || document.hidden) return;
+  const m = pcs()[hello.id]; if (!m || !m.base) return;
+  try {
+    const r = await (await fetch('/relay/near', { cache: 'no-store' })).json();
+    if (r.near) { localStorage.setItem('pdAuto', Date.now()); moveTo(m.base, 'You’re home: switching to Wi‑Fi, it’s faster'); }
+  } catch {}
+}
+function maybeGoAway() {
+  const m = hello && pcs()[hello.id];
+  if (viaRelay() || !m || !m.away || !autoOk() || navigator.onLine === false || conn.online !== false) return;
+  localStorage.setItem('pdAuto', Date.now()); moveTo(m.away, 'Not on your home Wi‑Fi: connecting over the internet');
+}
+setInterval(checkNear, 30000);
+document.addEventListener('visibilitychange', checkNear);
 $('#awayBtn').onclick = () => { haptic(10); goAway(); };
 $('#olAway').onclick = () => { haptic(10); goAway(); };
 // ---------- several PCs ----------
@@ -235,7 +255,7 @@ function setOnline(on) {
   document.body.classList.remove('idle');
   paintOffline(false);
   $('#offline').hidden = false;
-  conn.timer = setTimeout(() => paintOffline(true), 6000);   // a short blip stays a quiet line
+  conn.timer = setTimeout(() => { paintOffline(true); maybeGoAway(); }, 6000);   // a short blip stays a quiet line
   conn.tick = setInterval(() => { if (!conn.finding) paintOffline(!$('#olMore').hidden); }, 1000);
 }
 function ago(ms) {
