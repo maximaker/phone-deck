@@ -66,6 +66,7 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Toggles**: buttons that remember on/off and light up when on; they can send different keys for on and off.
 - **Quiet mode**: after 5 s without a touch, the header, tabs and dots fade to 10% (the first tap on them only wakes them).
 - **Home**: your most-used apps with their real icons (tap to open or bring forward, long-press to hide one), the **Trackpad**, the **PC** folder (lock, sleep, restart…) and **Phone ⇄ PC**.
+- **Trackpad**: one finger moves the pointer, tap clicks, two fingers scroll or tap to right-click, tap twice and hold to drag. With the **screen view** on it works like a touch screen: drag the picture to look around, tap to click right there, tap twice to double-click, hold to right-click, tap twice and hold to drag (select text, move a window).
 - **Phone ⇄ PC**: *Talk to type* (speak or type, and it's typed where the cursor is on the PC), *Send clipboard* and *Get PC clipboard*, and *Send a photo* (saved in Downloads\Phone Deck and put on the PC clipboard, ready to paste into a chat).
 - **Now playing**: on the Spotify page, a card with the cover, the track, a progress bar and play, previous and next.
 - **Quiet clock**: after a minute without a touch (with quiet mode on), the deck turns into a desk clock with what's playing. One tap wakes it.

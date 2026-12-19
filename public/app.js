@@ -1729,7 +1729,7 @@ if (token) start(); else showPair();
 
 // ---------- trackpad ----------
 // Moves are added up and sent one request at a time, so a slow Wi-Fi never queues up a backlog.
-const pad = { acc: [0, 0], wheel: [0, 0], busy: false, touches: new Map(), lastTap: 0, dragging: false };
+const pad = { exact: [0, 0], acc: [0, 0], wheel: [0, 0], busy: false, touches: new Map(), lastTap: 0, dragging: false, k: 0, cur: null, off: [0, 0], pan: [0, 0], panAt: [0, 0], tapAt: null };
 function openPad() { $('#pad').showModal(); haptic(8); showScreen(localStorage.getItem('pdPadScreen') === '1'); }
 // Screen view: pictures of the PC's screen under the pad, fetched one after another while it's on
 let shotOn = false, shotUrl = null, shotLoop = 0;
@@ -1739,12 +1739,16 @@ function showScreen(on, remember = true) {
   $('#padScreen').setAttribute('aria-pressed', on);
   $('#padArea').classList.toggle('screen', on);
   $('#padShot').hidden = $('#padCursor').hidden = !on;
+  pad.off = [0, 0]; pad.pan = [0, 0];
+  const seen = Number(localStorage.getItem('pdTouchHint')) || 0;
+  if (on && seen < 4) { localStorage.setItem('pdTouchHint', seen + 1); toast('Drag the picture to look around. Tap to click there, hold to right-click.'); }
   if (on) { const me = ++shotLoop; nextShot(me); }
 }
 async function nextShot(me) {
   if (!shotOn || me !== shotLoop || !$('#pad').open) return;
   const t0 = Date.now();
   try {
+    const panAt = [...pad.pan];
     const area = $('#padArea').getBoundingClientRect();
     // the area around the pointer, shaped like the pad: 1.5 PC pixels per phone point reads well
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -1757,6 +1761,7 @@ async function nextShot(me) {
     const img = $('#padShot');
     await new Promise(ok => { img.onload = img.onerror = ok; img.src = url; });
     if (shotUrl) URL.revokeObjectURL(shotUrl); shotUrl = url;
+    pad.off = [pad.pan[0] - panAt[0], pad.pan[1] - panAt[1]];
     placeCursor(x, y, W, H);
   } catch (e) { if (document.visibilityState === 'visible') toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message); showScreen(false, false); return; }
   setTimeout(() => nextShot(me), Math.max(0, 150 - (Date.now() - t0)));
@@ -1766,7 +1771,14 @@ function placeCursor(x, y, W, H) {
   const img = $('#padShot'), cur = $('#padCursor');
   if (!W || !H) return;
   const bw = img.clientWidth, bh = img.clientHeight, k = Math.min(bw / W, bh / H);
-  cur.style.transform = `translate(${img.offsetLeft + (bw - W * k) / 2 + x * k}px, ${img.offsetTop + (bh - H * k) / 2 + y * k}px)`;
+  pad.k = k; pad.cur = [img.offsetLeft + (bw - W * k) / 2 + x * k, img.offsetTop + (bh - H * k) / 2 + y * k];
+  paintPan();
+}
+// touch mode: while a finger drags the picture, it moves right away; the next picture from the PC replaces the guess
+function paintPan() {
+  const [ox, oy] = pad.off;
+  $('#padShot').style.transform = ox || oy ? `translate(${ox}px, ${oy}px)` : '';
+  if (pad.cur) $('#padCursor').style.transform = `translate(${pad.cur[0] + ox}px, ${pad.cur[1] + oy}px)`;
 }
 $('#padScreen').onclick = () => { haptic(8); showScreen(!shotOn); };
 $('#padX').onclick = () => { shotLoop++; if (pad.dragging) mouse({ b: 'l', a: 'u' }); pad.dragging = false; $('#pad').close(); };
@@ -1775,24 +1787,46 @@ $('#padR').onclick = () => { haptic(8); mouse({ b: 'r', a: 'c' }); };
 function mouse(body) { api('/api/mouse', body).catch(e => toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message)); }
 async function flushPad() {
   if (pad.busy) return;
-  const [dx, dy] = pad.acc.map(Math.round), [wy, wx] = pad.wheel.map(Math.round);
-  if (!dx && !dy && !wy && !wx) return;
-  pad.acc[0] -= dx; pad.acc[1] -= dy; pad.wheel[0] -= wy; pad.wheel[1] -= wx;
+  const [dx, dy] = pad.acc.map(Math.round), [wy, wx] = pad.wheel.map(Math.round), [ex, ey] = pad.exact.map(Math.round);
+  if (!dx && !dy && !wy && !wx && !ex && !ey) return;
+  pad.acc[0] -= dx; pad.acc[1] -= dy; pad.wheel[0] -= wy; pad.wheel[1] -= wx; pad.exact[0] -= ex; pad.exact[1] -= ey;
   pad.busy = true;
-  try { await api('/api/mouse', { m: (dx || dy) ? [dx, dy] : undefined, w: (wy || wx) ? [wy, wx] : undefined }); } catch {}
+  try { await api('/api/mouse', { m: (dx || dy) ? [dx, dy] : undefined, x: (ex || ey) ? [ex, ey] : undefined, w: (wy || wx) ? [wy, wx] : undefined }); } catch {}
   pad.busy = false; flushPad();
 }
 (() => {
   const area = $('#padArea');
   let start = null, moved = 0, maxFingers = 0, last = null;
   const centre = () => { let x = 0, y = 0; for (const t of pad.touches.values()) { x += t.x; y += t.y; } const n = pad.touches.size || 1; return [x / n, y / n]; };
+  let held = null, longDone = false;
+  // in touch mode (screen view on): how far, in PC pixels, a point on the picture is from the pointer
+  const toPoint = (cx, cy) => {
+    const a = area.getBoundingClientRect();
+    // moves still waiting to be sent are added in and taken off the queue, so the click lands where the finger is
+    const p = [Math.round((cx - a.left - pad.cur[0] - pad.off[0]) / pad.k + pad.exact[0]), Math.round((cy - a.top - pad.cur[1] - pad.off[1]) / pad.k + pad.exact[1])];
+    pad.exact = [0, 0];
+    return p;
+  };
+  const touchMode = () => shotOn && pad.k > 0 && pad.cur;
   area.addEventListener('pointerdown', e => {
     area.setPointerCapture(e.pointerId);
     pad.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    clearTimeout(held); longDone = false;
     if (pad.touches.size === 1) {
       start = Date.now(); moved = 0; maxFingers = 1;
       // a second tap that stays down starts a drag
       pad.dragArmed = Date.now() - pad.lastTap < 300;
+      pad.downX = e.clientX; pad.downY = e.clientY;
+      // touch mode: hold still to right-click where the finger is
+      if (touchMode() && !pad.dragArmed) {
+        const x = e.clientX, y = e.clientY;
+        held = setTimeout(() => {
+          if (moved > 8 || pad.touches.size !== 1) return;
+          longDone = true; haptic([10, 40, 10]);
+          const [dx, dy] = toPoint(x, y);
+          api('/api/mouse', { x: [dx, dy], b: 'r', a: 'c' }).catch(() => {});
+        }, 550);
+      }
     }
     maxFingers = Math.max(maxFingers, pad.touches.size);
     last = centre();
@@ -1804,17 +1838,40 @@ async function flushPad() {
     moved += Math.abs(dx) + Math.abs(dy);
     if (pad.touches.size >= 2) { pad.wheel[0] += -dy * 6; pad.wheel[1] += dx * 6; }
     else {
-      if (pad.dragArmed && !pad.dragging && moved > 6) { pad.dragging = true; mouse({ b: 'l', a: 'd' }); haptic(10); }
-      const v = Math.hypot(dx, dy), gain = 1.4 + Math.min(v, 40) * 0.09; // faster swipes go further
-      pad.acc[0] += dx * gain; pad.acc[1] += dy * gain;
+      if (longDone) return;
+      if (pad.dragArmed && !pad.dragging && moved > 6) {
+        pad.dragging = true; haptic(10);
+        // touch mode: the drag starts where the finger first came down
+        if (touchMode()) mouse({ x: toPoint(pad.downX, pad.downY), b: 'l', a: 'd' });
+        else mouse({ b: 'l', a: 'd' });
+      }
+      if (touchMode() && pad.dragging) { pad.exact[0] += dx / pad.k; pad.exact[1] += dy / pad.k; }   // the selection follows the finger
+      else if (touchMode()) {
+        // drag the picture: the view moves under the finger, so the pointer goes the other way
+        pad.exact[0] -= dx / pad.k; pad.exact[1] -= dy / pad.k;
+        pad.pan[0] += dx; pad.pan[1] += dy; pad.off[0] += dx; pad.off[1] += dy; paintPan();
+      } else {
+        const v = Math.hypot(dx, dy), gain = 1.4 + Math.min(v, 40) * 0.09; // faster swipes go further
+        pad.acc[0] += dx * gain; pad.acc[1] += dy * gain;
+      }
     }
     flushPad();
   });
   const end = e => {
     if (!pad.touches.delete(e.pointerId) || pad.touches.size) { if (pad.touches.size) last = centre(); return; }
+    clearTimeout(held);
+    if (longDone) { pad.lastTap = 0; return; }
     const quick = Date.now() - start < 250 && moved < 10;
     if (pad.dragging) { pad.dragging = false; mouse({ b: 'l', a: 'u' }); }
     else if (quick && maxFingers >= 2) { mouse({ b: 'r', a: 'c' }); haptic(8); }
+    else if (quick && touchMode()) {
+      // tap: click right there. A second tap close by soon after clicks the same spot (a double-click),
+      // even though the picture has moved to centre on the first one.
+      const again = pad.tapAt && Date.now() - pad.lastTap < 450 && Math.hypot(e.clientX - pad.tapAt[0], e.clientY - pad.tapAt[1]) < 30;
+      const m = again ? undefined : toPoint(e.clientX, e.clientY);
+      api('/api/mouse', { x: m, b: 'l', a: 'c' }).catch(er => toast(er.message === 'Failed to fetch' ? 'Your PC is not reachable' : er.message));
+      haptic(6); pad.lastTap = Date.now(); pad.tapAt = [e.clientX, e.clientY]; return;
+    }
     else if (quick) { mouse({ b: 'l', a: 'c' }); haptic(6); pad.lastTap = Date.now(); return; }
     pad.lastTap = 0;
   };

@@ -76,6 +76,11 @@ public static class PD {
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int dx, int dy, int data, UIntPtr extra);
   // trackpad: relative moves, buttons (l/r/m, d=down u=up c=click), wheel in 1/120 notches
   public static void Move(int dx, int dy) { mouse_event(0x0001, dx, dy, 0, UIntPtr.Zero); }
+  [StructLayout(LayoutKind.Sequential)] public struct PT { public int X, Y; }
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out PT p);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  // exact: by screen pixels, without Windows' pointer acceleration (for pointing at a spot on the picture)
+  public static void MoveExact(int dx, int dy) { PT p; GetCursorPos(out p); SetCursorPos(p.X + dx, p.Y + dy); }
   public static void Button(char b, char a) {
     uint down = b == 'r' ? 0x0008u : b == 'm' ? 0x0020u : 0x0002u, up = down << 1;
     if (a != 'u') mouse_event(down, 0, 0, 0, UIntPtr.Zero);
@@ -365,6 +370,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($line.StartsWith('k ')) { [PD]::Combo([int[]]($line.Substring(2).Split(',') | ForEach-Object { [int]$_ })) }
     elseif ($line.StartsWith('w ')) { [void][PD]::Focus([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
     elseif ($line -match '^m (-?\d+) (-?\d+)$') { [PD]::Move([int]$Matches[1], [int]$Matches[2]) }
+    elseif ($line -match '^mx (-?\d+) (-?\d+)$') { [PD]::MoveExact([int]$Matches[1], [int]$Matches[2]) }
     elseif ($line -match '^b ([lrm]) ([duc])$') { [PD]::Button($Matches[1][0], $Matches[2][0]) }
     elseif ($line -match '^wh (-?\d+) (-?\d+)$') { [PD]::Wheel([int]$Matches[1], [int]$Matches[2]) }
     elseif ($line -match '^sc (\d+)(?: (\d+) (\d+))?$') { try { Reply-Screen ([int]$Matches[1]) ([int]$Matches[2]) ([int]$Matches[3]) } catch { [Console]::Out.WriteLine('sc 0 0 0 0 '); [Console]::Out.Flush(); throw } }
