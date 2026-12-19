@@ -405,6 +405,28 @@ function homeApps() {
     .sort((a, b) => (a.pin || 1e9) - (b.pin || 1e9) || b.secs - a.secs)
     .slice(0, 24);
 }
+// the "PC" group on Home: lock, sleep, restart and other everyday utilities
+const PC_TOOLS = MAC ? [
+  { label: 'Lock', icon: 'lock', color: 'blue', do: 'ctrl+cmd+q' },
+  { label: 'Sleep', icon: 'moon', color: 'purple', do: 'run:pmset sleepnow' },
+  { label: 'Show desktop', icon: 'monitor', color: 'slate', do: 'f11' },
+  { label: 'Screenshot', icon: 'scissors', color: 'slate', do: 'cmd+shift+4' },
+  { label: 'Activity Monitor', icon: 'activity', color: 'slate', do: 'open:/System/Applications/Utilities/Activity Monitor.app' },
+  { label: 'Settings', icon: 'settings', color: 'slate', do: 'open:/System/Applications/System Settings.app' },
+  { label: 'Restart', icon: 'rotate-ccw', color: 'red', ask: 'Restart the Mac now?', do: `run:osascript -e 'tell app "System Events" to restart'` },
+  { label: 'Shut down', icon: 'power', color: 'red', ask: 'Shut down the Mac now?', do: `run:osascript -e 'tell app "System Events" to shut down'` },
+  { label: 'Sign out', icon: 'log-out', color: 'red', ask: 'Sign out now? Unsaved work in open apps may be lost.', do: `run:osascript -e 'tell app "System Events" to log out'` },
+] : [
+  { label: 'Lock', icon: 'lock', color: 'blue', do: 'run:rundll32.exe user32.dll,LockWorkStation' },
+  { label: 'Sleep', icon: 'moon', color: 'purple', do: 'run:rundll32.exe powrprof.dll,SetSuspendState 0,1,0' },
+  { label: 'Show desktop', icon: 'monitor', color: 'slate', do: 'win+d' },
+  { label: 'Screenshot', icon: 'scissors', color: 'slate', do: 'win+shift+s' },
+  { label: 'Task Manager', icon: 'activity', color: 'slate', do: 'ctrl+shift+esc' },
+  { label: 'Settings', icon: 'settings', color: 'slate', do: 'open:ms-settings:' },
+  { label: 'Restart', icon: 'rotate-ccw', color: 'red', ask: 'Restart the PC now?', do: 'run:shutdown /r /t 0' },
+  { label: 'Shut down', icon: 'power', color: 'red', ask: 'Shut down the PC now?', do: 'run:shutdown /s /t 0' },
+  { label: 'Sign out', icon: 'log-out', color: 'red', ask: 'Sign out now? Unsaved work in open apps may be lost.', do: 'run:shutdown /l' },
+];
 async function launchApp(app) {
   if (!APP_NAME.test(app)) throw new Error('Unknown app');
   const u = usage[app] || {};
@@ -551,7 +573,7 @@ const server = http.createServer(async (req, res) => {
         setToggle(body.toggle, body.on); broadcast();
         return json(res, 200, { ok: true });
       }
-      if (p === '/api/apps' && req.method === 'GET') return json(res, 200, { apps: homeApps() });
+      if (p === '/api/apps' && req.method === 'GET') return json(res, 200, { apps: homeApps(), tools: PC_TOOLS });
       if (p === '/api/apps/hide' && req.method === 'POST') {
         const body = await readBody(req);
         if (usage[body.app]) { usage[body.app].hidden = true; usageDirty = true; }

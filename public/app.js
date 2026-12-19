@@ -332,15 +332,16 @@ $('#tipClose').onclick = () => { $('#tip').hidden = true; };
 // ---------- model helpers ----------
 // Home: the apps used most on the PC, ranked by the PC. Tap one to open it there (or bring it forward).
 const HOME = '__home';
-let homeApps = null, homeAt = 0;
+let homeApps = null, homeTools = [], homeAt = 0;
 function homePage() {
   const buttons = (homeApps || []).map(a => ({ id: 'app:' + a.app, label: a.name, img: a.icon, icon: 'app-window', color: 'slate', launch: a.app }));
+  if (homeApps && homeTools.length) buttons.push({ id: 'pc-tools', label: 'PC', icon: 'power', color: 'slate', folder: true, buttons: homeTools.map((t, i) => ({ id: 'tool' + i, ...t })) });
   return { id: HOME, name: 'Home', buttons };
 }
 async function loadHome(force) {
   if (!force && homeApps && Date.now() - homeAt < 30000) return;
   homeAt = Date.now();
-  try { homeApps = (await api('/api/apps')).apps; } catch { homeApps = homeApps || []; }
+  try { const r = await api('/api/apps'); homeApps = r.apps; homeTools = r.tools || []; } catch { homeApps = homeApps || []; }
   if (pinned === HOME && !anyDialogOpen()) render();
 }
 async function launch(t, b) {
@@ -518,13 +519,13 @@ function render() {
     }
     bindPress(t, {
       onTap: () => {
-        if (editing) return openEditor(list, i);
+        if (editing && !isHome) return openEditor(list, i);
         if (b.folder) { haptic(10); enterDir = 'in'; path.push(i); render(); return; }
         if (b.kind === 'toggle') return pressToggle(t, b);
         if (b.kind === 'status') return pressStatus(t, b);
         press(t, b, page);
       },
-      onLong: editing ? null : () => openEditor(list, i),
+      onLong: editing || isHome ? null : () => openEditor(list, i),
       drag: editing ? { list, i } : null,
     });
     grid.append(t);
@@ -780,6 +781,7 @@ async function pressStatus(t, b) {
 }
 
 async function press(t, b, page) {
+  if (b.ask && !confirm(b.ask)) return;
   haptic(12);
   t.classList.add('sent');
   setTimeout(() => t.classList.remove('sent'), 250);
