@@ -489,6 +489,50 @@ setInterval(() => { pollStatus().catch(() => {}); }, 2000);
 function broadcast() { const s = 'data: ' + state() + '\n\n'; for (const res of clients) res.write(s); }
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000);
 
+// ---------- clipboard and photos from the phone ----------
+function ps(script, input) {
+  return new Promise((ok, bad) => {
+    const c = spawn('powershell.exe', ['-NoProfile', '-STA', '-NonInteractive', '-Command', script], { windowsHide: true });
+    let out = '', err = '';
+    c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { err += d; });
+    c.on('close', code => code ? bad(new Error(err.trim().split('\n')[0] || 'PowerShell failed')) : ok(out));
+    c.stdin.end(input || '');
+  });
+}
+function sh(cmd, args, input) {
+  return new Promise((ok, bad) => {
+    const c = spawn(cmd, args); let out = '';
+    c.stdout.on('data', d => { out += d; }); c.on('close', code => code ? bad(new Error(cmd + ' failed')) : ok(out));
+    c.stdin.end(input || '');
+  });
+}
+const UTF8 = '[Console]::InputEncoding=[Text.Encoding]::UTF8; [Console]::OutputEncoding=[Text.Encoding]::UTF8; ';
+const getClip = () => MAC ? sh('pbpaste', []) : ps(UTF8 + 'Get-Clipboard -Raw');
+const setClip = text => MAC ? sh('pbcopy', [], text) : ps(UTF8 + '$t = [Console]::In.ReadToEnd(); Set-Clipboard -Value $t', text);
+const DROP = path.join(os.homedir(), 'Downloads', 'Phone Deck');
+async function dropFile(name, buf) {
+  fs.mkdirSync(DROP, { recursive: true });
+  const ext = (path.extname(name).toLowerCase().match(/^\.[a-z0-9]{1,5}$/) || ['.jpg'])[0];
+  const base = path.basename(name, path.extname(name)).replace(/[^\w .()-]/g, '').slice(0, 60) || 'Photo';
+  let f = path.join(DROP, base + ext), n = 2;
+  while (fs.existsSync(f)) f = path.join(DROP, `${base} (${n++})${ext}`);
+  fs.writeFileSync(f, buf);
+  // a picture also goes on the clipboard, ready to paste into a chat or a document
+  if (!MAC && /\.(jpe?g|png|gif|bmp|webp)$/.test(ext) && ext !== '.webp') {
+    await ps(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $i = [Drawing.Image]::FromFile('${f.replace(/'/g, "''")}'); [Windows.Forms.Clipboard]::SetImage($i); $i.Dispose()`).catch(() => {});
+  } else if (MAC) {
+    await sh('osascript', ['-e', `set the clipboard to (read (POSIX file "${f.replace(/"/g, '')}") as JPEG picture)`]).catch(() => {});
+  }
+  return f;
+}
+function readRaw(req, max) {
+  return new Promise((ok, bad) => {
+    const parts = []; let n = 0;
+    req.on('data', d => { n += d.length; if (n > max) { bad(new Error('That file is too big (over 20 MB)')); req.destroy(); } else parts.push(d); });
+    req.on('end', () => ok(Buffer.concat(parts)));
+  });
+}
+
 // ---------- http ----------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 function json(res, code, body) { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); }
@@ -634,6 +678,20 @@ const server = http.createServer(async (req, res) => {
         const type = b[0] === 0x89 ? 'image/png' : 'image/jpeg';
         res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=86400' });
         return res.end(b);
+      }
+      if (p === '/api/type' && req.method === 'POST') {
+        const b = await readBody(req); const text = String(b.text || '').slice(0, 20000);
+        if (text) toHelper('t ' + Buffer.from(text, 'utf8').toString('base64'));
+        return json(res, 200, { ok: true });
+      }
+      if (p === '/api/clip') {
+        if (req.method === 'POST') { const b = await readBody(req); await setClip(String(b.text || '').slice(0, 200000)); return json(res, 200, { ok: true }); }
+        const text = (await getClip()).replace(/\r?\n$/, '');
+        return json(res, 200, { text: text.slice(0, 200000) });
+      }
+      if (p === '/api/drop' && req.method === 'POST') {
+        const f = await dropFile(String(url.searchParams.get('name') || 'Photo.jpg'), await readRaw(req, 20 * 1024 * 1024));
+        return json(res, 200, { file: path.basename(f), folder: 'Downloads\\Phone Deck' });
       }
       if (p === '/api/mouse' && req.method === 'POST') {
         const b = await readBody(req), n = v => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));

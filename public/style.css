@@ -556,3 +556,10 @@ dialog[open] form > :nth-child(n+6) { animation-delay: .16s; }
 #clDate { font-size: 18px; color: #8a9099; }
 #clNp { font-size: 15px; color: #8a9099; margin-top: 18px; max-width: 86vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes fadeIn { from { opacity: 0; } }
+
+/* talk to type */
+#sayText { width: 100%; min-height: 110px; resize: vertical; font: inherit; font-size: 17px; padding: 12px; border-radius: 12px; border: 0; background: #0f1115; color: #fff; }
+#sayMic { display: inline-flex; align-items: center; gap: 6px; }
+#sayMic[hidden] { display: none; }
+#sayMic .ic { width: 18px; height: 18px; }
+#sayMic.on { background: #b91c1c; color: #fff; }

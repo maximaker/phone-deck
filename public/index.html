@@ -9,7 +9,7 @@
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
-<link rel="stylesheet" href="/style.css?v=41">
+<link rel="stylesheet" href="/style.css?v=42">
 </head>
 <body>
 <section id="pair" hidden>
@@ -212,6 +212,21 @@
     </div>
   </form>
 </dialog>
+<dialog id="say">
+  <form id="sayForm" method="dialog">
+    <h2 id="sayTitle">Type on the PC</h2>
+    <textarea id="sayText" rows="4" placeholder="Say it or type it" aria-label="Text"></textarea>
+    <p id="sayHint" class="hint"></p>
+    <div class="row">
+      <button type="button" id="sayMic" class="btn ghost" hidden><span class="ic lu" style="--i:url(/icons/mic.svg)"></span> Talk</button>
+      <span class="grow"></span>
+      <button type="button" id="sayCancel" class="btn ghost">Cancel</button>
+      <button type="submit" id="sayGo" class="btn primary">Type on PC</button>
+    </div>
+  </form>
+</dialog>
+<input id="dropPick" type="file" multiple hidden>
+
 <dialog id="pad" aria-label="Trackpad">
   <div id="padArea">
     <span id="padCursor" hidden></span>
@@ -224,6 +239,6 @@
     <button type="button" id="padX" class="btn ghost">Done</button>
   </div>
 </dialog>
-<script src="/app.js?v=48"></script>
+<script src="/app.js?v=49"></script>
 </body>
 </html>

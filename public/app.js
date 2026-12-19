@@ -394,6 +394,12 @@ let homeApps = null, homeTools = [], homeAt = 0;
 function homePage() {
   const buttons = (homeApps || []).map(a => ({ id: 'app:' + a.app, label: a.name, img: a.icon, icon: 'app-window', color: 'slate', launch: a.app }));
   if (homeApps) buttons.push({ id: 'trackpad', label: 'Trackpad', icon: 'mouse-pointer-2', color: 'blue', pad: true });
+  if (homeApps) buttons.push({ id: 'share', label: 'Phone ⇄ PC', icon: 'arrow-left-right', color: 'purple', folder: true, buttons: [
+    { id: 'voice', label: 'Talk to type', icon: 'mic', color: 'purple', fn: 'voice' },
+    { id: 'clip-send', label: 'Send clipboard', icon: 'clipboard-paste', color: 'blue', fn: 'clipSend' },
+    { id: 'clip-get', label: 'Get PC clipboard', icon: 'clipboard-copy', color: 'blue', fn: 'clipGet' },
+    { id: 'drop', label: 'Send a photo', icon: 'image-up', color: 'green', fn: 'drop' },
+  ] });
   if (homeApps && homeTools.length) buttons.push({ id: 'pc-tools', label: 'PC', icon: 'power', color: 'slate', folder: true, buttons: homeTools.map((t, i) => ({ id: 'tool' + i, ...t })) });
   return { id: HOME, name: 'Home', buttons };
 }
@@ -558,6 +564,11 @@ function render() {
     if (b.pad) {
       const t = tile(b);
       bindPress(t, { onTap: openPad });
+      grid.append(t); continue;
+    }
+    if (b.fn) {
+      const t = tile(b);
+      bindPress(t, { onTap: () => { haptic(10); CLIENT[b.fn](t); } });
       grid.append(t); continue;
     }
     if (b.launch) {
@@ -1403,6 +1414,95 @@ $('#npCtl').onclick = async e => {
   const np = live.status && live.status.np;
   if (b.dataset.do === 'playpause' && np) { np.playing = !np.playing; np.at = Date.now(); renderNp(); }
   try { await api('/api/press', { do: b.dataset.do }); } catch (er) { toast(er.message); }
+};
+
+// ---------- phone ⇄ PC: talk or type, clipboard both ways, photos ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let sayMode = 'type', rec = null;
+function openSay(mode, text = '') {
+  sayMode = mode;
+  $('#sayTitle').textContent = mode === 'clip' ? 'Send to the PC clipboard' : 'Type on the PC';
+  $('#sayGo').textContent = mode === 'clip' ? 'Copy on PC' : 'Type on PC';
+  $('#sayText').value = text;
+  $('#sayMic').hidden = !(SR && isSecureContext);
+  $('#sayHint').textContent = mode === 'clip' ? 'Paste here (press and hold), then send.'
+    : SR && isSecureContext ? 'Tap Talk and speak, or type. It is typed where the cursor is on the PC.' : 'Tap the mic on your keyboard to speak, or type. It is typed where the cursor is on the PC.';
+  $('#say').showModal();
+  if (mode === 'type' && SR && isSecureContext) startTalk(); else setTimeout(() => $('#sayText').focus(), 50);
+}
+function startTalk() {
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true;
+  const before = $('#sayText').value ? $('#sayText').value.replace(/\s*$/, ' ') : '';
+  rec.onresult = e => { $('#sayText').value = before + [...e.results].map(r => r[0].transcript).join(''); };
+  rec.onend = () => { rec = null; $('#sayMic').classList.remove('on'); };
+  rec.onerror = e => { if (e.error === 'not-allowed') $('#sayHint').textContent = 'The browser blocked the microphone. Use the mic on your keyboard instead.'; };
+  rec.start(); $('#sayMic').classList.add('on'); haptic(10);
+}
+$('#sayMic').onclick = startTalk;
+$('#sayCancel').onclick = () => { if (rec) rec.stop(); $('#say').close(); };
+$('#sayForm').onsubmit = async e => {
+  e.preventDefault(); if (rec) rec.stop();
+  const text = $('#sayText').value; if (!text.trim()) return $('#say').close();
+  try {
+    await api(sayMode === 'clip' ? '/api/clip' : '/api/type', { text });
+    $('#say').close(); haptic([8, 60, 8]);
+    toast(sayMode === 'clip' ? 'On the PC clipboard. Paste with Ctrl+V' : 'Typed on the PC');
+  } catch (er) { toast(er.message); }
+};
+function copyHere(text) {
+  if (navigator.clipboard && isSecureContext) return navigator.clipboard.writeText(text);
+  const ta = Object.assign(document.createElement('textarea'), { value: text }); ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove();
+  return ok ? Promise.resolve() : Promise.reject(new Error('copy'));
+}
+async function shrink(file) {
+  // photos are made smaller first: quicker to send, and they fit through the internet relay
+  if (!/^image\/(jpeg|png|webp|heic|heif)/.test(file.type)) return { blob: file, name: file.name };
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+    if (k === 1 && file.size < 3e6 && file.type !== 'image/webp') return { blob: file, name: file.name };
+    const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.88));
+    return { blob, name: file.name.replace(/\.\w+$/, '') + '.jpg' };
+  } catch { return { blob: file, name: file.name }; }
+}
+$('#dropPick').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  for (const [n, f] of files.entries()) {
+    toast(files.length > 1 ? `Sending ${n + 1} of ${files.length}…` : 'Sending…');
+    try {
+      const { blob, name } = await shrink(f);
+      const r = await fetch('/api/drop?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'x-token': token, 'content-type': 'application/octet-stream' }, body: blob });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || (r.status === 413 ? 'Too big to send' : 'Could not send it'));
+      haptic([8, 60, 8]);
+      toast(files.length > 1 && n < files.length - 1 ? `Sent ${n + 1} of ${files.length}` : `Saved in ${d.folder}. A photo is also ready to paste`);
+    } catch (er) { toast(er.message === 'Failed to fetch' ? 'Your PC is not reachable' : er.message); return; }
+  }
+};
+const CLIENT = {
+  voice: () => openSay('type'),
+  drop: () => $('#dropPick').click(),
+  clipGet: async () => {
+    try {
+      const { text } = await api('/api/clip');
+      if (!text) return toast('The PC clipboard has no text');
+      await copyHere(text); haptic([8, 60, 8]);
+      toast(`Copied here: “${text.length > 40 ? text.slice(0, 40) + '…' : text}”`);
+    } catch (er) { toast(er.message === 'copy' ? 'This browser would not copy it' : er.message); }
+  },
+  clipSend: async () => {
+    if (navigator.clipboard && navigator.clipboard.readText && isSecureContext) {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) { await api('/api/clip', { text }); haptic([8, 60, 8]); return toast('On the PC clipboard. Paste with Ctrl+V'); }
+      } catch {}
+    }
+    openSay('clip');   // the browser won't read the clipboard here: paste it by hand
+  },
 };
 
 // ---------- quiet clock: after a minute untouched, the deck becomes a desk clock ----------
