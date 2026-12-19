@@ -95,7 +95,7 @@ Key names: letters, digits, `f1`–`f24`, `enter esc tab space backspace delete 
 
 ## Notes
 - Icons are [Lucide](https://lucide.dev) (ISC licence), served from node_modules/lucide-static. In a button, `"icon"` is a Lucide name (`heart`) or an emoji.
-- Only phones on your home network (private IP addresses) are answered, and each needs the PIN once. Five wrong PINs and the PIN changes.
+- Only phones on your home network (private IP addresses) are answered, unless you turn on *Use away from home*. Each phone needs the PIN once. Five wrong PINs and the PIN changes.
 - Keys can't reach apps running as administrator unless Phone Deck runs as administrator too.
 - Port: 8777 (set `PORT` to change).
 - `/api/hello` answers without pairing (home network only) with the PC's id, name and address, so a phone can find it again.
@@ -107,6 +107,22 @@ Open it from the tray (double-click). It has the QR code and PIN for pairing, th
 (name, last used, connected now; **Remove** one and it needs the PIN again), the **OBS** connection,
 and **Backup**: download your pages and buttons as a file, or restore one (for a new PC, or to undo a big change).
 When a new version is out, a button there and in the tray menu offers it.
+
+## Use away from home
+
+Off by default. On the PC page, turn on **Use away from home**: the PC opens a connection out to the
+relay at `relay.heymax.im` (no router setup, no open ports). The next time your phone is on your Wi‑Fi it
+learns the internet address by itself; after that, **Settings → Connect over the internet** (or the
+button on the "can't reach your PC" card) opens the deck from anywhere, and **Back to home Wi‑Fi** returns.
+
+- Pairing still happens only at home. Over the relay, the PIN, the PC page and the phone list are refused,
+  and every request needs the phone's pairing token.
+- The relay stores no traffic and no tokens; it passes requests to the PC and the answers back over HTTPS.
+  It does carry the app's page to the phone, so you trust it the way you'd trust any remote-desktop service.
+  Turn the switch off and phones can reach the PC only on your Wi‑Fi again.
+- Over the relay the address is HTTPS, so the browser can **install Phone Deck as an app** (menu → Install app).
+- Run your own relay: it's in [`relay/`](relay) (Node + `ws`, Dockerfile included). Point the PC at it with
+  the `PHONE_DECK_RELAY` environment variable. `ALLOW_PCS` limits it to listed PC ids.
 
 ## Tray icon
 
