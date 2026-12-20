@@ -17,8 +17,19 @@ function startRemote({ relay, id, secret, port, mark, onState }) {
     const me = ws;
     // an attempt that neither opens nor fails (after sleep or a network change) must not hang forever
     const stuck = setTimeout(() => { if (me.readyState === 0) { me.onclose = null; try { me.close(); } catch {} set('unreachable'); retry(); } }, 15000);
-    ws.onopen = () => { clearTimeout(stuck); wait = 1000; set('connected'); };
-    ws.onclose = ev => { clearTimeout(stuck); for (const r of reqs.values()) r.destroy(); reqs.clear(); set(ev.code === 1006 ? 'unreachable' : 'disconnected'); retry(); };
+    // a link that dies silently: ask the relay every 20 s; once it has answered (newer relays do),
+    // no answer for 50 s means the link is dead, so drop it and reconnect
+    let heard = 0, answers = false, beat = null;
+    const dead = () => { clearInterval(beat); me.onclose = null; try { me.close(); } catch {} for (const r of reqs.values()) r.destroy(); reqs.clear(); set('unreachable'); retry(); };
+    ws.onopen = () => {
+      clearTimeout(stuck); wait = 1000; set('connected'); heard = Date.now();
+      beat = setInterval(() => {
+        if (me.readyState !== 1 || (answers && Date.now() - heard > 50000)) return dead();
+        try { me.send('{"t":"ping"}'); } catch { dead(); }
+      }, 20000);
+    };
+    ws.addEventListener('message', ev => { heard = Date.now(); if (ev.data === '{"t":"pong"}') answers = true; });
+    ws.onclose = ev => { clearTimeout(stuck); clearInterval(beat); for (const r of reqs.values()) r.destroy(); reqs.clear(); set(ev.code === 1006 ? 'unreachable' : 'disconnected'); retry(); };
     ws.onerror = () => {};
     ws.onmessage = ev => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }

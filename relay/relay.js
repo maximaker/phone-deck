@@ -123,6 +123,7 @@ server.on('upgrade', (req, sock, head) => {
     ws.alive = true; ws.on('pong', () => { ws.alive = true; });
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }
+      if (m.t === 'ping') { ws.alive = true; return ws.send('{"t":"pong"}'); }
       const e = pc.pending.get(m.rid); if (!e) return;
       if (m.t === 'head') {
         clearTimeout(e.timer); e.started = true;
