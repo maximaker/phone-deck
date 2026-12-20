@@ -14,8 +14,11 @@ function startRemote({ relay, id, secret, port, mark, onState }) {
     set('connecting');
     const u = relay.replace(/^http/, 'ws').replace(/\/$/, '') + `/pc?id=${id}&key=${secret}`;
     try { ws = new WebSocket(u); } catch { return retry(); }
-    ws.onopen = () => { wait = 1000; set('connected'); };
-    ws.onclose = ev => { for (const r of reqs.values()) r.destroy(); reqs.clear(); set(ev.code === 1006 ? 'unreachable' : 'disconnected'); retry(); };
+    const me = ws;
+    // an attempt that neither opens nor fails (after sleep or a network change) must not hang forever
+    const stuck = setTimeout(() => { if (me.readyState === 0) { me.onclose = null; try { me.close(); } catch {} set('unreachable'); retry(); } }, 15000);
+    ws.onopen = () => { clearTimeout(stuck); wait = 1000; set('connected'); };
+    ws.onclose = ev => { clearTimeout(stuck); for (const r of reqs.values()) r.destroy(); reqs.clear(); set(ev.code === 1006 ? 'unreachable' : 'disconnected'); retry(); };
     ws.onerror = () => {};
     ws.onmessage = ev => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
