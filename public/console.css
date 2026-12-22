@@ -105,3 +105,22 @@ body.fn .rb .l, body.fn .k .alt { color: #fff; opacity: 1; } body.fn .rb .c, bod
   .dial .body { width: 9.4rem; height: 9.4rem; }
 }
 @media (prefers-reduced-motion: reduce) { #track.go, .strip.flip .v, #peek { transition: none; animation: none; } }
+
+/* ---------- pocket version for phones: a touch screen, two dials, four round buttons ---------- */
+html:has(body.lite) { font-size: min(calc(100vw / 41), calc(100dvh / 80)); }
+.lite #wheel, .lite .keys, .lite #r2, .lite #brand, .lite #snd, .lite #full, .lite .dial:nth-child(n+2), .lite .rb .l { display: none !important; }
+.lite #con { grid-template: 4.4rem minmax(0, 1fr) 17rem 9rem / 1fr 1fr; grid-template-areas: "top top" "lcd lcd" "dl dr" "r1 r1"; gap: .8rem; padding: max(.6rem, env(safe-area-inset-top)) max(1.2rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1.2rem, env(safe-area-inset-left)); }
+.lite .mini { font-size: 1.5rem; margin: 0; min-height: 4.4rem; } .lite #mode { margin-left: auto; }
+.lite #lcd { grid-template: minmax(0, 1fr) 2.3rem 7.6rem / 1fr 1fr; grid-template-areas: "pg pg" "ft ft" "s0 s1"; gap: .6rem .8rem; padding: .9rem; }
+.lite #pages { grid-area: pg; } .lite #lcd footer { grid-area: ft; } .lite .strip { grid-area: s0; grid-template-rows: 1fr; } .lite .strip[data-side="1"] { grid-area: s1; }
+.lite .strip .v { gap: .35rem; padding-bottom: 1.2rem; } .lite .strip .v b { font-size: 1.8rem; }
+.lite .page { grid-template: repeat(4, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: .7rem; } .lite .page.mon { display: block; }
+.lite .t { font-size: 1.4rem; } .lite .t .ic { font-size: 3rem; }
+.lite .dial .body { width: 13.4rem; height: 13.4rem; } .lite #r1 { grid-area: r1; width: 100%; } .lite .rb { width: 8rem; } .lite .rb .c { width: 6.6rem; height: 6.6rem; font-size: 2.1rem; }
+@media (orientation: landscape) {
+  html:has(body.lite) { font-size: min(calc(100vw / 84), calc(100dvh / 41)); }
+  .lite #con { grid-template: 3.4rem minmax(0, 1fr) minmax(0, 1fr) / 14rem minmax(0, 1fr) 8rem; grid-template-areas: "top top top" "dl lcd r1" "dr lcd r1"; }
+  .lite .mini { min-height: 3.4rem; padding: 0 1.6rem; }
+  .lite #lcd { grid-template: minmax(0, 1fr) minmax(0, 1fr) 2.3rem / 10.5rem minmax(0, 1fr); grid-template-areas: "s0 pg" "s1 pg" "ft ft"; padding: .8rem .8rem .5rem; }
+  .lite .page { grid-template: repeat(3, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); } .lite #r1 { flex-direction: column; } .lite .dial .body { width: 11.6rem; height: 11.6rem; }
+}

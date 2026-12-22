@@ -55,8 +55,22 @@ function toast(msg, undo) {
   toastTimer = setTimeout(() => { $('#toast').hidden = true; }, undo ? 6000 : 2800);
 }
 
+// ---------- console: dials, wheel and keys over the same pages ----------
+// It lives in a frame of its own, made when opened and dropped when closed, so it costs nothing while unused.
+// Tablets start on it until someone picks the buttons; phones get its pocket version.
+const tablet = matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) >= 600;
+function showConsole(on, remember = true) {
+  let f = $('#console');
+  if (remember) localStorage.setItem('pdView', on ? 'console' : 'buttons');
+  if (location.hash === '#console' && !on && remember) history.replaceState(null, '', location.pathname);
+  document.body.classList.toggle('console', on);
+  if (on && !f) { f = document.createElement('iframe'); f.id = 'console'; f.title = 'Console'; f.allow = 'fullscreen'; f.src = '/console.html'; document.body.append(f); }
+  if (!on && f) f.remove();
+}
+function closeConsole() { showConsole(false); render(); wake(); }
+
 // ---------- pairing ----------
-function showPair() { if (es) es.close(); $('#deck').hidden = true; $('#pair').hidden = false; $('#pin').focus(); }
+function showPair() { showConsole(false, false); if (es) es.close(); $('#deck').hidden = true; $('#pair').hidden = false; $('#pin').focus(); }
 $('#pairForm').onsubmit = async e => {
   e.preventDefault();
   $('#pairErr').textContent = '';
@@ -79,6 +93,7 @@ async function start() {
     return;
   }
   $('#deck').hidden = false;
+  if (localStorage.getItem('pdView') === 'console' || location.hash === '#console' || (!localStorage.getItem('pdView') && tablet)) showConsole(true, false);
   render();
   listen();
   sayHello();
@@ -399,7 +414,7 @@ const HOME = '__home';
 let homeApps = null, homeTools = [], homeAt = 0;
 function homePage() {
   const buttons = (homeApps || []).map(a => ({ id: 'app:' + a.app, label: a.name, img: a.icon, icon: 'app-window', color: 'slate', launch: a.app }));
-  if (homeApps) buttons.push({ id: 'trackpad', label: 'Trackpad', icon: 'mouse-pointer-2', color: 'blue', pad: true });
+  if (homeApps) buttons.push({ id: 'trackpad', label: 'Trackpad', icon: 'mouse-pointer-2', color: 'blue', pad: true }, { id: 'console', label: 'Console', icon: 'sliders-vertical', color: 'purple', fn: 'console' });
   if (homeApps) buttons.push({ id: 'share', label: 'Phone ⇄ PC', icon: 'arrow-left-right', color: 'purple', folder: true, buttons: [
     { id: 'voice', label: 'Talk to type', icon: 'mic', color: 'purple', fn: 'voice' },
     { id: 'clip-send', label: 'Send clipboard', icon: 'clipboard-paste', color: 'blue', fn: 'clipSend' },
@@ -474,6 +489,7 @@ function renderTabs(page) {
   };
   mk('Home', pinned === HOME ? 'on' : '', () => { pin(HOME); loadHome(true); });
   mk('Auto', pinned ? '' : 'on', () => { pinned = null; localStorage.removeItem('pdPinned'); path = []; render(); });
+  mk('Console', '', () => showConsole(true));
   for (const p of cfg.pages) {
     const isOn = page && page.id === p.id;
     const cls = (pinned && isOn ? 'on' : '') + (!pinned && isOn ? ' auto' : '');
@@ -488,6 +504,7 @@ function renderTabs(page) {
 function pin(id) { pinned = id; localStorage.setItem('pdPinned', id); path = []; render(); }
 
 function render() {
+  if (!cfg) return;
   renderStatus();
   renderNp();
   const page = currentPage();
@@ -1561,7 +1578,7 @@ $('#dropPick').onchange = async e => {
     } catch (er) { toast(er.message === 'Failed to fetch' ? 'Your PC is not reachable' : er.message); return; }
   }
 };
-const CLIENT = {
+const CLIENT = { console: () => showConsole(true),
   voice: () => openSay('type'),
   drop: () => $('#dropPick').click(),
   clipGet: async () => {
@@ -1658,7 +1675,7 @@ function wake() {
   }, 5000);
   clearTimeout(clockTimer);
   clockTimer = setTimeout(() => {
-    if (settings.fade && !editing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden && !$('#pad').open) { $('#clock').hidden = false; paintClock(); }
+    if (settings.fade && !editing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden && !$('#pad').open && !$('#console')) { $('#clock').hidden = false; paintClock(); }
   }, 60000);
 }
 document.addEventListener('pointerdown', e => {

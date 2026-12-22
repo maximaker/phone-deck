@@ -129,12 +129,15 @@ const said = (k, n) => D[k].rel ? D[k].words[n > 0 ? 1 : 0] : `${D[k][0]} ${show
 const say = s => { if (s) $('#say').textContent = s; };
 const dials = []; // {el, side, row, ang}
 ['dl', 'dr'].forEach((id, side) => { for (let row = 0; row < 3; row++) { const e = el('dial', '<div class="body"><div class="drop"></div><div class="halo"></div><div class="knurl"></div><div class="lit"></div><div class="cap"></div><div class="spin"></div></div>'); e.tabIndex = 0; e.setAttribute('role', 'slider'); $('#' + id).append(e); const d = { e, side, row, ang: 0 }; dials.push(d); bindDial(d); } });
-const keyOf = d => { const p = W().dials[dpage[d.side] % W().dials.length]; return p[d.side * 3 + d.row]; };
+// phones get the pocket version: two dials, twelve tiles, four round buttons. Each dial's label swipes through every control
+let lite = Math.min(innerWidth, innerHeight) < 600; document.body.classList.toggle('lite', lite);
+const sides = () => W().dials.length * (lite ? 3 : 1);
+const keyOf = d => { if (lite) { const i = dpage[d.side] % sides(); return W().dials[Math.floor(i / 3)][d.side * 3 + i % 3]; } const p = W().dials[dpage[d.side] % W().dials.length]; return p[d.side * 3 + d.row]; };
 
 const strips = [...document.querySelectorAll('.strip')];
-function drawStrips(flip) { strips.forEach((s, side) => { const n = W().dials.length; s.innerHTML = [0, 1, 2].map(r => `<div class="v"><span></span><b></b><div class="bar"><i></i></div></div>`).join('') + (n > 1 ? `<div class="pg">${W().dials.map((_, i) => `<i class="${i === dpage[side] % n ? 'on' : ''}"></i>`).join('')}</div>` : ''); if (flip === side || flip === true) { s.classList.remove('flip'); void s.offsetWidth; s.classList.add('flip'); } }); values(); }
+function drawStrips(flip) { strips.forEach((s, side) => { const n = sides(); s.innerHTML = (lite ? [0] : [0, 1, 2]).map(r => `<div class="v"><span></span><b></b><div class="bar"><i></i></div></div>`).join('') + (n > 1 ? `<div class="pg">${Array.from({ length: n }, (_, i) => `<i class="${i === dpage[side] % n ? 'on' : ''}"></i>`).join('')}</div>` : ''); if (flip === side || flip === true) { s.classList.remove('flip'); void s.offsetWidth; s.classList.add('flip'); } }); values(); }
 function values() {
-  for (const d of dials) {
+  for (const d of dials) { if (lite && d.row) continue;
     const k = keyOf(d), v = strips[d.side].children[d.row], a = num(D[k][1]), sh = share(k); if (!v) continue;
     const [n, b, bar] = v.children; if (n.textContent !== D[k][0]) n.textContent = D[k][0]; const t = show(k); if (b.textContent !== t) { b.textContent = t; b.style.fontSize = t.length > 8 ? '1.45rem' : ''; }
     const z = a < 0 && k !== 'mark' ? -a / (num(D[k][2]) - a) : 0, i = bar.firstChild; i.style.left = Math.min(z, sh) * 100 + '%'; i.style.width = Math.max(Math.abs(sh - z) * 100, a < 0 ? 4 : 0) + '%';
@@ -149,13 +152,13 @@ function drawPages() {
 }
 function lit() { for (const b of document.querySelectorAll('#track .t')) b.classList.toggle('sel', !!(b.a.on && b.a.on())); }
 function goPage(i, move) { const n = W().pages.length; page = clamp(i, 0, n); const t = $('#track'); t.classList.toggle('go', !!move); t.style.transform = `translateX(${-page * 100}%)`; [...$('#dots').children].forEach((d, j) => d.classList.toggle('on', j === page)); [...t.children].forEach((g, j) => g.inert = j !== page); if (page === n) hidePeek(); dirty = true; }
-function goWs(i) { if (!sets()[i]) return `${i + 1} is free: add a page in Phone Deck`; ws = i; page = 0; dpage = [0, 0]; wpage = 0; quad = 0; document.body.style.setProperty('--ac', W().c); $('#wsName').textContent = W().n; drawPages(); drawStrips(true); drawWheel(); rounds.forEach((r, j) => r.classList.toggle('sel', j === i)); hidePeek(); if (live) levels(); return `${W().n} controls`; }
+function goWs(i) { if (!sets()[i]) return `${i + 1} is free: add a page in Phone Deck`; ws = i; page = 0; dpage = [0, 0]; wpage = 0; quad = 0; document.body.style.setProperty('--ac', W().c); $('#wsName').textContent = W().n; drawPages(); drawStrips(true); drawWheel(); rounds.forEach((r, j) => { const me = lite ? j === i % 4 : j === i; r.classList.toggle('sel', me); r.firstChild.textContent = lite && me ? i + 1 : j + 1; }); hidePeek(); if (live) levels(); return `${W().n} controls`; }
 
 // ---------- round buttons, with the Fn layer printed under them ----------
 let fn = false, fnLock = false, held = {}; const rounds = [];
 const FN = [['Tab', 'Tab', () => { goPage(page >= W().pages.length ? 0 : page + 1, true); }], [ic('arrow-big-up'), 'Shift', 'fine'], ['Ctrl', 'Ctrl', 'coarse'], ['Alt', 'Alt', 'alt'], [ic('command'), 'Command', 'cmd'], [ic('space'), 'Space', () => play()], [ic('trash-2'), 'Delete', () => edit(del)], [ic('delete'), 'Backspace', () => edit(() => step(-1) && del())]];
 for (let i = 0; i < 8; i++) { const b = el('rb', `<span class="c">${i + 1}</span><span class="l">${FN[i][0]}</span>`, 'button'); b.setAttribute('aria-label', `${WS[i].n}, with Fn: ${FN[i][1]}`); $(i < 4 ? '#r1' : '#r2').append(b); rounds.push(b);
-  press(b, () => { if (!fn) return say(goWs(i)); if (live) { say(LIVEFN[i]()); drawHeld(); return fnUsed(); } const f = FN[i][2]; if (typeof f === 'function') say(f()); else { held[f] = !held[f]; if (held[f] && f === 'fine') held.coarse = false; if (held[f] && f === 'coarse') held.fine = false; say({ fine: held.fine ? 'Fine: dials turn 10× slower' : 'Fine off', coarse: held.coarse ? 'Big steps: dials turn 5× faster' : 'Big steps off', alt: held.alt ? 'Alt held (for your PC, no effect in the demo)' : 'Alt released', cmd: held.cmd ? 'Command held (for your PC, no effect in the demo)' : 'Command released' }[f]); drawHeld(); } fnUsed(); }); }
+  press(b, long => { if (long) return say(goWs(i + 4)); if (!fn) return say(goWs(i)); if (live) { say(LIVEFN[i]()); drawHeld(); return fnUsed(); } const f = FN[i][2]; if (typeof f === 'function') say(f()); else { held[f] = !held[f]; if (held[f] && f === 'fine') held.coarse = false; if (held[f] && f === 'coarse') held.fine = false; say({ fine: held.fine ? 'Fine: dials turn 10× slower' : 'Fine off', coarse: held.coarse ? 'Big steps: dials turn 5× faster' : 'Big steps off', alt: held.alt ? 'Alt held (for your PC, no effect in the demo)' : 'Alt released', cmd: held.cmd ? 'Command held (for your PC, no effect in the demo)' : 'Command released' }[f]); drawHeld(); } fnUsed(); }, { get long() { return lite; } }); }
 function drawHeld() { rounds.forEach((r, j) => r.classList.toggle('held', !!held[FN[j][2]])); }
 
 // ---------- square keys ----------
@@ -218,7 +221,7 @@ function resetDial(k) { thunk(); if (D[k].tap) return say(D[k].tap()); if (k ===
   box.addEventListener('click', e => { const t = e.target.closest('.t'); if (t && e.detail === 0 && !e.pointerType) { say(edit(t.a.f)); render(); } });
   box.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > 30 && performance.now() - (box.w || 0) > 400) { box.w = performance.now(); goPage(page + Math.sign(e.deltaX), true); } }, { passive: true });
 }
-strips.forEach((s, side) => { let id = null, x, y; s.addEventListener('pointerdown', e => { wake(); id = e.pointerId; x = e.clientX; y = e.clientY; s.setPointerCapture(id); }); s.addEventListener('pointerup', e => { if (e.pointerId !== id) return; id = null; const dx = e.clientX - x, dy = e.clientY - y, m = Math.abs(dx) > Math.abs(dy) ? dx : dy; if (Math.abs(m) < 16) return; const n = W().dials.length; if (n < 2) return say('One set of dials here'); dpage[side] = (dpage[side] + (m < 0 ? 1 : n - 1)) % n; s.style.setProperty('--dy', m < 0 ? '2rem' : '-2rem'); tap(); drawStrips(side); say('Dials changed'); }); });
+strips.forEach((s, side) => { let id = null, x, y; s.addEventListener('pointerdown', e => { wake(); id = e.pointerId; x = e.clientX; y = e.clientY; s.setPointerCapture(id); }); s.addEventListener('pointerup', e => { if (e.pointerId !== id) return; id = null; const dx = e.clientX - x, dy = e.clientY - y, m = Math.abs(dx) > Math.abs(dy) ? dx : dy; if (Math.abs(m) < 16) return; const n = sides(); if (n < 2) return say('One set of dials here'); dpage[side] = (dpage[side] + (m < 0 ? 1 : n - 1)) % n; s.style.setProperty('--dy', m < 0 ? '2rem' : '-2rem'); tap(); drawStrips(side); say('Dials changed'); }); });
 
 // ---------- the wheel ----------
 let wang = 0, quad = 0, coast = 0; const wh = $('#wheel'), CW = { hi: ['Highlights', 'lh'], mid: ['Midtones', 'lm'], lo: ['Shadows', 'll'] };
@@ -434,5 +437,10 @@ async function clickPc(e, right) { const im = $('#pcs'); if (!im || !im.naturalW
 setInterval(() => { if (!live || document.hidden) return; if (waitWs) build(); }, 400); setInterval(() => { if (live && up && !document.hidden && !document.querySelector('.dial.on')) levels(); }, 5000);
 
 P.out = total(); saved = snap(); device(); goWs(0); render(); say('Turn a dial, or swipe the screen'); requestAnimationFrame(frame);
-$('#mode').textContent = token ? 'Go live' : 'Connect to PC'; if (token && dev.live !== false) goLive();
+$('#mode').textContent = token ? 'Go live' : 'Connect to PC'; 
+// inside the app this is one of its views: always on the PC, with a way back to the buttons
+const inApp = parent !== self; if (!inApp && token) location.replace('/#console'); // old bookmarks open the app on this view
+ $('#exit').hidden = !inApp; $('#exit').addEventListener('click', () => { wake(); parent.closeConsole(); });
+if (token && (inApp || dev.live !== false)) goLive();
+addEventListener('resize', () => { const l = Math.min(innerWidth, innerHeight) < 600; if (l === lite || document.activeElement === $('#ttl')) return; lite = l; document.body.classList.toggle('lite', l); dpage = [0, 0]; goWs(ws); render(); });
 })();
