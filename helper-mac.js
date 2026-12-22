@@ -5,13 +5,30 @@
 //   r               reply "rec" (recording a combo is not available on macOS yet)
 //   lg|ls|lm <target> [value]   read / set / toggle-mute a level; reply "res <value> <muted>", -1 = not available
 // Keys and typing go through System Events, so macOS asks once for Accessibility (and Automation) permission.
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
+const path = require('path'), fs = require('fs');
 
 const osa = (script, lang) => new Promise(ok => {
   const args = lang ? ['-l', lang, '-e', script] : ['-e', script];
   execFile('osascript', args, { timeout: 4000 }, (err, out) => ok(err ? null : String(out).trim()));
 });
 const out = s => process.stdout.write(s + '\n');
+
+// The built app carries pdinput (mac/pdinput.swift): one running process that does keys, typing, pointer and screen.
+// Without it (running from the repo) the slower osascript versions below are used.
+const FAST = path.join(__dirname, 'pdinput');
+let fast = null;
+function startFast() {
+  if (!fs.existsSync(FAST)) return;
+  fast = spawn(FAST, [], { stdio: ['pipe', 'pipe', 'inherit'] });
+  fast.stdout.pipe(process.stdout, { end: false });
+  fast.stdin.on('error', () => {});
+  fast.on('error', () => { fast = null; });
+  fast.on('exit', () => { fast = null; setTimeout(startFast, 1000); });
+}
+startFast();
+const VOLUME_KEYS = /^k (173|174|175)$/;   // these go through the volume code below
+const forFast = line => fast && /^(k|t|m|mx|ma|b|wh|sc|f|fx|x) ?/.test(line) && !VOLUME_KEYS.test(line);
 
 // Windows VK code -> macOS key code
 const KEY = {
@@ -108,6 +125,7 @@ process.stdin.on('data', d => {
   let i;
   while ((i = buf.indexOf('\n')) >= 0) {
     const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+    if (forFast(line)) { fast.stdin.write(line + '\n'); continue; }
     if (line === 'f') { frontApp(); continue; }
     chain = chain.then(() => handle(line)).catch(() => {});
   }
@@ -118,7 +136,7 @@ async function handle(line) {
   let m;
   if ((m = line.match(/^k ([\d,]+)$/))) return press(m[1].split(',').map(Number));
   if ((m = line.match(/^t (.*)$/))) return typeText(Buffer.from(m[1], 'base64').toString('utf8'));
-  if ((m = line.match(/^m (-?\d+) (-?\d+)$/))) return mouse(`var p = $.CGEventGetLocation($.CGEventCreate(null)); p.x += ${m[1]}; p.y += ${m[2]};
+  if ((m = line.match(/^mx? (-?\d+) (-?\d+)$/))) return mouse(`var p = $.CGEventGetLocation($.CGEventCreate(null)); p.x += ${m[1]}; p.y += ${m[2]};
     $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, p, 0));`);
   if ((m = line.match(/^b ([lrm]) ([duc])$/))) {
     const [dn, up, btn] = m[1] === 'r' ? [3, 4, 1] : m[1] === 'm' ? [25, 26, 2] : [1, 2, 0];
@@ -129,6 +147,9 @@ async function handle(line) {
   if ((m = line.match(/^wh (-?\d+) (-?\d+)$/))) return mouse(`$.CGEventPost(0, $.CGEventCreateScrollWheelEvent(null, 0, 2, ${Math.round(m[1] / 4)}, ${Math.round(m[2] / 4)}));`);
   if ((m = line.match(/^sc (\d+)(?: (\d+) (\d+))?$/))) return screenMac(Number(m[1]), Number(m[2]) || 0, Number(m[3]) || 0);
   if (line === 'r') return out('rec');
+  if (line === 'np') return out('np e30=');   // what is playing: not on macOS yet
+  if (line === 'fx') return out('fx 0');
+  if (line.startsWith('x ')) return out('xi e30=');
   if ((m = line.match(/^(lg|ls|lm) (\S+)(?: (\d+))?$/))) {
     const r = await level(m[1], m[2], m[3]);
     return out(`res ${r.value} ${r.muted ? 1 : 0}`);

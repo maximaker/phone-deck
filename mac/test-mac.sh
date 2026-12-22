@@ -1,0 +1,37 @@
+#!/bin/bash
+# Checks the built app on a Mac: signature, helper (pointer, typing, screen), then the whole app from the disk image.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"; OUT="$ROOT/dist-mac"; T="$OUT/test"; mkdir -p "$T"; bad=0
+ok() { echo "ok    $1"; }; no() { echo "FAIL  $1"; bad=1; }
+sw_vers
+MNT=$(mktemp -d); hdiutil attach "$OUT/PhoneDeck.dmg" -mountpoint "$MNT" -nobrowse -quiet
+rm -rf "/Applications/Phone Deck.app"; cp -R "$MNT/Phone Deck.app" /Applications/; hdiutil detach "$MNT" -quiet
+A="/Applications/Phone Deck.app"; R="$A/Contents/Resources"
+codesign --verify --deep --strict "$A" && ok "signature" || no "signature"
+for f in "$A/Contents/MacOS/Phone Deck" "$R/node/node" "$R/app/pdinput"; do echo "$(basename "$f"): $(lipo -archs "$f")"; done
+
+echo "--- helper"
+ask() { (printf "$1"; sleep "${2:-2}") | "$R/app/pdinput"; }
+ask 'ax\n' 1
+P=$(ask 'ma 300 300\nm 40 25\npos\n' 1); echo "$P"; [ "$P" = "pos 340 325" ] && ok "helper answers a move" || no "move"
+sleep 0.5; P=$(ask 'pos\n' 1); [ "$P" = "pos 340 325" ] && ok "the real pointer moved" || no "real pointer: $P"
+ask 'f\n' 1
+ask 'sc 800\n' 4 > "$T/sc.txt"; cut -c1-80 "$T/sc.txt"; awk '{print $NF}' "$T/sc.txt" | base64 -D > "$T/screen.jpg"; sips -g pixelWidth "$T/screen.jpg" | grep -q 800 && ok "screen picture" || no "screen picture"
+ask "x $(printf Finder | base64)\n" 2 | cut -c1-60
+
+echo "--- typing"
+open -a TextEdit; sleep 4
+W=$(printf 'Bună, țară! 123' | base64)
+ask "k 91,78\n" 2; ask "t $W\n" 2; ask 'fx\n' 1; screencapture -x "$T/typing.png"
+ask 'k 91,65\nk 91,67\n' 1; C=$(LC_ALL=en_US.UTF-8 pbpaste); echo "clipboard: $C"; [ "$C" = "Bună, țară! 123" ] && ok "typed, selected and copied" || no "typing"
+killall TextEdit
+
+echo "--- app"
+open "$A"; sleep 8
+screencapture -x "$T/app.png"
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8777/ && ok "server answers" || no "server"
+pgrep -fl pdinput && ok "native helper runs inside the app" || no "native helper"
+cat ~/Library/Application\ Support/Phone\ Deck/phone-deck.log
+osascript -e 'quit app "Phone Deck"' || killall "Phone Deck"; sleep 2
+pgrep -fl "Phone Deck.app" && no "leftover processes after quit" || ok "quits cleanly"
+exit $bad

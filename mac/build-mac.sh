@@ -18,6 +18,9 @@ echo "Menu bar app..."
 for a in arm64 x86_64; do swiftc -O -target "$a-apple-macos12" "$ROOT/mac/PhoneDeck.swift" -o "$OUT/tmp/pd-$a"; done
 lipo -create "$OUT/tmp/pd-arm64" "$OUT/tmp/pd-x86_64" -output "$C/MacOS/Phone Deck"
 
+for a in arm64 x86_64; do swiftc -O -target "$a-apple-macos12" "$ROOT/mac/pdinput.swift" -o "$OUT/tmp/in-$a"; done
+lipo -create "$OUT/tmp/in-arm64" "$OUT/tmp/in-x86_64" -output "$R/app/pdinput"
+
 echo "App files..."
 cp "$ROOT"/{server.js,remote.js,helper-mac.js,package.json,package-lock.json,config.default.json,config.default.mac.json,library.json,README.md} "$R/app/"
 cp -R "$ROOT/public" "$R/app/"
@@ -47,11 +50,13 @@ cat > "$C/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Phone Deck talks to your phone over your home Wi-Fi.</string>
   <key>NSAppleEventsUsageDescription</key><string>Phone Deck sends the keys you tap on your phone to the app in front.</string>
 </dict></plist>
 PLIST
 
 echo "Signing (ad hoc) and making the disk image..."
+codesign --force --sign - --identifier app.phonedeck.input "$R/app/pdinput"
 codesign --force --deep --sign - "$APP"
 mkdir -p "$OUT/dmg"; cp -R "$APP" "$OUT/dmg/"; ln -s /Applications "$OUT/dmg/Applications"
 hdiutil create -volname "Phone Deck" -srcfolder "$OUT/dmg" -ov -format UDZO "$OUT/PhoneDeck.dmg" >/dev/null

@@ -52,7 +52,7 @@
           "label": "Desktop",
           "icon": "monitor",
           "color": "blue",
-          "do": "cmd+f3"
+          "do": "f11"
         },
         {
           "label": "Task view",

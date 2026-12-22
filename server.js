@@ -243,7 +243,7 @@ async function run(action) {
     else if (m[1] === 'run') exec(m[2].trim(), { windowsHide: true, cwd: os.homedir() });
     else if (m[1] === 'focus') {
       const name = m[2].trim();
-      if (MAC) exec(`osascript -e 'tell application "${name.replace(/["'\\]/g, '')}" to activate'`);
+      if (MAC) exec(`open -a '${name.replace(/["'\\]/g, '')}'`);
       else toHelper('w ' + Buffer.from(name, 'utf8').toString('base64'));
       await sleep(150);
     }
@@ -397,7 +397,6 @@ const NOT_APPS = new Set(['', 'explorer', 'applicationframehost', 'shellexperien
 const APP_NAME = /^[\w .+-]{1,60}$/;
 const today = () => new Date().toISOString().slice(0, 10);
 function appInfo(name) {
-  if (MAC) return Promise.resolve({});
   return new Promise(ok => {
     xiWaiters.push(ok); toHelper('x ' + Buffer.from(name, 'utf8').toString('base64'));
     setTimeout(() => { const i = xiWaiters.indexOf(ok); if (i >= 0) { xiWaiters.splice(i, 1); ok({}); } }, 8000);
@@ -720,8 +719,7 @@ const server = http.createServer(async (req, res) => {
         return res.end(b);
       }
       if (p === '/api/focus') {
-        // is the PC's keyboard focus in a text field? (Windows only; the trackpad offers the keyboard then)
-        if (MAC) return json(res, 200, { text: false });
+        // is the PC's keyboard focus in a text field? (the trackpad offers the keyboard then)
         const text = await new Promise(ok => { fxWaiters.push(ok); toHelper('fx'); setTimeout(() => { const i = fxWaiters.indexOf(ok); if (i >= 0) { fxWaiters.splice(i, 1); ok(false); } }, 3000); });
         return json(res, 200, { text });
       }
@@ -743,13 +741,13 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/drop' && req.method === 'POST') {
         const f = await dropFile(String(url.searchParams.get('name') || 'Photo.jpg'), await readRaw(req, 20 * 1024 * 1024));
-        return json(res, 200, { file: path.basename(f), folder: 'Downloads\\Phone Deck' });
+        return json(res, 200, { file: path.basename(f), folder: MAC ? 'Downloads/Phone Deck' : 'Downloads\\Phone Deck' });
       }
       if (p === '/api/mouse' && req.method === 'POST') {
         const b = await readBody(req); traceAdd(ip, 'mouse', JSON.stringify(b)); const n = v => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));
         if (Array.isArray(b.m)) toHelper(`m ${n(b.m[0])} ${n(b.m[1])}`);
-        if (Array.isArray(b.x)) toHelper(`${MAC ? 'm' : 'mx'} ${n(b.x[0])} ${n(b.x[1])}`);   // exact, for touch mode
-        if (Array.isArray(b.p) && !MAC) toHelper(`ma ${Math.max(0, Math.min(16000, Math.round(+b.p[0] || 0)))} ${Math.max(0, Math.min(16000, Math.round(+b.p[1] || 0)))}`);   // to a spot on the main screen, for touch mode
+        if (Array.isArray(b.x)) toHelper(`mx ${n(b.x[0])} ${n(b.x[1])}`);   // exact, for touch mode
+        if (Array.isArray(b.p)) toHelper(`ma ${Math.max(0, Math.min(16000, Math.round(+b.p[0] || 0)))} ${Math.max(0, Math.min(16000, Math.round(+b.p[1] || 0)))}`);   // to a spot on the main screen, for touch mode
         if (/^[lrm]$/.test(b.b || '') && /^[duc]$/.test(b.a || '')) toHelper(`b ${b.b} ${b.a}`);
         if (Array.isArray(b.w)) toHelper(`wh ${n(b.w[0])} ${n(b.w[1])}`);
         return json(res, 200, { ok: true });

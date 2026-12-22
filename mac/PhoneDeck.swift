@@ -34,6 +34,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     item.menu = menu
     startServer()
     refresh()
+    // keys and the pointer need Accessibility: macOS shows its own prompt, and the server restarts once it is allowed
+    if !AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) {
+      Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
+        if AXIsProcessTrusted() { t.invalidate(); self?.restartServer() }
+      }
+    }
     if !UserDefaults.standard.bool(forKey: "welcomed") { UserDefaults.standard.set(true, forKey: "welcomed"); welcome() }
   }
 
@@ -61,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     img?.isTemplate = true
     item.button?.image = img
     item.button?.appearsDisabled = !on
-    statusLine.title = on ? "Phone Deck: running" : "Phone Deck: stopped"
+    statusLine.title = on ? (AXIsProcessTrusted() ? "Phone Deck: running" : "Running, but needs Accessibility permission") : "Phone Deck: stopped"
     toggle.title = on ? "Stop" : "Start"
     restart.isEnabled = on; pair.isEnabled = on
     if #available(macOS 13.0, *) { login.state = SMAppService.mainApp.status == .enabled ? .on : .off } else { login.isHidden = true }
@@ -70,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func welcome() {
     let a = NSAlert()
     a.messageText = "Phone Deck is running"
-    a.informativeText = "It lives in the menu bar (the 2×2 grid icon).\n\n1. Choose “Pair a phone” and scan the QR code with your phone (same Wi‑Fi).\n2. The first time a button sends keys, macOS asks to let Phone Deck control your Mac: allow it in System Settings → Privacy & Security → Accessibility (and Automation).\n3. If macOS asks about incoming network connections, choose Allow."
+    a.informativeText = "It lives in the menu bar (the 2×2 grid icon).\n\n1. Choose “Pair a phone” and scan the QR code with your phone (same Wi‑Fi).\n2. The first time a button sends keys, macOS asks to let Phone Deck control your Mac: allow it in System Settings → Privacy & Security → Accessibility. The trackpad's screen view also asks for Screen Recording.\n3. If macOS asks about incoming network connections, choose Allow."
     a.addButton(withTitle: "Pair a phone"); a.addButton(withTitle: "Later")
     NSApp.activate(ignoringOtherApps: true)
     if a.runModal() == .alertFirstButtonReturn { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.openPair() } }
