@@ -32,6 +32,11 @@ screencapture -x "$T/app.png"
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8777/ && ok "server answers" || no "server"
 pgrep -fl pdinput && ok "native helper runs inside the app" || no "native helper"
 curl -fsS http://127.0.0.1:8777/icons/house.svg | grep -q '<svg' && ok "icons" || no "icons"
+LOG=~/Library/Application\ Support/Phone\ Deck/phone-deck.log; PIN=$(sed -n 's/.*PIN: *\([0-9]*\).*/\1/p' "$LOG" | head -1)
+TOK=$(curl -s -XPOST http://127.0.0.1:8777/api/pair -H 'content-type: application/json' -d "{\"pin\":\"$PIN\",\"name\":\"test\"}" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+curl -s http://127.0.0.1:8777/api/apps -H "x-token: $TOK" > "$T/apps.json"; cut -c1-90 "$T/apps.json"
+grep -q '"app":"Finder".*"icon":"data:' "$T/apps.json" && ok "Home starts with the open apps" || no "Home is empty"
+curl -s http://127.0.0.1:8777/api/config -H "x-token: $TOK" | grep -q '"Everywhere"' && ok "pages after pairing" || no "pages"
 killall -9 "Phone Deck"; sleep 3
 pgrep -fl "Phone Deck.app" && no "leftover processes after a crash" || ok "nothing left after a crash"
 open "$A"; sleep 6; screencapture -x "$T/permission.png"

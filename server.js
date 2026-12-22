@@ -113,6 +113,8 @@ helper.stdout.on('data', d => {
     } else if (line.startsWith('xi ')) {
       let v = {}; try { v = JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8') || '{}'); } catch {}
       const w = xiWaiters.shift(); if (w) w(v);
+    } else if (line.startsWith('ra ')) {
+      try { seedApps(JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8'))); } catch {}
     } else if (line.startsWith('res ')) {
       const w = resWaiters.shift();
       if (w) { const [v, m] = line.slice(4).split(' ').map(Number); w({ value: v, muted: m === 1 }); }
@@ -417,6 +419,16 @@ setInterval(async () => {
     if (info.icon) u.icon = info.icon;
   }
 }, 5000);
+// first day on a Mac: Home starts with the apps that are open now; real use then sorts them
+async function seedApps(names) {
+  for (const name of names) {
+    if (usage[name] || !APP_NAME.test(name) || NOT_APPS.has(name.toLowerCase())) continue;
+    const info = await appInfo(name);
+    usage[name] = { days: { [today()]: 30 }, last: Date.now(), asked: true, path: info.path, desc: info.desc, icon: info.icon };
+    usageDirty = true;
+  }
+}
+if (MAC && Object.keys(usage).length < 6) setTimeout(() => toHelper('ra'), 1500);
 // pinned apps that are open now get their icon right away
 setTimeout(async () => {
   for (const [name, u] of Object.entries(usage)) if (u.pin && !u.icon) {

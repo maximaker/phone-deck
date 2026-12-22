@@ -185,6 +185,10 @@ func handle(_ line: String) {
   case "f": DispatchQueue.main.async { out("fg " + (NSWorkspace.shared.frontmostApplication?.localizedName ?? "")) }
   case "fx": DispatchQueue.main.async { out("fx " + (inTextField() ? "1" : "0")) }
   case "x": let name = p.count > 1 ? unb64(p[1]) : ""; DispatchQueue.main.async { out("xi " + json(appInfo(name))) }
+  case "ra": DispatchQueue.main.async {   // the apps that are open, so Home isn't empty on the first day
+    let names = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap { $0.localizedName }
+    out("ra " + ((try? JSONSerialization.data(withJSONObject: names))?.base64EncodedString() ?? "W10="))
+  }
   case "pos": let h = here(); out("pos \(Int(h.x)) \(Int(h.y))")
   case "ax": out("ax \(AXIsProcessTrusted() ? 1 : 0) \(CGPreflightScreenCaptureAccess() ? 1 : 0)")
   default: break

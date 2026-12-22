@@ -28,7 +28,7 @@ function startFast() {
 }
 startFast();
 const VOLUME_KEYS = /^k (173|174|175)$/;   // these go through the volume code below
-const forFast = line => fast && /^(k|t|m|mx|ma|b|wh|sc|f|fx|x) ?/.test(line) && !VOLUME_KEYS.test(line);
+const forFast = line => fast && /^(k|t|m|mx|ma|b|wh|sc|f|fx|x|ra) ?/.test(line) && !VOLUME_KEYS.test(line);
 
 // Windows VK code -> macOS key code
 const KEY = {
@@ -149,6 +149,7 @@ async function handle(line) {
   if (line === 'r') return out('rec');
   if (line === 'np') return out('np e30=');   // what is playing: not on macOS yet
   if (line === 'fx') return out('fx 0');
+  if (line === 'ra') return out('ra W10=');
   if (line.startsWith('x ')) return out('xi e30=');
   if ((m = line.match(/^(lg|ls|lm) (\S+)(?: (\d+))?$/))) {
     const r = await level(m[1], m[2], m[3]);
