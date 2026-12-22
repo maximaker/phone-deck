@@ -727,7 +727,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/key' && req.method === 'POST') {
         // one key or combo from the phone's keyboard: backspace, enter, tab, ctrl+a ...
-        const b = await readBody(req), combo = String(b.combo || '').toLowerCase();
+        const b = await readBody(req), combo = String(b.combo || '').toLowerCase().replace(/^ctrl(?=\+[cv]$)/, MAC ? 'cmd' : 'ctrl');   // copy and paste are Cmd on a Mac
         if (/^[a-z0-9+]{1,40}$/.test(combo)) { try { toHelper('k ' + parseCombo(combo).join(',')); } catch { return json(res, 400, { error: 'Unknown key' }); } }
         return json(res, 200, { ok: true });
       }

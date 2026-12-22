@@ -47,6 +47,8 @@ async function api(p, body) {
 // ---------- toast ----------
 let toastTimer;
 function toast(msg, undo) {
+  const pad = $('#pad'), home = pad && pad.open ? pad : document.body;   // an open dialog covers the page, so messages go inside it
+  if ($('#toast').parentNode !== home) home.append($('#toast'));
   $('#toastMsg').textContent = msg;
   $('#toastUndo').hidden = !undo;
   $('#toastUndo').onclick = () => { $('#toast').hidden = true; undo(); };
@@ -1763,7 +1765,7 @@ function showScreen(on, remember = true) {
   $('#padShot').hidden = $('#padCursor').hidden = !on;
   pad.tag = 0; pad.at = pad.view = pad.pic = pad.sent = null; pad.k = 0; pad.cur = null; pad.touchedAt = Date.now();
   const seen = Number(localStorage.getItem('pdTouchHint')) || 0;
-  if (on && seen < 4) { localStorage.setItem('pdTouchHint', seen + 1); toast('Drag the picture to look around. Tap to click there, hold to right-click.'); }
+  if (on && seen < 4) { localStorage.setItem('pdTouchHint', seen + 1); toast('Slide to look around, tap to click, hold to right-click'); }
   if (on) { const me = ++shotLoop; nextShot(me); }
 }
 async function nextShot(me) {
@@ -1855,7 +1857,24 @@ function paintPan() {
 }
 $('#padScreen').onclick = () => { haptic(8); showScreen(!shotOn); };
 $('#padX').onclick = () => { shotLoop++; if (pad.dragging) mouse({ b: 'l', a: 'u' }); pad.dragging = false; $('#pad').close(); };
-$('#padL').onclick = () => { haptic(8); pad.touchedAt = Date.now(); mouse({ b: 'l', a: 'c' }); padCheckFocus(); };
+// Select: the next one-finger drag holds the left button down, so it marks text (or moves things). Then it's off again
+function setSelect(on) {
+  pad.selecting = on; $('#padSel').setAttribute('aria-pressed', on); $('#padCopy').classList.remove('hint');
+}
+$('#padSel').onclick = () => {
+  haptic(8); setSelect(!pad.selecting);
+  if (pad.selecting) toast(shotOn ? 'Drag across the text to select it' : 'Put the pointer at the start of the text, then drag');
+};
+$('#pad').addEventListener('close', () => setSelect(false));
+// with the phone's keyboard up, the pad and its tools move into the space above it
+if (window.visualViewport) {
+  const fit = () => {
+    const vv = visualViewport, kb = vv.scale < 1.05 && innerHeight - vv.height > 120;
+    if (kb) $('#pad').style.setProperty('--padH', vv.height + 'px'); else $('#pad').style.removeProperty('--padH');
+    pad.tag = 0;   // a new shape needs a new picture
+  };
+  visualViewport.addEventListener('resize', fit);
+}
 $('#padR').onclick = () => { haptic(8); pad.touchedAt = Date.now(); mouse({ b: 'r', a: 'c' }); };
 function mouse(body) { api('/api/mouse', body).catch(e => toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message)); }
 async function flushPad() {
@@ -1891,7 +1910,7 @@ async function flushPad() {
     if (pad.touches.size === 1) {
       start = Date.now(); moved = 0; maxFingers = 1;
       // a second tap that stays down starts a drag
-      pad.dragArmed = Date.now() - pad.lastTap < 300;
+      pad.dragArmed = pad.selecting || Date.now() - pad.lastTap < 300;
       pad.downX = e.clientX; pad.downY = e.clientY;
       // touch mode: hold still to right-click where the finger is
       if (touchMode() && !pad.dragArmed) {
@@ -1963,6 +1982,7 @@ async function flushPad() {
       // the button lets go only once the pointer has reached the end of the drag
       const up = () => pad.busy ? setTimeout(up, 30) : (flushPad(), mouse({ b: 'l', a: 'u' }));
       flushPad(); up();
+      if (pad.selecting) { setSelect(false); $('#padCopy').classList.add('hint'); }   // next step: copy it
     }
     else if (touchMode() && maxFingers === 1 && !quick && pad.trail.length > 1) {
       // a flick keeps the picture going for a moment, slowing down
@@ -2011,6 +2031,16 @@ async function flushPad() {
     box.style.pointerEvents = 'none';
   };
   btn.onclick = () => { haptic(8); pad.touchedAt = Date.now(); window.padKeyboard(!kbOpen()); };
+  // copy and paste on the PC. In the same queue as the typing, so a paste lands after the words before it
+  for (const [id, key] of [['#padCopy', 'c'], ['#padPaste', 'v']]) {
+    $(id).addEventListener('pointerdown', e => e.preventDefault());   // keeps the phone's keyboard open
+    $(id).addEventListener('mousedown', e => e.preventDefault());
+    $(id).onclick = () => {
+      haptic(8); pad.touchedAt = Date.now(); $('#padCopy').classList.remove('hint');
+      queue = queue.then(() => api('/api/key', { combo: 'ctrl+' + key }))
+        .catch(e => toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message));
+    };
+  }
   box.addEventListener('blur', () => setPressed(false));
   box.addEventListener('input', () => {
     if (box.value === prev) return;

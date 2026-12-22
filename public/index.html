@@ -9,7 +9,7 @@
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
-<link rel="stylesheet" href="/style.css?v=52">
+<link rel="stylesheet" href="/style.css?v=54">
 </head>
 <body>
 <section id="pair" hidden>
@@ -235,20 +235,24 @@
 <input id="dropPick" type="file" multiple hidden>
 
 <dialog id="pad" aria-label="Trackpad">
+  <div class="padTop">
+    <button type="button" id="padX" class="btn"><span class="ic lu" style="--i:url(/icons/chevron-left.svg)"></span><span>Done</span></button>
+    <button type="button" id="padScreen" class="btn" aria-pressed="false"><span class="ic lu" style="--i:url(/icons/monitor.svg)"></span><span>PC screen</span></button>
+  </div>
   <div id="padArea">
     <span id="padCursor" hidden></span>
-    <p>One finger moves and taps. Two fingers scroll, or tap to right-click. Tap twice and hold to drag.</p>
+    <p>Slide to move, tap to click. Two fingers scroll, or tap to right-click.</p>
   </div>
   <div class="padBtns">
-    <button type="button" id="padL" class="btn" aria-label="Left click">Left</button>
-    <button type="button" id="padR" class="btn" aria-label="Right click">Right</button>
-    <button type="button" id="padKb" class="btn" aria-pressed="false" aria-label="Type on the PC">Type</button>
-    <button type="button" id="padScreen" class="btn" aria-pressed="false">Screen</button>
-    <button type="button" id="padX" class="btn ghost">Done</button>
+    <button type="button" id="padSel" class="btn" aria-pressed="false"><span class="ic lu" style="--i:url(/icons/text-select.svg)"></span><span>Select</span></button>
+    <button type="button" id="padCopy" class="btn"><span class="ic lu" style="--i:url(/icons/copy.svg)"></span><span>Copy</span></button>
+    <button type="button" id="padPaste" class="btn"><span class="ic lu" style="--i:url(/icons/clipboard-paste.svg)"></span><span>Paste</span></button>
+    <button type="button" id="padR" class="btn"><span class="ic lu" style="--i:url(/icons/mouse-pointer-click.svg)"></span><span>Right-click</span></button>
+    <button type="button" id="padKb" class="btn" aria-pressed="false"><span class="ic lu" style="--i:url(/icons/keyboard.svg)"></span><span>Type</span></button>
   </div>
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=68"></script>
+<script src="/app.js?v=70"></script>
 </body>
 </html>
