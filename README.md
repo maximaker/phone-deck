@@ -17,7 +17,7 @@ The buttons change to match the app you are using (Chrome, VS Code, Spotify, …
 - **Finds your PC again:** if the PC is off or its address changes, a status card says what to check, and **Find my PC** reconnects by name or by searching your Wi‑Fi, with no re-pairing.
 - **Several PCs** from one phone: switch between them from the top bar.
 - **Private:** works only on your home network, each phone pairs once with a PIN, and you can see and remove paired phones on the PC. The only thing that goes to the internet is a check for new versions on GitHub.
-- **Free and open source.** Windows today; a Mac version is in the repo but still untested.
+- **Free and open source.** Windows today; a Mac version can be built from the repo (early, checked on a cloud Mac).
 
 ## Install (Windows)
 1. Download **PhoneDeckSetup.exe** from the [latest release](https://github.com/maximaker/phone-deck/releases/latest) and run it.
@@ -163,17 +163,21 @@ Windows may also ask once to allow Node on private networks: choose **Allow**.
 
 ## Mac version
 
-The same server and phone page run on macOS: `helper-mac.js` replaces `helper.ps1` and uses tools that come with macOS
-(System Events for keys and typing, `lsappinfo` for the app in front, AppleScript for volume).
-New installs on a Mac start from `config.default.mac.json` (⌘ shortcuts; Chrome is matched as "Google Chrome").
+The same server and phone page run on macOS 12 or newer (Apple silicon and Intel). `mac/pdinput.swift` sends the keys, typing,
+pointer and scrolling and takes the screen view; `helper-mac.js` does the volume. New installs start from
+`config.default.mac.json` (⌘ shortcuts; Chrome is matched as "Google Chrome").
 
-**Build** (on a Mac with Xcode Command Line Tools): `bash mac/build-mac.sh` → `dist-mac/PhoneDeck.dmg`.
-It bundles a universal Node, a small menu bar app (`mac/PhoneDeck.swift`: Pair, Stop/Start, Restart, Start at login,
-log, data folder, Privacy settings, Quit) and keeps your data in `~/Library/Application Support/Phone Deck`.
+**Build:** GitHub Actions builds and checks it on a real Mac at each change (**Actions → Mac app → PhoneDeck-macos-15**).
+On your own Mac with Node and the Xcode Command Line Tools: `bash mac/build-mac.sh` → `dist-mac/PhoneDeck.dmg`.
 
-**First run:** it's ad-hoc signed, not notarized, so right-click the app → **Open** the first time.
-Allow it in **System Settings → Privacy & Security → Accessibility** (and Automation for System Events) so it can send keys,
-and allow incoming network connections.
+**Install:** open the disk image and drag Phone Deck to Applications. It's not notarized by Apple, so the first start is blocked:
+go to **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** (on macOS 14 or older, right-click the app → **Open**).
 
-**Not on Mac yet:** brightness and per-app volume sliders (they show "not available"), and recording a shortcut by pressing it
-(type it instead, e.g. `cmd+shift+t`). The Mac version has not been run on a real Mac yet.
+**Permissions** (System Settings → Privacy & Security): **Accessibility** so it can press keys and move the pointer, and
+**Screen Recording** for the trackpad's screen view. After an update macOS may ask again: remove Phone Deck from the list and add it back.
+
+Your data is in `~/Library/Application Support/Phone Deck`. The menu bar icon has Pair, Stop/Start, Restart, Start at login, log and Quit.
+
+**Not on Mac yet:** brightness, microphone and per-app volume sliders (they show "not available"), the Now playing card, and recording a
+shortcut by pressing it (type it instead, e.g. `cmd+shift+t`).
+
