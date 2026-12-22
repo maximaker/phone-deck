@@ -6,7 +6,7 @@
 Big, colourful shortcut buttons on your phone that press keys on your PC, over your home Wi‑Fi.<br>
 The buttons change to match the app you are using (Chrome, VS Code, Spotify, …).</p>
 
-<p align="center"><a href="https://github.com/maximaker/phone-deck/releases/latest"><b>Download for Windows</b></a> · <a href="https://maximaker.github.io/phone-deck/">Website and demo</a></p>
+<p align="center"><a href="https://github.com/maximaker/phone-deck/releases/latest"><b>Download for Windows</b></a> · <a href="https://github.com/maximaker/phone-deck/releases/tag/mac-beta">Mac beta</a> · <a href="https://maximaker.github.io/phone-deck/">Website and demo</a></p>
 
 - **No app to install on the phone:** open a web page, scan a QR code, done (Android; iPhone browsers work too).
 - **Macros:** chain key combos, typed text, links, pauses, window switching, commands, web calls (Home Assistant, smart lights) and OBS scene/record/stream, built step by step on the phone.
@@ -17,7 +17,7 @@ The buttons change to match the app you are using (Chrome, VS Code, Spotify, …
 - **Finds your PC again:** if the PC is off or its address changes, a status card says what to check, and **Find my PC** reconnects by name or by searching your Wi‑Fi, with no re-pairing.
 - **Several PCs** from one phone: switch between them from the top bar.
 - **Private:** works only on your home network, each phone pairs once with a PIN, and you can see and remove paired phones on the PC. The only thing that goes to the internet is a check for new versions on GitHub.
-- **Free and open source.** Windows today; a Mac version can be built from the repo (early, checked on a cloud Mac).
+- **Free and open source.** Windows today; there is also a [Mac beta](https://github.com/maximaker/phone-deck/releases/tag/mac-beta).
 
 ## Install (Windows)
 1. Download **PhoneDeckSetup.exe** from the [latest release](https://github.com/maximaker/phone-deck/releases/latest) and run it.
@@ -170,7 +170,7 @@ pointer and scrolling and takes the screen view; `helper-mac.js` does the volume
 **Build:** GitHub Actions builds and checks it on a real Mac at each change (**Actions → Mac app → PhoneDeck-macos-15**).
 On your own Mac with Node and the Xcode Command Line Tools: `bash mac/build-mac.sh` → `dist-mac/PhoneDeck.dmg`.
 
-**Install:** open the disk image and drag Phone Deck to Applications. It's not notarized by Apple, so the first start is blocked:
+**Install:** download `PhoneDeck.dmg` from the [Mac beta](https://github.com/maximaker/phone-deck/releases/tag/mac-beta), open it and drag Phone Deck to Applications. It's not notarized by Apple, so the first start is blocked:
 go to **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** (on macOS 14 or older, right-click the app → **Open**).
 
 **Permissions** (System Settings → Privacy & Security): **Accessibility** so it can press keys and move the pointer, and
