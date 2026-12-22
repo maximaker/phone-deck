@@ -149,7 +149,11 @@ func screen(_ w: Int, _ cw: Int, _ ch: Int) {
 // ---------- apps ----------
 func inTextField() -> Bool {
   var el: CFTypeRef?, role: CFTypeRef?
-  guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &el) == .success, let e = el else { return false }
+  // ask the app in front; the system-wide question often goes unanswered
+  guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
+  let front = AXUIElementCreateApplication(pid)
+  AXUIElementSetMessagingTimeout(front, 1)
+  guard AXUIElementCopyAttributeValue(front, kAXFocusedUIElementAttribute as CFString, &el) == .success, let e = el else { return false }
   AXUIElementCopyAttributeValue(e as! AXUIElement, kAXRoleAttribute as CFString, &role)
   return ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role as? String ?? "")
 }
@@ -179,7 +183,7 @@ func handle(_ line: String) {
   case "wh": CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 2, wheel1: Int32(n(1)), wheel2: Int32(n(2)), wheel3: 0)?.post(tap: .cghidEventTap)
   case "sc": let a = n(1), b = n(2), c = n(3); shots.async { screen(a, b, c) }
   case "f": DispatchQueue.main.async { out("fg " + (NSWorkspace.shared.frontmostApplication?.localizedName ?? "")) }
-  case "fx": out("fx " + (inTextField() ? "1" : "0"))
+  case "fx": DispatchQueue.main.async { out("fx " + (inTextField() ? "1" : "0")) }
   case "x": let name = p.count > 1 ? unb64(p[1]) : ""; DispatchQueue.main.async { out("xi " + json(appInfo(name))) }
   case "pos": let h = here(); out("pos \(Int(h.x)) \(Int(h.y))")
   case "ax": out("ax \(AXIsProcessTrusted() ? 1 : 0) \(CGPreflightScreenCaptureAccess() ? 1 : 0)")

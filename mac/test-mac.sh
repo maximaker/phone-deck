@@ -22,7 +22,7 @@ ask "x $(printf Finder | base64)\n" 2 | cut -c1-60
 echo "--- typing"
 open -a TextEdit; sleep 4
 W=$(printf 'Bună, țară! 123' | base64)
-ask "k 91,78\n" 2; ask "t $W\n" 2; ask 'fx\n' 1; screencapture -x "$T/typing.png"
+ask "k 91,78\n" 2; ask "t $W\n" 2; P=$(ask 'fx\n' 2); [ "$P" = "fx 1" ] && ok "sees the text field" || no "text field: $P"; screencapture -x "$T/typing.png"
 ask 'k 91,65\nk 91,67\n' 1; C=$(LC_ALL=en_US.UTF-8 pbpaste); echo "clipboard: $C"; [ "$C" = "Bună, țară! 123" ] && ok "typed, selected and copied" || no "typing"
 killall TextEdit
 
@@ -31,7 +31,11 @@ open "$A"; sleep 8
 screencapture -x "$T/app.png"
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8777/ && ok "server answers" || no "server"
 pgrep -fl pdinput && ok "native helper runs inside the app" || no "native helper"
-cat ~/Library/Application\ Support/Phone\ Deck/phone-deck.log
-osascript -e 'quit app "Phone Deck"' || killall "Phone Deck"; sleep 2
+curl -fsS http://127.0.0.1:8777/icons/house.svg | grep -q '<svg' && ok "icons" || no "icons"
+killall -9 "Phone Deck"; sleep 3
+pgrep -fl "Phone Deck.app" && no "leftover processes after a crash" || ok "nothing left after a crash"
+open "$A"; sleep 6; screencapture -x "$T/permission.png"
+curl -fsS -o /dev/null http://127.0.0.1:8777/ && ok "starts again" || no "starts again"
+osascript -e 'quit app "Phone Deck"'; sleep 3
 pgrep -fl "Phone Deck.app" && no "leftover processes after quit" || ok "quits cleanly"
 exit $bad

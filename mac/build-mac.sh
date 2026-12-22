@@ -25,6 +25,7 @@ echo "App files..."
 cp "$ROOT"/{server.js,remote.js,helper-mac.js,package.json,package-lock.json,config.default.json,config.default.mac.json,library.json,README.md} "$R/app/"
 cp -R "$ROOT/public" "$R/app/"
 (cd "$R/app" && npm install --omit=dev --no-audit --no-fund --silent)
+(cd "$R/app/node_modules/lucide-static" && find . -mindepth 1 -maxdepth 1 ! -name icons ! -name LICENSE ! -name package.json -exec rm -rf {} +)   # only the icons are used
 
 echo "Icons..."
 cp "$ROOT/brand/menubar.png" "$R/menubar.png"; cp "$ROOT/brand/menubar@2x.png" "$R/menubar@2x.png"
@@ -59,6 +60,6 @@ echo "Signing (ad hoc) and making the disk image..."
 codesign --force --sign - --identifier app.phonedeck.input "$R/app/pdinput"
 codesign --force --deep --sign - "$APP"
 mkdir -p "$OUT/dmg"; cp -R "$APP" "$OUT/dmg/"; ln -s /Applications "$OUT/dmg/Applications"
-hdiutil create -volname "Phone Deck" -srcfolder "$OUT/dmg" -ov -format UDZO "$OUT/PhoneDeck.dmg" >/dev/null
+hdiutil create -volname "Phone Deck" -srcfolder "$OUT/dmg" -ov -format ULMO "$OUT/PhoneDeck.dmg" >/dev/null
 rm -rf "$OUT/tmp" "$OUT/dmg"
 echo "Built $OUT/PhoneDeck.dmg"

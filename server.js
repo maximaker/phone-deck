@@ -12,6 +12,8 @@ const DIR = __dirname;
 // Your layout, pairings and toggle states live in DATA: next to the code when run from the
 // repo, or in %APPDATA%\\Phone Deck when installed (the tray sets PHONE_DECK_DATA).
 const DATA = process.env.PHONE_DECK_DATA || DIR;
+// on a Mac, stop when the menu bar app is gone (killed or crashed), so the next start finds the port free
+if (process.platform === 'darwin' && process.env.PHONE_DECK_DATA) setInterval(() => { if (process.ppid === 1) process.exit(0); }, 1000).unref();
 fs.mkdirSync(DATA, { recursive: true });
 const CFG = path.join(DATA, 'config.json');
 const TOK = path.join(DATA, 'tokens.json');

@@ -34,13 +34,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     item.menu = menu
     startServer()
     refresh()
+    if !UserDefaults.standard.bool(forKey: "welcomed") { UserDefaults.standard.set(true, forKey: "welcomed"); welcome() }
     // keys and the pointer need Accessibility: macOS shows its own prompt, and the server restarts once it is allowed
     if !AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) {
       Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
         if AXIsProcessTrusted() { t.invalidate(); self?.restartServer() }
       }
     }
-    if !UserDefaults.standard.bool(forKey: "welcomed") { UserDefaults.standard.set(true, forKey: "welcomed"); welcome() }
   }
 
   func startServer() {
