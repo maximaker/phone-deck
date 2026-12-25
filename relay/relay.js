@@ -36,11 +36,26 @@ function cookieId(req) {
   const m = (req.headers.cookie || '').match(/(?:^|;\s*)pd_pc=([a-f0-9]{32})/);
   return m ? m[1] : null;
 }
-function page(res, status, title, text) {
+// on the "not connected" page: a way over to the phone's other PCs. The list stays on the phone (the app's own
+// storage, same address); this only reads it there.
+const others = id => `<div id=o style="display:grid;gap:8px;margin-top:20px"></div><script>
+try {
+  const all = JSON.parse(localStorage.getItem('pdPCs') || '{}');
+  for (const [pid, p] of Object.entries(all)) {
+    if (!p.away || !p.token || !p.away.startsWith(location.origin + '/to/') || p.away.endsWith('/${id}')) continue;
+    const b = document.createElement('button');
+    b.textContent = 'Switch to ' + p.name;
+    b.style.cssText = 'font:inherit;color:inherit;background:#232831;border:1px solid #39404c;border-radius:12px;padding:12px';
+    b.onclick = () => { localStorage.setItem('pdToken', p.token); localStorage.setItem('pdHello', JSON.stringify({ id: pid, pc: p.name })); location.href = p.away; };
+    document.getElementById('o').append(b);
+  }
+} catch {}
+</script>`;
+function page(res, status, title, text, more = '') {
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
   res.end(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>${title}</title>
 <body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#101318;color:#eef0f3;font:16px/1.5 system-ui,sans-serif">
-<main style="max-width:34ch;padding:24px"><h1 style="font-size:22px;margin:0 0 8px">${title}</h1><p style="margin:0;color:#b9c0ca">${text}</p></main>`);
+<main style="max-width:34ch;padding:24px"><h1 style="font-size:22px;margin:0 0 8px">${title}</h1><p style="margin:0;color:#b9c0ca">${text}</p>${more}</main>`);
 }
 
 const STATIC = { '/manifest.json': 'application/manifest+json', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png', '/icon.svg': 'image/svg+xml' };
@@ -78,7 +93,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       return res.end(JSON.stringify({ error: 'Your PC is not connected to the relay' }));
     }
-    return page(res, 503, 'Your PC isn’t connected', 'Phone Deck on your PC is off, asleep, offline, or “Use away from home” is turned off. Turn it on from the PC’s Phone Deck page, then reload this.');
+    return page(res, 503, 'Your PC isn’t connected', 'Phone Deck on your PC is off, asleep, offline, or “Use away from home” is turned off. Turn it on from the PC’s Phone Deck page, then reload this.', others(id));
   }
   if (pc.pending.size > 64) { res.writeHead(429); return res.end('Too many requests'); }
 

@@ -131,6 +131,8 @@ button on the "can't reach your PC" card) opens the deck from anywhere, and **Ba
 - The relay stores no traffic and no tokens; it passes requests to the PC and the answers back over HTTPS.
   It does carry the app's page to the phone, so you trust it the way you'd trust any remote-desktop service.
   Turn the switch off and phones can reach the PC only on your Wi‑Fi again.
+- **Several PCs** work away from home too: turn it on for each PC and open each once on your Wi‑Fi, then switch
+  from the top bar as usual.
 - Over the relay the address is HTTPS, so the browser can **install Phone Deck as an app** (menu → Install app).
 - **Want no relay in the middle?** Use [Tailscale](https://tailscale.com) (free for personal use) instead:
   install it on the PC and the phone, sign in to the same account on both, and open

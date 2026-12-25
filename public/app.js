@@ -72,7 +72,7 @@ function showConsole(on, remember = true) {
 function closeConsole() { showConsole(false); render(); wake(); }
 
 // ---------- pairing ----------
-function showPair() { showConsole(false, false); if (es) es.close(); $('#deck').hidden = true; $('#pair').hidden = false; $('#pin').focus(); }
+function showPair() { showConsole(false, false); if (es) es.close(); $('#deck').hidden = true; $('#pair').hidden = false; $('#pairSwitch').hidden = Object.keys(pcs()).filter(id => !hello || id !== hello.id).length < 1; $('#pin').focus(); }
 $('#pairForm').onsubmit = async e => {
   e.preventDefault();
   $('#pairErr').textContent = '';
@@ -197,11 +197,22 @@ function rememberPC() {
   localStorage.setItem('pdPCs', JSON.stringify(all));
   $('#pcSwitch').hidden = Object.keys(all).length < 2;
 }
-function switchPC(id, base) {
+async function switchPC(id, base) {
   const all = pcs();
+  const over = viaRelay();
+  if (over && all[id]) {
+    // away from home the other PC's Wi-Fi address leads nowhere: use its internet link
+    if (all[id].away) base = all[id].away;
+    else {
+      const r = await fetch('/relay/near', { cache: 'no-store' }).then(r => r.json()).catch(() => ({}));
+      if (!r.near) return toast(`Open ${all[id].name} once on your home Wi‑Fi, with “Use away from home” on, to reach it from here`);
+    }
+  }
   const keep = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('pd')) keep[k] = localStorage.getItem(k); }
   delete keep.pdHello; delete keep.pdPinned; delete keep.pdNameAsked;
   keep.pdToken = (all[id] && all[id].token) || '';
+  // PCs on the relay share one address, so one storage: say which PC this is now, or the old one's details stay
+  if (over && all[id]) keep.pdHello = JSON.stringify({ id, pc: all[id].name });
   location.href = base + '/#carry=' + encodeURIComponent(JSON.stringify(keep));
 }
 // any Phone Deck on this Wi-Fi (not only ours): used by "Find other PCs"
@@ -1442,7 +1453,7 @@ document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
 });
 $('#setHaptic').onchange = e => { settings.haptic = e.target.checked; localStorage.setItem('pdHaptic', e.target.checked ? '1' : '0'); haptic(15); };
 $('#setWake').onchange = e => { settings.wake = e.target.checked; localStorage.setItem('pdWake', e.target.checked ? '1' : '0'); keepAwake(settings.wake); };
-$('#pcSwitch').onclick = () => { drawPCs(); $('#settings').showModal(); $('#pcList').scrollIntoView({ block: 'center' }); };
+$('#pcSwitch').onclick = $('#pairSwitch').onclick = () => { drawPCs(); $('#settings').showModal(); $('#pcList').scrollIntoView({ block: 'center' }); };
 new MutationObserver(() => { if ($('#settings').open) drawPCs(); }).observe($('#settings'), { attributes: true, attributeFilter: ['open'] });
 $('#setUnpair').onclick = () => {
   if (!confirm('Unpair this phone? You will need a new PIN from the PC.')) return;
