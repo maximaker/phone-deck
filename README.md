@@ -24,7 +24,7 @@ The buttons change to match the app you are using (Chrome, VS Code, Spotify, …
 ## Install (Windows)
 1. Download **PhoneDeckSetup.exe** from the [latest release](https://github.com/maximaker/phone-deck/releases/latest) and run it.
    It is not code-signed, so Windows may say "Windows protected your PC": choose **More info → Run anyway**.
-2. The pairing page opens. Scan the QR code with your phone (same Wi‑Fi) and type the PIN.
+2. Click **Install**. When the QR code shows, scan it with your phone (same Wi‑Fi) and type the PIN.
 3. If Windows asks to allow it on your network, choose **Allow** (private networks).
 
 Phone Deck then lives in the tray by the clock: right-click it to pair another phone, stop, restart or quit.
@@ -159,12 +159,14 @@ To start it by hand, run `start-hidden.vbs`.
 
 ## Installer (to share it)
 
-`installer\build.ps1` builds `dist\PhoneDeckSetup.exe` (about 41 MB) with IExpress, which comes with Windows.
+`installer\build.ps1` builds `dist\PhoneDeckSetup.exe` (about 40 MB): one small window ([`Setup.cs`](installer/Setup.cs)), compiled with the C# compiler that comes with Windows.
 It bundles Node, so the other PC needs nothing else. The installer:
 - installs for the current user in `%LOCALAPPDATA%\Programs\Phone Deck` (no admin)
 - adds Start menu and Start with Windows shortcuts and an Apps & features entry (uninstall asks whether to keep your buttons)
 - keeps layout, pairings and logs in `%APPDATA%\Phone Deck`, starting from `config.default.json`
-- starts the tray icon and opens the pairing page
+- starts the tray icon and shows the QR code and PIN to pair a phone, right in the installer
+- unpacks the new version before it stops the old one, so a failed update leaves what you had
+- `PhoneDeckSetup.exe /quiet` installs without a window
 
 It is not code-signed: SmartScreen shows "Windows protected your PC". Choose **More info → Run anyway**.
 [SIGNING.md](SIGNING.md) lists the ways to sign it, including a free one for open-source projects.

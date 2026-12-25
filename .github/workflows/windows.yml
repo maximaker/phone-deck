@@ -27,8 +27,8 @@ jobs:
         timeout-minutes: 10
         run: ./installer/test.ps1
       - uses: actions/upload-artifact@v4
-        if: failure()
-        with: { name: screen, path: dist/screen.png }
+        if: always()
+        with: { name: screens, path: dist/shots }
       - uses: actions/upload-artifact@v4
         with: { name: PhoneDeckSetup, path: dist/PhoneDeckSetup.exe, if-no-files-found: error }
   draft:
