@@ -1,5 +1,7 @@
 # Runs from PhoneDeckSetup.exe: installs Phone Deck for the current user (no admin needed).
 $ErrorActionPreference = 'Stop'
+# started from PowerShell 7, this would inherit its modules, which don't work in Windows PowerShell (unzipping fails)
+$env:PSModulePath = "$PSHOME\Modules;" + [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
 Add-Type -AssemblyName System.Windows.Forms
 $app = Join-Path $env:LOCALAPPDATA 'Programs\Phone Deck'
 try {
