@@ -1,5 +1,5 @@
 # Builds PhoneDeckSetup.exe on Windows, installs it there and checks that it runs, and keeps the installer.
-# On a version tag (v1.8.0) it also makes a draft release with the installer; add the notes and publish it by hand.
+# On a version tag (v1.8.0) without a release it also makes a draft one with the installer; add the notes and publish it by hand.
 name: Windows installer
 on:
   workflow_dispatch:
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { name: PhoneDeckSetup }
-      - run: gh release create "$GITHUB_REF_NAME" PhoneDeckSetup.exe --draft --verify-tag --title "Phone Deck ${GITHUB_REF_NAME#v}" --notes "Notes to come."
+      - run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" PhoneDeckSetup.exe --draft --verify-tag --title "Phone Deck ${GITHUB_REF_NAME#v}" --notes "Notes to come."
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
