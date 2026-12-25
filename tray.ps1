@@ -35,6 +35,27 @@ function Stop-Deck {
   }
 }
 
+# If the server stops by itself (a crash), start it again. Stop and Quit are respected.
+# The wait doubles while it keeps failing, up to 5 minutes, and resets once it has run for 10 minutes.
+$script:want = $true; $script:down = 0; $script:tries = 0; $script:next = Get-Date; $script:began = Get-Date
+function Watch-Deck {
+  if (-not $script:want) { return }
+  $now = Get-Date
+  if (Test-Running) {
+    $script:down = 0
+    if ($script:tries -and ($now - $script:began).TotalMinutes -ge 10) { $script:tries = 0 }
+    return
+  }
+  $script:down++
+  if ($script:down -lt 2 -or $now -lt $script:next) { return }   # down on two checks in a row, not just busy starting
+  # starting clears the log files, so keep why it stopped
+  $why = (Get-Content (Join-Path $data 'phone-deck-errors.log') -Tail 20) -join "`r`n"
+  Add-Content (Join-Path $data 'phone-deck-restarts.log') ("{0:yyyy-MM-dd HH:mm:ss}  stopped by itself, started again`r`n{1}" -f $now, $why)
+  Start-Deck
+  $script:tries++; $script:down = 0; $script:began = $now
+  $script:next = $now.AddSeconds([Math]::Min(300, 5 * [Math]::Pow(2, $script:tries)))
+}
+
 # icon: the Phone Deck logo, in colour when running, grey when stopped
 $small = [Windows.Forms.SystemInformation]::SmallIconSize
 $iconOn  = New-Object Drawing.Icon ((Join-Path $dir 'brand\tray-on.ico'), $small)
@@ -68,8 +89,8 @@ function Update-State {
 
 $open.add_Click({ Start-Process $url })
 $tray.add_MouseDoubleClick({ if (Test-Running) { Start-Process $url } })
-$toggle.add_Click({ if (Test-Running) { Stop-Deck } else { Start-Deck }; Start-Sleep -Milliseconds 1200; Update-State })
-$restart.add_Click({ Stop-Deck; Start-Sleep -Milliseconds 600; Start-Deck; Start-Sleep -Milliseconds 1500; Update-State
+$toggle.add_Click({ if (Test-Running) { $script:want = $false; Stop-Deck } else { $script:want = $true; $script:tries = 0; $script:next = Get-Date; Start-Deck }; Start-Sleep -Milliseconds 1200; Update-State })
+$restart.add_Click({ $script:want = $true; Stop-Deck; Start-Sleep -Milliseconds 600; Start-Deck; Start-Sleep -Milliseconds 1500; Update-State
   $tray.ShowBalloonTip(2000, 'Phone Deck', 'Restarted. Reload the page on your phone.', 'Info') })
 $auto.add_Click({
   if (Test-Path $lnk) { Remove-Item $lnk } else { & (Join-Path $dir 'install-startup.ps1') -NoStart | Out-Null }
@@ -77,7 +98,7 @@ $auto.add_Click({
 })
 $log.add_Click({ Start-Process notepad.exe $logFile })
 $folder.add_Click({ Start-Process explorer.exe $data })
-$quit.add_Click({ Stop-Deck; $tray.Visible = $false; [Windows.Forms.Application]::Exit() })
+$quit.add_Click({ $script:want = $false; Stop-Deck; $tray.Visible = $false; [Windows.Forms.Application]::Exit() })
 
 # new version check: the server asks GitHub; the tray offers it once per version
 $script:ticks = 0; $script:told = ''; $script:upd = $null
@@ -106,6 +127,7 @@ $update.add_Click({
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 4000
 $timer.add_Tick({
+  Watch-Deck
   Update-State
   $script:ticks++
   if ($script:ticks -eq 10 -or $script:ticks % 2700 -eq 0) { Check-Update }   # 40 s after start, then every 3 hours

@@ -15,3 +15,4 @@ phone-deck-errors.log
 usage.json
 relay/data/
 remote.json
+phone-deck-restarts.log
