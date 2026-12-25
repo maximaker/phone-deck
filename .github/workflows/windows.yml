@@ -1,0 +1,43 @@
+# Builds PhoneDeckSetup.exe on Windows, installs it there and checks that it runs, and keeps the installer.
+# On a version tag (v1.8.0) it also makes a draft release with the installer; add the notes and publish it by hand.
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['installer/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tag matches the version
+        if: github.ref_type == 'tag'
+        run: if ("v$((Get-Content package.json -Raw | ConvertFrom-Json).version)" -ne $env:GITHUB_REF_NAME) { throw 'The tag and package.json differ' }
+      - name: Build
+        timeout-minutes: 8
+        run: ./installer/build.ps1
+      - name: Install and check
+        timeout-minutes: 5
+        run: ./installer/test.ps1
+      - uses: actions/upload-artifact@v4
+        with: { name: PhoneDeckSetup, path: dist/PhoneDeckSetup.exe, if-no-files-found: error }
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: PhoneDeckSetup }
+      - run: gh release create "$GITHUB_REF_NAME" PhoneDeckSetup.exe --draft --verify-tag --title "Phone Deck ${GITHUB_REF_NAME#v}" --notes "Notes to come."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
