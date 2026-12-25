@@ -16,6 +16,7 @@ const settings = {
   wake: localStorage.getItem('pdWake') === '1',
   haptic: localStorage.getItem('pdHaptic') !== '0',
   fade: localStorage.getItem('pdFade') !== '0',
+  meet: localStorage.getItem('pdMeet') !== '0',
   labels: localStorage.getItem('pdLabels') !== '0',
 };
 
@@ -46,11 +47,11 @@ async function api(p, body) {
 
 // ---------- toast ----------
 let toastTimer;
-function toast(msg, undo) {
+function toast(msg, undo, action = 'Undo') {
   const pad = $('#pad'), home = pad && pad.open ? pad : document.body;   // an open dialog covers the page, so messages go inside it
   if ($('#toast').parentNode !== home) home.append($('#toast'));
   $('#toastMsg').textContent = msg;
-  $('#toastUndo').hidden = !undo;
+  $('#toastUndo').hidden = !undo; $('#toastUndo').textContent = action;
   $('#toastUndo').onclick = () => { $('#toast').hidden = true; undo(); };
   $('#toast').hidden = false;
   clearTimeout(toastTimer);
@@ -113,6 +114,8 @@ function listen() {
     setOnline(true);
     const was = live && live.app;
     live = JSON.parse(ev.data);
+    if (live.awake) live.awake.end = live.awake.left ? Date.now() + live.awake.left * 1000 : 0;
+    followCall();
     showNote(live.note);
     if (was && live.app && was !== live.app) tourSaw('switch');
     if (!editing && !anyDialogOpen()) { try { cfg = await api('/api/config'); } catch {} }
@@ -434,7 +437,8 @@ function homePage() {
     { id: 'clip-get', label: 'Get PC clipboard', icon: 'clipboard-copy', color: 'blue', fn: 'clipGet' },
     { id: 'drop', label: 'Send a photo', icon: 'image-up', color: 'green', fn: 'drop' },
   ] });
-  if (homeApps && homeTools.length) buttons.push({ id: 'pc-tools', label: 'PC', icon: 'power', color: 'slate', folder: true, buttons: homeTools.map((t, i) => ({ id: 'tool' + i, ...t })) });
+  if (homeApps && homeTools.length) buttons.push({ id: 'pc-tools', label: 'PC', icon: 'power', color: 'slate', folder: true, buttons: [
+    { id: 'pc-stats', label: 'PC stats', kind: 'status', source: 'stats', color: 'slate' }, { id: 'pc-awake', label: 'Keep awake', kind: 'status', source: 'awake', color: 'slate' }].concat(homeTools.map((t, i) => ({ id: 'tool' + i, ...t }))) });
   return { id: HOME, name: 'Home', buttons };
 }
 async function loadHome(force) {
@@ -459,7 +463,29 @@ async function hideFromHome(b) {
   if (!confirm(`Take ${b.label} off Home?`)) return;
   try { await api('/api/apps/hide', { app: b.launch }); await loadHome(true); render(); } catch (e) { toast(e.message); }
 }
+// ---------- meeting mode: while a call is on, a page with one big microphone key and the app's own keys ----------
+const CALL = '__call';
+let callSeen = 0, callFrom = HOME;
+function callPage() {
+  const c = live.call;
+  return { id: CALL, name: `${c.name} call`, buttons: [
+    { id: 'call-mic', label: 'Microphone', kind: 'status', source: 'mic', color: 'slate', size: dims().cols > 2 ? '3x2' : '2x2' },
+    // the app has a mute of its own, which can't be read: say whose it is, so it isn't taken for the big key
+    ...c.buttons.map((b, i) => ({ id: 'call' + i, ...b, call: true, ...(/^mute$/i.test(b.label) ? { label: `Mute in ${c.name.replace('Google ', '')}`, color: 'slate' } : {}) })),
+  ] };
+}
+function followCall() {
+  const c = live.call;
+  if (c && c.at !== callSeen) {
+    callSeen = c.at;
+    if (!settings.meet || editing || anyDialogOpen() || $('#console')) return;
+    if (pinned !== CALL) callFrom = pinned;
+    pinned = CALL; path = []; enterDir = 'in';
+    $('#clock').hidden = true; wake();
+  } else if (!c && pinned === CALL) { pinned = callFrom; path = []; enterDir = 'out'; }
+}
 function currentPage() {
+  if (pinned === CALL) { if (live.call) return callPage(); pinned = callFrom; }
   if (pinned === HOME) { loadHome(); return homePage(); }
   const id = pinned || live.page;
   return cfg.pages.find(p => p.id === id) || cfg.pages[0];
@@ -487,7 +513,7 @@ async function saveCfg() {
 // ---------- render ----------
 function renderStatus() {
   const pinnedPage = pinned && cfg.pages.find(p => p.id === pinned);
-  $('#appName').textContent = pinned === HOME ? 'Home' : pinnedPage ? `Pinned: ${pinnedPage.name}` : (live.app ? `In front: ${live.app}` : 'Connecting…');
+  $('#appName').textContent = pinned === HOME ? 'Home' : pinned === CALL ? `In a ${live.call ? live.call.name : ''} call` : pinnedPage ? `Pinned: ${pinnedPage.name}` : (live.app ? `In front: ${live.app}` : 'Connecting…');
 }
 
 function renderTabs(page) {
@@ -501,6 +527,7 @@ function renderTabs(page) {
     return b;
   };
   mk('Home', pinned === HOME ? 'on' : '', () => { pin(HOME); loadHome(true); });
+  if (live.call) mk('Call', pinned === CALL ? 'on' : '', () => { if (pinned !== CALL) callFrom = pinned; pinned = CALL; path = []; render(); });
   mk('Auto', pinned ? '' : 'on', () => { pinned = null; localStorage.removeItem('pdPinned'); path = []; render(); });
   mk('Console', '', () => showConsole(true));
   for (const p of cfg.pages) {
@@ -561,8 +588,8 @@ function render() {
     return [Math.min(w || 1, cols), Math.min(h || 1, rows)];
   };
   const items = list.map((b, i) => ({ b, i, wide: b.kind === 'slider' || b.kind === 'dial' }));
-  const isHome = page.id === HOME;
-  if (editing && !isHome) items.push({ add: true });
+  const isHome = page.id === HOME, isFixed = isHome || page.id === CALL;   // pages the deck makes itself can't be edited
+  if (editing && !isFixed) items.push({ add: true });
   const screens = [];
   let cur, occ;
   const fits = (r, c, w, h) => { if (r + h > rows || c + w > cols) return false; for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (occ[y][x]) return false; return true; };
@@ -617,7 +644,7 @@ function render() {
     if (b.kind === 'dial') { grid.append(dialTile(b, list, i)); continue; }
     const t = b.kind === 'status' ? statusTile(b) : tile(b);
     t.dataset.i = i;
-    if (editing) {
+    if (editing && !isFixed) {
       const rz = document.createElement('button');
       rz.className = 'rz'; rz.setAttribute('aria-label', 'Change size');
       rz.addEventListener('pointerdown', e => e.stopPropagation());
@@ -632,14 +659,14 @@ function render() {
     }
     bindPress(t, {
       onTap: () => {
-        if (editing && !isHome) return openEditor(list, i);
+        if (editing && !isFixed) return openEditor(list, i);
         if (b.folder) { haptic(10); enterDir = 'in'; path.push(i); render(); return; }
         if (b.kind === 'toggle') return pressToggle(t, b);
         if (b.kind === 'status') return pressStatus(t, b);
         press(t, b, page);
       },
-      onLong: editing || isHome ? null : () => openEditor(list, i),
-      drag: editing ? { list, i } : null,
+      onLong: editing || isFixed ? null : () => openEditor(list, i),
+      drag: editing && !isFixed ? { list, i } : null,
     });
     grid.append(t);
   }
@@ -843,6 +870,21 @@ function statusText(b) {
     if (!left) return { big: '0:00', small: 'Done · tap to reset', done: true };
     return { big: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, small: 'Tap to stop' };
   }
+  if (b.source === 'pomodoro') return pomoText(b);
+  if (b.source === 'awake') {
+    const a = live.awake;
+    if (!a) return { big: 'Off', small: b.minutes ? `Keep awake · ${mins2(b.minutes)}` : 'Keep awake' };
+    return { big: a.end ? mins2(Math.max(1, Math.ceil((a.end - Date.now()) / 60000))) : 'Awake', small: a.end ? 'Awake for' : 'Until you tap', on: true };
+  }
+  if (b.source === 'stats') {
+    const s = stats;
+    if (!s) return { big: '…', small: 'PC stats', idle: true };
+    if (b.show === 'mem') return { big: s.mem + '%', small: `${gb(s.memUsed)} of ${gb(s.memAll)} GB`, hot: s.mem >= 90 };
+    if (b.show === 'net') return { big: '↓ ' + rate(s.down), small: '↑ ' + rate(s.up) };
+    if (b.show === 'batt') return s.batt < 0 ? { big: 'None', small: 'No battery', idle: true } : { big: s.batt + '%', small: s.ac ? 'Plugged in' : 'On battery', hot: s.batt <= 15 && !s.ac };
+    if (b.show === 'cpu') return { big: s.cpu + '%', small: 'Processor', hot: s.cpu >= 90 };
+    return { rows: [['CPU', s.cpu + '%', s.cpu, s.cpu >= 90], ['Mem', s.mem + '%', s.mem, s.mem >= 90], ['Net', '↓' + rate(s.down)], ...(s.batt < 0 ? [] : [['Batt', s.batt + '%', s.batt, s.batt <= 15 && !s.ac]])] };
+  }
   if (b.source === 'nowplaying') {
     const np = st.np || {};
     if (!np.title) return { big: 'Nothing on', small: 'Tap to play', idle: true };
@@ -851,16 +893,71 @@ function statusText(b) {
   if (b.source === 'mic') {
     const m = st.mic;
     if (!m || m.level < 0) return { big: 'Mic', small: '…', idle: true };
-    return { big: m.muted ? 'Muted' : 'Live', small: 'Microphone', on: !m.muted };
+    return { big: m.muted ? 'Muted' : 'Live', small: 'Microphone', on: !m.muted, live: !m.muted && !!live.call };
   }
   return { big: '', small: '' };
 }
+const mins2 = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) : ''}` : `${m} min`;
+const gb = n => (n / 2 ** 30).toFixed(n >= 100 * 2 ** 30 ? 0 : 1);
+const rate = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + ' MB/s' : Math.round(n / 1e3) + ' KB/s';
+
+// PC stats: asked for only while a tile with them is on screen
+let stats = null, statsBusy = false;
+async function readStats() {
+  if (statsBusy || document.hidden || !token || conn.online === false || !document.querySelector('.tile.live[data-src=stats]')) return;
+  statsBusy = true;
+  try { stats = await api('/api/stats'); document.querySelectorAll('.tile.live[data-src=stats]').forEach(paintStatus); } catch {} finally { statsBusy = false; }
+}
+setInterval(readStats, 2000);
+
+// Pomodoro: four rounds of work and a break, the last break three times as long, then it stops.
+// Kept as a start time on this phone, so it is right again after the phone was locked.
+const pomos = JSON.parse(localStorage.getItem('pdPomos') || '{}');   // label -> { start, work, rest, paused? }
+const savePomos = () => localStorage.setItem('pdPomos', JSON.stringify(pomos));
+const clock2 = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function pomoAt(p) {
+  let t = Math.max(0, Math.round(((p.paused || Date.now()) - p.start) / 1000));
+  for (let i = 0; i < 8; i++) {
+    const work = i % 2 === 0, len = 60 * (work ? p.work : i === 7 ? p.rest * 3 : p.rest);
+    if (t < len) return { i, work, round: (i >> 1) + 1, left: len - t };
+    t -= len;
+  }
+  return { i: 8, done: true };
+}
+function pomoText(b) {
+  const p = pomos[b.label];
+  if (!p) return { big: clock2((Number(b.minutes) || 25) * 60), small: 'Tap to focus' };
+  const a = pomoAt(p);
+  if (a.done) return { big: 'Done', small: '4 rounds · tap to reset', done: true };
+  return { big: clock2(a.left), small: p.paused ? 'Paused' : a.work ? `Focus ${a.round} of 4` : a.i === 7 ? 'Long break' : 'Break', rest: !a.work, idle: !!p.paused };
+}
+function pressPomo(b) {
+  const p = pomos[b.label];
+  if (!p) pomos[b.label] = { start: Date.now(), work: Number(b.minutes) || 25, rest: Number(b.rest) || 5 };
+  else if (pomoAt(p).done) delete pomos[b.label];
+  else if (p.paused) { p.start += Date.now() - p.paused; delete p.paused; }
+  else { p.paused = Date.now(); toast('Paused. Tap again to go on.', () => { delete pomos[b.label]; savePomos(); render(); }, 'Reset'); }
+  savePomos();
+}
+// say when a round ends, whichever page is showing
+const pomoWas = {};
+setInterval(() => {
+  for (const [label, p] of Object.entries(pomos)) {
+    const a = pomoAt(p), was = pomoWas[label]; pomoWas[label] = { i: a.i, at: Date.now() };
+    if (!was || was.i === a.i || p.paused || Date.now() - was.at > 60000) continue;   // the phone was asleep: old news
+    haptic([200, 100, 200, 100, 200]);
+    toast(a.done ? 'Four rounds done. Well earned.' : a.work ? `Back to it: round ${a.round} of 4` : a.i === 7 ? `Long break: ${p.rest * 3} min` : `Break: ${p.rest} min`);
+  }
+}, 1000);
+
 function statusTile(b) {
   const t = document.createElement('button');
   t.className = 'tile live ' + (b.color || 'slate') + ' src-' + b.source;
   t.dataset.src = b.source;
   t.innerHTML = '<span class="ic"></span><span class="lv"><b></b><small></small></span>';
-  setIcon(t.querySelector('.ic'), b.icon, { clock: 'clock', timer: 'timer', nowplaying: 'music', mic: 'mic' }[b.source] || 'circle');
+  setIcon(t.querySelector('.ic'), b.icon, { clock: 'clock', timer: 'timer', pomodoro: 'brain', nowplaying: 'music', mic: 'mic', awake: 'coffee', stats: { mem: 'memory-stick', net: 'arrow-down-up', batt: 'battery-medium' }[b.show] || 'cpu' }[b.source] || 'circle');
+  if (b.source === 'stats' && (!b.show || b.show === 'all')) t.classList.add('multi');
+  if (b.id === 'call-mic') t.classList.add('callmic');
   t.setAttribute('aria-label', b.label);
   t._b = b;
   paintStatus(t);
@@ -868,12 +965,32 @@ function statusTile(b) {
 }
 function paintStatus(t) {
   const v = statusText(t._b);
+  if (v.rows) {
+    const lv = t.querySelector('.lv');
+    lv.innerHTML = '';
+    for (const [name, text, pct, hot] of v.rows) {
+      const row = document.createElement('span'); row.className = 'st' + (hot ? ' hot' : '');
+      row.append(Object.assign(document.createElement('i'), { textContent: name }), Object.assign(document.createElement('em'), { textContent: text }));
+      if (pct !== undefined) { const bar = document.createElement('u'); bar.style.setProperty('--p', pct + '%'); row.append(bar); }
+      lv.append(row);
+    }
+    t.classList.remove('idle');
+    return;
+  }
+  if (!t.querySelector('.lv b')) t.querySelector('.lv').innerHTML = '<b></b><small></small>';
   t.querySelector('b').textContent = v.big;
   t.querySelector('small').textContent = v.small;
   t.classList.toggle('idle', !!v.idle);
   t.classList.toggle('done', !!v.done);
   t.classList.toggle('on', !!v.on);
-  if (t._b.source === 'mic') t.classList.toggle('muted', !v.on && !v.idle);
+  t.classList.toggle('hot', !!v.hot);
+  t.classList.toggle('rest', !!v.rest);
+  if (t._b.source === 'mic') {
+    // red while people can hear you; muted is the calm one
+    t.classList.toggle('muted', !v.on && !v.idle); t.classList.toggle('hearing', !!v.live);
+    if (!t._b.icon) setIcon(t.querySelector('.ic'), v.on || v.idle ? 'mic' : 'mic-off');
+    t.setAttribute('aria-label', `Microphone, ${v.big}`);
+  }
 }
 setInterval(() => document.querySelectorAll('.tile.live').forEach(t => {
   const was = t.classList.contains('done');
@@ -886,6 +1003,14 @@ async function pressStatus(t, b) {
   if (b.source === 'timer') {
     if (timers[b.label]) delete timers[b.label]; else timers[b.label] = Date.now() + (Number(b.minutes) || 5) * 60000;
     localStorage.setItem('pdTimers', JSON.stringify(timers));
+  } else if (b.source === 'pomodoro') pressPomo(b);
+  else if (b.source === 'stats') {
+    try { await api('/api/monitor', {}); } catch (e) { toast(e.message); }
+  } else if (b.source === 'awake') {
+    try {
+      const r = await api('/api/awake', { on: !live.awake, minutes: b.minutes || 0 });
+      live.awake = r.awake; if (r.awake) r.awake.end = r.awake.left ? Date.now() + r.awake.left * 1000 : 0;
+    } catch (e) { toast(e.message); }
   } else if (b.source === 'nowplaying') {
     try { await api('/api/press', { do: 'playpause' }); } catch (e) { toast(e.message); }
   } else if (b.source === 'mic') {
@@ -903,7 +1028,7 @@ async function press(t, b, page) {
   const parents = path.map((_, k) => listAt(page, path.slice(0, k))[path[k]]);
   if (parents.some(f => f.autoBack)) { path = []; setTimeout(render, 180); }
   try {
-    await api('/api/press', { do: b.do });
+    await api('/api/press', { do: b.do, call: b.call });
     // the PC has done it: a small tick on the tile, and a double pulse when a whole macro finished
     if (String(b.do).includes(';')) haptic([8, 60, 8]);
     t.classList.remove('ok'); void t.offsetWidth; t.classList.add('ok');
@@ -1062,7 +1187,11 @@ function showKind() {
   $('#folderBox').hidden = k !== 'folder';
   $('#sliderBox').hidden = k !== 'slider';
   $('#statusBox').hidden = k !== 'status';
-  $('#timerRow').hidden = k !== 'status' || $('#edSource').value !== 'timer';
+  const src = $('#edSource').value;
+  $('#timerRow').hidden = k !== 'status' || (src !== 'timer' && src !== 'pomodoro');
+  $('#restRow').hidden = k !== 'status' || src !== 'pomodoro';
+  $('#awakeRow').hidden = k !== 'status' || src !== 'awake';
+  $('#showRow').hidden = k !== 'status' || src !== 'stats';
   $('#dialBox').hidden = k !== 'dial';
   $('#sizeBox').hidden = k === 'slider' || k === 'dial';
   $('#edDo').required = k === 'button' || k === 'toggle';
@@ -1073,7 +1202,7 @@ function showKind() {
     toggle: 'Remembers on/off and lights up when on. Can send different keys to turn on and off.',
     slider: 'A full-width slider. Tap its icon to mute.',
     dial: 'A full-width strip: drag left or right, each notch sends a key. Good for zoom, scrolling, seeking, undo/redo.',
-    status: 'Shows something live: the time, a countdown, what is playing, or whether your mic is muted.',
+    status: 'Shows something live: the time, a countdown, how busy the PC is, what is playing, or whether your mic is muted.',
   }[k];
   showTarget();
 }
@@ -1088,7 +1217,8 @@ $('#edTarget').onchange = showTarget;
 $('#edSource').onchange = () => {
   showKind();
   // a sensible label and icon when they are still empty
-  const d = { clock: ['Time', 'clock'], timer: ['Timer', 'timer'], nowplaying: ['Now playing', 'music'], mic: ['Mic', 'mic'] }[$('#edSource').value];
+  const d = { clock: ['Time', 'clock'], timer: ['Timer', 'timer'], pomodoro: ['Focus', 'brain'], nowplaying: ['Now playing', 'music'], mic: ['Mic', ''], stats: ['PC stats', ''], awake: ['Keep awake', 'coffee'] }[$('#edSource').value];
+  if ($('#edSource').value === 'pomodoro') $('#edMinutes').value = 25; else if ($('#edSource').value === 'timer') $('#edMinutes').value = 5;
   if (!$('#edLabel').value.trim()) $('#edLabel').value = d[0];
   if (!$('#edIcon').value.trim()) { $('#edIcon').value = d[1]; $('#edIcon').dispatchEvent(new Event('input')); }
 };
@@ -1120,7 +1250,8 @@ function openEditor(list, index) {
   $('#edTarget').value = tg.startsWith('app:') ? 'app' : tg;
   $('#edApp').value = tg.startsWith('app:') ? tg.slice(4) : '';
   $('#edLeft').value = b.left || ''; $('#edRight').value = b.right || '';
-  $('#edSource').value = b.source || 'clock'; $('#edMinutes').value = b.minutes || 5;
+  $('#edSource').value = b.source || 'clock'; $('#edMinutes').value = b.minutes || (b.source === 'pomodoro' ? 25 : 5);
+  $('#edRest').value = b.rest || 5; $('#edAwake').value = b.source === 'awake' ? String(b.minutes || 0) : '0'; $('#edShow').value = b.show || 'all';
   // a folder with things in it can't turn into a button
   document.querySelectorAll('input[name=kind]').forEach(r => { r.disabled = !!(b.folder && b.buttons && b.buttons.length); });
   (document.querySelector(`input[name=size][value="${b.size || '1x1'}"]`) || {}).checked = true;
@@ -1232,6 +1363,9 @@ $('#editForm').onsubmit = async e => {
   } else if (k === 'status') {
     b.kind = 'status'; b.source = $('#edSource').value;
     if (b.source === 'timer') b.minutes = Math.max(1, Math.min(240, Number($('#edMinutes').value) || 5));
+    if (b.source === 'pomodoro') { b.minutes = Math.max(1, Math.min(240, Number($('#edMinutes').value) || 25)); b.rest = Math.max(1, Math.min(60, Number($('#edRest').value) || 5)); }
+    if (b.source === 'awake' && Number($('#edAwake').value)) b.minutes = Number($('#edAwake').value);
+    if (b.source === 'stats' && $('#edShow').value !== 'all') b.show = $('#edShow').value;
   } else if (k === 'dial') {
     b.kind = 'dial';
     b.left = $('#edLeft').value.trim(); b.right = $('#edRight').value.trim();
@@ -1432,6 +1566,7 @@ $('#setBtn').onclick = () => {
   $('#setWake').checked = settings.wake;
   $('#setHaptic').checked = settings.haptic;
   $('#setFade').checked = settings.fade;
+  $('#setMeet').checked = settings.meet;
   $('#setLabels').checked = settings.labels;
   $('#settings').showModal();
 };
@@ -1452,6 +1587,7 @@ document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
   haptic(8); showGrid(); render();
 });
 $('#setHaptic').onchange = e => { settings.haptic = e.target.checked; localStorage.setItem('pdHaptic', e.target.checked ? '1' : '0'); haptic(15); };
+$('#setMeet').onchange = e => { settings.meet = e.target.checked; localStorage.setItem('pdMeet', e.target.checked ? '1' : '0'); };
 $('#setWake').onchange = e => { settings.wake = e.target.checked; localStorage.setItem('pdWake', e.target.checked ? '1' : '0'); keepAwake(settings.wake); };
 $('#pcSwitch').onclick = $('#pairSwitch').onclick = () => { drawPCs(); $('#settings').showModal(); $('#pcList').scrollIntoView({ block: 'center' }); };
 new MutationObserver(() => { if ($('#settings').open) drawPCs(); }).observe($('#settings'), { attributes: true, attributeFilter: ['open'] });
@@ -1688,7 +1824,7 @@ function wake() {
   }, 5000);
   clearTimeout(clockTimer);
   clockTimer = setTimeout(() => {
-    if (settings.fade && !editing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden && !$('#pad').open && !$('#console')) { $('#clock').hidden = false; paintClock(); }
+    if (settings.fade && !editing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden && !$('#pad').open && !$('#console') && pinned !== CALL) { $('#clock').hidden = false; paintClock(); }
   }, 60000);
 }
 document.addEventListener('pointerdown', e => {

@@ -10,7 +10,9 @@ The buttons change to match the app you are using (Chrome, VS Code, Spotify, …
 
 - **No app to install on the phone:** open a web page, scan a QR code, done (Android; iPhone browsers work too).
 - **Macros:** chain key combos, typed text, links, pauses, window switching, commands, web calls (Home Assistant, smart lights) and OBS scene/record/stream, built step by step on the phone.
-- **Live buttons:** a clock, a countdown timer, what's playing, and whether your mic is muted.
+- **Live buttons:** a clock, a countdown timer, a Pomodoro, how busy the PC is, what's playing, and whether your mic is muted.
+- **Meeting mode:** when a Zoom, Teams, Meet or Discord call starts, the deck shows one big mic key (red while you can be heard) and the call's own keys.
+- **Keep awake:** one tap stops the PC sleeping, for an hour or until you say so.
 - **Ready-made pages** for Zoom, Teams, Google Meet, Discord, Photoshop, Figma, Premiere Pro, DaVinci Resolve, Word, Excel, PowerPoint and OBS.
 - **Buttons, toggles, folders, sliders and dials:** volume, zoom, tab switching, seeking, undo/redo.
 - **Your layout, your grid:** pick 2–6 × 2–8 buttons per screen, drag to reorder, drop one on another to make a group.
@@ -53,7 +55,12 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Swipe left/right** on the buttons to change page; tap **Auto** to follow the app in front again.
 - **Folders** hold more buttons (and other folders). Tap to open, **Back** or the path at the top to leave. A folder can go back by itself after a button inside is pressed.
 - **Macros**: in the button editor, add steps (**Keys**, **Text**, **Open**, **Pause**, **Switch to**, **Command**, **Web call**, **OBS**), reorder or delete them, or switch to *As text* to type them.
-- **Live buttons**: pick *Live* in the button editor: time and date, a countdown (tap to start or stop; the phone vibrates at zero), what's playing (tap: play/pause), or the microphone (tap: mute; turns red when muted).
+- **Live buttons**: pick *Live* in the button editor: time and date, a countdown (tap to start or stop; the phone vibrates at zero), what's playing (tap: play/pause), the microphone (tap: mute; red while live in a call, grey when muted), or one of these:
+  - **PC stats**: processor, memory, network and battery, together or one per button. Tap to open Task Manager. They are read only while a phone shows them.
+  - **Keep awake** (tap: on/off): the PC doesn't sleep and its screen stays on, until you turn it off or for 30 minutes to 8 hours. Restarting Phone Deck turns it off.
+  - **Pomodoro**: four rounds of focus and a break (25 and 5 minutes unless you change them; the last break is three times as long). Tap to start or pause; *Reset* shows after a pause. The phone buzzes when a round ends, if its screen is on.
+  PC stats and Keep awake are also in the **PC** folder on Home.
+- **Meeting mode** (Windows): when Zoom, Teams, Google Meet, Discord, Slack, Webex or WhatsApp starts using the microphone, the deck opens a call page and goes back when the call ends. The big key mutes the PC's own microphone, so it is right in every app, but the app itself won't show you as muted; **Mute in Zoom** (or Teams…) presses the app's own mute. The other keys bring the call's window forward first, and send nothing if they can't. Your own page for the app is used if you have one. In a browser, the call is noticed once its tab is the one in front. Phone Deck reads this from Windows' own record of which app uses the microphone; it never listens. Turn it off in ⚙ → *Show the call page when a call starts*.
 - **Ready-made pages**: **＋ Page** → *Start from* lists pages for common apps. They use each app's standard shortcuts; change any button after.
 - **Several PCs**: ⚙ → *Your PCs* lists the PCs this phone has paired with. *Find other PCs* looks for Phone Deck on this Wi‑Fi; *Connect* asks for that PC's PIN once. With two or more, a switch button appears in the top bar.
 - **Edit** mode: tap a button to change it, drag to reorder, **＋** to add a button or folder, tap a page name to rename it or change its apps, **＋ Page** for a new page. Deleting shows **Undo**.
@@ -96,7 +103,7 @@ What a button does:
 | `obs:scene Gameplay` | OBS: `scene <name>`, `record`, `stream`, `pause`, `replay`, `mute <source>` |
 | `ctrl+l ; type:github.com ; enter` | several steps, joined by ` ; ` |
 
-A live button is `{ "kind": "status", "source": "clock" | "timer" | "nowplaying" | "mic", "minutes": 5 }`.
+A live button is `{ "kind": "status", "source": "clock" | "timer" | "pomodoro" | "nowplaying" | "mic" | "stats" | "awake", "minutes": 5 }`. A pomodoro also takes `"rest": 5`, stats `"show": "cpu" | "mem" | "net" | "batt"`.
 A slider can also control the microphone: `"target": "mic"`.
 
 **OBS:** in OBS, *Tools → WebSocket Server Settings*, turn it on and copy the password into the OBS box on the PC page.
@@ -180,6 +187,6 @@ go to **System Settings → Privacy & Security**, scroll down and choose **Open 
 
 Your data is in `~/Library/Application Support/Phone Deck`. The menu bar icon has Pair, Stop/Start, Restart, Start at login, log and Quit.
 
-**Not on Mac yet:** brightness, microphone and per-app volume sliders (they show "not available"), the Now playing card, and recording a
+**Not on Mac yet:** meeting mode, brightness, microphone and per-app volume sliders (they show "not available"), the Now playing card, and recording a
 shortcut by pressing it (type it instead, e.g. `cmd+shift+t`).
 

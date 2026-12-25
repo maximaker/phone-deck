@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['installer/**', '.github/workflows/windows.yml']
+    paths: ['installer/**', 'helper.ps1', 'server.js', 'calls.js', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
