@@ -529,8 +529,13 @@ function renderStatus() {
   $('#appName').textContent = pinned === HOME ? 'Home' : pinned === CALL ? `In a ${live.call ? live.call.name : ''} call` : pinnedPage ? `Pinned: ${pinnedPage.name}` : (live.app ? `In front: ${live.app}` : 'Connecting…');
 }
 
+let tabShown = '', tabSig = '', tabCfg = null;
 function renderTabs(page) {
-  const tabs = $('#tabs');
+  const tabs = $('#tabs'), at = tabs.scrollLeft;
+  // rebuilt only when something in it changed: replacing the tab under a finger would stop the swipe
+  const sig = [pinned, page && page.id, !!live.call, editing, ...cfg.pages.map(p => p.id + p.name)].join('|');
+  if (sig === tabSig && cfg === tabCfg) return;
+  tabSig = sig; tabCfg = cfg;
   tabs.innerHTML = '';
   const mk = (text, cls, onTap, onLong) => {
     const b = document.createElement('button');
@@ -552,7 +557,11 @@ function renderTabs(page) {
   }
   if (editing) mk('＋ Page', 'add', () => openPageEditor(null));
   const active = tabs.querySelector('.on, .auto');
-  if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // stay where the finger left it; only a change of page brings its tab into view
+  tabs.scrollLeft = at;
+  const now = active ? active.textContent : '';
+  if (active && now !== tabShown) tabs.scrollLeft = active.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2;
+  tabShown = now;
 }
 function pin(id) { pinned = id; localStorage.setItem('pdPinned', id); path = []; render(); }
 
@@ -1996,11 +2005,16 @@ applyLabels();
 
 // top bar (status, settings, Edit, page tabs): hidden by default, pull down to show, push up or wait to hide
 let barTimer;
+function keepBar() {   // 6 s from the last touch or scroll
+  clearTimeout(barTimer);
+  barTimer = setTimeout(() => { if (!editing && !document.querySelector('dialog[open]')) showBar(false); }, 6000);
+}
 function showBar(on) {
   clearTimeout(barTimer);
   document.body.classList.toggle('bar', on);
-  if (on) { haptic(8); barTimer = setTimeout(() => { if (!editing && !document.querySelector('dialog[open]')) showBar(false); }, 6000); }
+  if (on) { haptic(8); keepBar(); }
 }
+$('#tabs').addEventListener('scroll', () => { if (document.body.classList.contains('bar')) keepBar(); }, { passive: true });
 document.addEventListener('pointerdown', e => { if (e.target.closest('header, #tabs') && document.body.classList.contains('bar')) showBar(true); }, true);
 
 // the grid turns with the phone: 3 x 5 upright is 5 x 3 sideways
