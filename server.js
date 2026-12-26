@@ -545,7 +545,17 @@ async function launchApp(app) {
 }
 let status = {}; // { np: { title, artist, playing }, mic: { level, muted } }
 let note = null;   // the latest note for the phone (see /api/notify)
-function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles, status, note, call: callState(), awake: awakeState(), locked: locked || undefined }); }
+// which version of the page is on disk: a phone showing an older one refreshes itself
+let uiNow = { at: 0, v: '' };
+function uiVersion() {
+  if (Date.now() - uiNow.at > 5000) {
+    const h = crypto.createHash('sha1');
+    for (const f of ['index.html', 'app.js', 'style.css']) { try { h.update(fs.readFileSync(path.join(PUB, f))); } catch {} }
+    uiNow = { at: Date.now(), v: h.digest('hex').slice(0, 10) };
+  }
+  return uiNow.v;
+}
+function state() { return JSON.stringify({ ui: uiVersion(), app: fgApp, page: pageFor(fgApp), toggles, status, note, call: callState(), awake: awakeState(), locked: locked || undefined }); }
 
 // ---------- calls: a page of its own while a meeting app uses the microphone ----------
 const calls = require('./calls');

@@ -254,7 +254,6 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorCo { }
 
 [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IMMDeviceEnumerator {
@@ -322,7 +321,7 @@ public static class Snd {
   public static string AppMute(string name) { return Mta(() => AppMuteI(name)); }
 
   static IMMDevice Dev(int flow = 0) {
-    var e = (IMMDeviceEnumerator)new MMDeviceEnumeratorCo();
+    var e = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
     IMMDevice d; Marshal.ThrowExceptionForHR(e.GetDefaultAudioEndpoint(flow, 1, out d)); return d;
   }
   static T Act<T>(string iid, int flow = 0) {

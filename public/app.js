@@ -138,6 +138,7 @@ function listen() {
     setOnline(true);
     const was = live && live.app;
     live = JSON.parse(ev.data);
+    if (live.ui) { if (!uiMine) uiMine = live.ui; else if (live.ui !== uiMine) uiOld = true; }
     if (live.awake) live.awake.end = live.awake.left ? Date.now() + live.awake.left * 1000 : 0;
     followCall();
     showLocked();
@@ -147,6 +148,13 @@ function listen() {
     if (!anyDialogOpen()) render(); else renderStatus();
   };
 }
+
+// After an update the PC may send buttons this page can't draw yet. Load the new page, but never under someone's finger.
+let uiMine = '', uiOld = false, touchedAt = 0;
+for (const e of ['pointerdown', 'pointermove', 'keydown']) document.addEventListener(e, () => { touchedAt = Date.now(); }, { capture: true, passive: true });
+const freshen = () => { if (uiOld && conn.online !== false && !editing && !sizing && !sliding && !anyDialogOpen() && !document.querySelector('#console') && (document.hidden || Date.now() - touchedAt > 4000)) { uiOld = false; location.reload(); } };
+setInterval(freshen, 1000);
+document.addEventListener('visibilitychange', freshen);
 
 // ---------- when the PC can't be reached: say what's going on, what to try, and look for it ----------
 // The phone remembers who its PC is (an id, the PC's name and last address). If the PC comes back
@@ -1118,10 +1126,10 @@ function statusText(b) {
   if (b.source === 'dark' || b.source === 'quiet' || b.source === 'sound') {
     const names = { dark: 'Dark mode', quiet: 'Do not disturb', sound: 'Sound output' };
     if (!sw) return { big: '…', small: names[b.source], name: names[b.source], idle: true };
-    if (b.source === 'sound') { const o = (sw.sounds || []).find(x => x.on); return { big: o ? o.name : 'None', small: names.sound, name: o ? o.name : 'No sound output', idle: !o }; }
+    if (b.source === 'sound') { const o = (sw.sounds || []).find(x => x.on); return { big: o ? o.name : 'None', small: names.sound, name: o ? o.name.replace(/(\S) (Speakers|Headphones|Headset)$/, '$1') : 'No sound output', idle: !o }; }
     const v = sw[b.source];
     if (v === undefined) return { big: '–', small: names[b.source], name: 'Not on this PC', idle: true };
-    return { big: v ? 'On' : 'Off', small: names[b.source], name: b.source === 'dark' ? (v ? 'Dark mode' : 'Light mode') : v ? 'Quiet' : 'Do not disturb', on: v };
+    return { big: v ? 'On' : 'Off', small: names[b.source], name: b.source === 'dark' ? (v ? 'Dark mode' : 'Light mode') : v ? 'Quiet' : 'Alerts on', on: v };
   }
   if (b.source === 'batteries') {
     if (!batts) return { big: '…', small: 'Batteries', idle: true };
@@ -1166,7 +1174,7 @@ function statusText(b) {
     if (!m || m.level < 0) return { big: 'Mic', small: '…', name: 'Mic', idle: true };
     return { big: m.muted ? 'Muted' : 'Live', small: 'Microphone', name: m.muted ? 'Muted' : 'Mic on', on: !m.muted, live: !m.muted && !!live.call };
   }
-  return { big: '', small: '' };
+  return { big: '–', small: b.label || 'Reload the page', idle: true };   // from a newer version than this page
 }
 const mins2 = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) : ''}` : `${m} min`;
 const gb = n => (n / 2 ** 30).toFixed(n >= 100 * 2 ** 30 ? 0 : 1);

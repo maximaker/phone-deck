@@ -1170,3 +1170,8 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 .thumb { aspect-ratio: 1; border: 0; border-radius: 9px; background: #2f2f2f center / cover; }
 .picrow { display: flex; gap: 8px; margin: 0 0 14px; } .picrow[hidden] { display: none; }
 .iconpick .pv { background-size: contain; background-position: center; background-repeat: no-repeat; }
+
+/* narrow buttons: the label may use nearly the whole width, so everyday names fit on one line */
+@container (max-width: 76px) { #grid .tile:not(.wide):not(.across):not(.live) > .lb, .tile.live.plain .lv small { left: 3px; right: 3px; font-size: 12px; letter-spacing: -.02em; } }
+@container (max-height: 88px) { .vu { grid-template-columns: 44px 1fr; align-items: center; } .vu i { font-size: 13px; } }
+@container (max-height: 88px) and (max-width: 100px) { .vu { grid-template-columns: 1fr; gap: 3px; } .vu i { font-size: 12px; line-height: 1; } .vu u { height: 7px; } }
