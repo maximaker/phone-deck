@@ -1087,7 +1087,7 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 /* resize: a frame around the button, its corner to drag, a small bar with the size */
 #sizer { position: fixed; inset: 0; z-index: 30; touch-action: none; }
 .sizing #grid .tile { transition: opacity .25s; } .sizing #grid .tile:not(.sized) { opacity: .38; }
-.sizing #grid .tile.sized { transition: none; opacity: 1; transform: none; }
+.sizing #grid .tile.sized { transition: none; opacity: 1; z-index: 5; }
 #szBox { position: absolute; border-radius: var(--r); box-shadow: 0 0 0 2px var(--hot); transition: left .22s var(--ease-out), top .22s var(--ease-out), width .22s var(--ease-out), height .22s var(--ease-out), box-shadow .2s; }
 #szBox.held { box-shadow: 0 0 0 2px var(--hot), 0 14px 34px rgba(0,0,0,.6); }
 #szGrip { position: absolute; right: -22px; bottom: -22px; width: 48px; height: 48px; display: grid; place-items: center; touch-action: none; }
@@ -1099,3 +1099,9 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 #szBar .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
 .tile .rz { cursor: nwse-resize; }
 @media (prefers-reduced-motion: reduce) { #szBox, #szBar, #szGrip::after { transition: none; } }
+/* on the move: the frame keeps up with the finger, the bar steps aside */
+#szBox { cursor: grab; } #szBox.moving { transition: box-shadow .2s; cursor: grabbing; }
+.sizing #grid { overflow: visible; }
+#szBar { transition: left .22s var(--ease-out), top .22s var(--ease-out), opacity .15s; } #sizer.moving #szBar { opacity: 0; pointer-events: none; }
+#szGrip[hidden], #szNow[hidden] { display: none; } #szNow[hidden] + span { margin-left: 0; }
+#szGrip { transition: opacity .15s; } #szBox.moving #szGrip { opacity: 0; }

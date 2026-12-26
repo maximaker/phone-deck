@@ -651,6 +651,7 @@ function render() {
   const where = page.id + '/' + path.join('.');
   if (where !== screenOf) { screenOf = where; screen = 0; }
   screenCount = screens.length;
+  screenItems = screens.map(sc => sc.filter(it => !it.back && !it.add).map(it => it.i));
   // rows nothing uses are given to the others, so the buttons get bigger (while editing, the whole grid shows)
   gridRows = editing ? rows : Math.max(1, ...screens.flat().map(it => it.r + it.h));
   grid.style.setProperty('--rows', gridRows);
@@ -708,7 +709,7 @@ function render() {
         if (b.kind === 'status') return pressStatus(t, b);
         press(t, b, page);
       },
-      onLong: editing || isFixed ? null : () => startSizing(list, i),
+      onLong: editing || isFixed ? null : () => startSizing(list, i, tapAt),
       drag: editing && !isFixed ? { list, i } : null,
     });
     grid.append(t);
@@ -753,54 +754,120 @@ function render() {
   if (sizing) placeSizer();
 }
 
-// ---------- resize: hold a button, then drag its corner. The other buttons make room as it changes. ----------
-let sizing = null;   // { list, i, was, at: where the button is, drag }
+// ---------- arrange: hold a button, then drag it to move it, or its corner to resize it. The others make room. ----------
+let sizing = null;      // { list, i, before: the order and size it had, drag }
+let screenItems = [];   // which buttons (by index) are on each screen of the page
 const sizeOfB = b => (b.size || '1x1').split('x').map(Number);
-function startSizing(list, i) {
+const isWide = b => b.kind === 'slider' || b.kind === 'dial';
+const slotOf = t => { const g = $('#grid'), r = g.getBoundingClientRect(); return { x: r.left + t.offsetLeft - g.offsetLeft, y: r.top + t.offsetTop - g.offsetTop, w: t.offsetWidth, h: t.offsetHeight }; };
+const tilesNow = () => [...document.querySelectorAll('#grid > .tile[data-i]')];
+// from: the finger that is still down after the hold, so one movement can hold and move
+function startSizing(list, i, from) {
   if (sizing) return;
-  sizing = { list, i, was: list[i].size };
-  $('#sizer').hidden = false; document.body.classList.add('sizing');
+  sizing = { list, i, before: list.slice(), was: list[i].size };
+  $('#sizer').hidden = false; $('#szGrip').hidden = $('#szNow').hidden = isWide(list[i]); document.body.classList.add('sizing');
   enterDir = 'fade'; wake(); render();
+  if (from && sizing) { try { $('#sizer').setPointerCapture(from.id); grab(from.x, from.y); } catch {} }   // already lifted: nothing to follow
 }
 function stopSizing() {
   if (!sizing) return;
-  const { list, i, was } = sizing;
+  const { list, before, was, i } = sizing;
+  szEnd();
   sizing = null; $('#sizer').hidden = true; document.body.classList.remove('sizing');
-  if (list[i] && list[i].size !== was) saveCfg(); else render();
+  if (list[i] && (list[i].size !== was || list.some((b, k) => b !== before[k]))) saveCfg(); else render();
 }
 function placeSizer() {
   const t = $(`#grid > .tile[data-i="${sizing.i}"]`);
   if (!t) return stopSizing();
   t.classList.add('sized');
-  const g = $('#grid').getBoundingClientRect(), x = g.left + t.offsetLeft - $('#grid').offsetLeft, y = g.top + t.offsetTop - $('#grid').offsetTop, w = t.offsetWidth, h = t.offsetHeight;
-  const box = $('#szBox').style;
-  box.left = x + 'px'; box.top = y + 'px'; box.width = w + 'px'; box.height = h + 'px';
+  const s = slotOf(t), d = sizing.drag, box = $('#szBox').style, moving = d && d.moving;
+  // on the move, the frame and the button follow the finger; its place in the grid waits below
+  const x = moving ? d.fx : s.x, y = moving ? d.fy : s.y;
+  t.style.transform = moving ? `translate(${x - s.x}px, ${y - s.y}px)` : '';
+  box.left = x + 'px'; box.top = y + 'px'; box.width = s.w + 'px'; box.height = s.h + 'px';
   $('#szNow').textContent = sizeOfB(sizing.list[sizing.i]).join(' × ');
   // the bar sits under the button, or above it when there's no room
-  const bar = $('#szBar'), bw = bar.offsetWidth, bh = bar.offsetHeight, below = y + h + 22;
-  bar.style.left = Math.max(12, Math.min(innerWidth - bw - 12, x + w / 2 - bw / 2)) + 'px';
-  bar.style.top = (below + bh + 12 <= innerHeight ? below : y - bh - 14 >= 8 ? y - bh - 14 : innerHeight - bh - 16) + 'px';
+  const bar = $('#szBar'), bw = bar.offsetWidth, bh = bar.offsetHeight, below = s.y + s.h + 22;
+  bar.style.left = Math.max(12, Math.min(innerWidth - bw - 12, s.x + s.w / 2 - bw / 2)) + 'px';
+  bar.style.top = (below + bh + 12 <= innerHeight ? below : s.y - bh - 14 >= 8 ? s.y - bh - 14 : innerHeight - bh - 16) + 'px';
+}
+// change the order or a size, and let the buttons that end up elsewhere glide there
+function rearrange(change) {
+  const { list } = sizing, was = new Map(tilesNow().map(t => [list[t.dataset.i], slotOf(t)])), on = screen;
+  change(); haptic(10); render();
+  if (!sizing || screen !== on || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const t of tilesNow()) {
+    const a = was.get(list[t.dataset.i]), b = slotOf(t);
+    if (!a || +t.dataset.i === sizing.i || (Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1)) continue;
+    t.animate([{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+function moveTo(j) {
+  if (j === sizing.i) return;
+  rearrange(() => { const [b] = sizing.list.splice(sizing.i, 1); sizing.list.splice(j, 0, b); sizing.i = j; });
+}
+function grab(x, y) {
+  const t = $(`#grid > .tile[data-i="${sizing.i}"]`), s = slotOf(t);
+  sizing.drag = { x, y, gx: x - s.x, gy: y - s.y, moving: false };
 }
 $('#sizer').addEventListener('pointerdown', e => {
   if (e.target.closest('#szBar')) return;
   if (!e.target.closest('#szGrip, #szBox')) { stopSizing(); return; }
-  if (!sizing) return;
+  if (!sizing || sizing.drag) return;
   $('#sizer').setPointerCapture(e.pointerId);
+  if (!e.target.closest('#szGrip')) { grab(e.clientX, e.clientY); return; }
   const cs = getComputedStyle($('#grid')), px = n => parseFloat(cs.getPropertyValue(n)) || 100;
-  sizing.drag = { x: e.clientX, y: e.clientY, from: sizeOfB(sizing.list[sizing.i]), cw: px('--colw') + 10, ch: px('--rowh') + 10 };
+  sizing.drag = { corner: true, x: e.clientX, y: e.clientY, from: sizeOfB(sizing.list[sizing.i]), cw: px('--colw') + 10, ch: px('--rowh') + 10 };
   $('#szBox').classList.add('held'); haptic(8);
 });
 $('#sizer').addEventListener('pointermove', e => {
   const d = sizing && sizing.drag; if (!d) return;
-  const b = sizing.list[sizing.i], { cols, rows } = dims();
-  const fit = (n, max) => Math.max(1, Math.min(max, n));
+  if (d.corner) return pullCorner(e, d);
+  if (!d.moving) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
+    d.moving = true; $('#szBox').classList.add('held', 'moving'); $('#sizer').classList.add('moving');
+  }
+  d.fx = e.clientX - d.gx; d.fy = e.clientY - d.gy; d.px = e.clientX; d.py = e.clientY;
+  placeSizer(); if (sizing) findPlace(d); if (sizing) atEdge(d);
+});
+function pullCorner(e, d) {
+  const b = sizing.list[sizing.i], { cols, rows } = dims(), fit = (n, max) => Math.max(1, Math.min(max, n));
   const w = fit(Math.min(d.from[0], cols) + Math.round((e.clientX - d.x) / d.cw), cols), h = fit(Math.min(d.from[1], rows) + Math.round((e.clientY - d.y) / d.ch), Math.min(rows, 4));
   const next = `${w}x${h}`;
-  if (next === (b.size || '1x1')) return;
-  if (next === '1x1') delete b.size; else b.size = next;
-  haptic(10); render();
-});
-const szEnd = () => { if (sizing) delete sizing.drag; $('#szBox').classList.remove('held'); };
+  if (next !== (b.size || '1x1')) rearrange(() => { if (next === '1x1') delete b.size; else b.size = next; });
+}
+// the finger is over another button: take its place. Over the free space at the end: go last on this screen
+function findPlace(d) {
+  const { list, i } = sizing, inside = s => d.px >= s.x && d.px <= s.x + s.w && d.py >= s.y && d.py <= s.y + s.h;
+  let hit = null, end = 0;
+  for (const t of tilesNow()) {
+    const s = slotOf(t), k = +t.dataset.i; end = Math.max(end, s.y);
+    if (inside(s)) { if (k === i) { d.last = null; return; } hit = k; }
+  }
+  if (hit === null) { const last = Math.max(...screenItems[screen]); if (d.py > end && last > i) moveTo(last); return; }
+  if (list[hit] === d.last) return;   // it swapped with this one already: wait until the finger has left it
+  d.last = list[hit]; moveTo(hit);
+}
+// held at the side of the phone: on to the next or previous screen
+function atEdge(d) {
+  const side = d.px > innerWidth - 22 ? 1 : d.px < 22 ? -1 : 0;
+  if (side === d.side) return;
+  d.side = side; clearTimeout(d.flip);
+  if (!side || !screenItems[screen + side]) return;
+  d.flip = setTimeout(() => {
+    if (!sizing || sizing.drag !== d) return;
+    const to = screenItems[screen + side]; if (!to) return;
+    d.last = null; d.side = 0; enterDir = side > 0 ? 'r' : 'l';
+    moveTo(side > 0 ? to[0] : to[to.length - 1]);
+    if (sizing) atEdge(d);
+  }, 600);
+}
+function szEnd() {
+  $('#szBox').classList.remove('held', 'moving'); $('#sizer').classList.remove('moving');
+  const d = sizing && sizing.drag; if (!d) return;
+  clearTimeout(d.flip); delete sizing.drag;
+  if (d.moving) { haptic(12); placeSizer(); }
+}
 $('#sizer').addEventListener('pointerup', szEnd); $('#sizer').addEventListener('pointercancel', szEnd);
 $('#sizer').addEventListener('contextmenu', e => e.preventDefault());
 $('#szDone').onclick = () => { haptic(8); stopSizing(); };
@@ -886,7 +953,7 @@ function sliderTile(b, list, i) {
       haptic(10);
       try { show(await api('/api/level', { target: b.target, mute: true })); } catch (e) { toast(e.message); }
     },
-    onLong: () => openEditor(list, i),
+    onLong: () => startSizing(list, i, tapAt),
   });
   return t;
 }
@@ -919,7 +986,7 @@ function dialTile(b, list, i) {
     sx = lastX = e.clientX; acc = 0; moved = false;
     t.setPointerCapture(e.pointerId);
     t.classList.add('active');
-    longTimer = setTimeout(() => { sx = undefined; t.classList.remove('active'); haptic(25); openEditor(list, i); }, 750);
+    longTimer = setTimeout(() => { sx = undefined; t.classList.remove('active'); haptic(25); startSizing(list, i, { x: lastX, y: e.clientY, id: e.pointerId }); }, 600);
   });
   t.addEventListener('pointermove', e => {
     if (sx === undefined) return;
@@ -1238,7 +1305,7 @@ function bindPress(el, { onTap, onLong, drag }) {
     sx = e.clientX; sy = e.clientY; moved = long = dragging = false; target = null;
     const box = el.getBoundingClientRect();
     el.style.setProperty('--mx', sx - box.left + 'px'); el.style.setProperty('--my', sy - box.top + 'px');
-    tapAt = { x: sx, y: sy, t: Date.now() };
+    tapAt = { x: sx, y: sy, t: Date.now(), id: e.pointerId };
     el.classList.add('down');
     if (onLong) timer = setTimeout(() => { long = true; clear(); haptic(25); onLong(); }, 480);
     if (drag) el.setPointerCapture(e.pointerId);

@@ -51,7 +51,7 @@ To unpair every phone, delete `tokens.json` and restart.
 - A phone browser can't open the page at all while the PC is unreachable, so a home-screen shortcut then shows the browser's error. The name link, or a fixed address for the PC (DHCP reservation in the router), avoids that.
 
 ## Using it
-- **Tap** a button to send it. **Hold** any button to resize it: drag the corner of the frame, and the others make room. **Edit** is in the bar under it. (Sliders and dials always take a full row; holding one opens its editor.)
+- **Tap** a button to send it. **Hold** any button to arrange it: keep dragging to move it, or pull the corner of the frame to resize it; the others make room. Drag to the side of the phone for the next screen. **Edit** is in the bar under it. (Sliders and dials always take a full row, so they only move; hold a slider by its icon.)
 - **Swipe left/right** on the buttons to change page; tap **Auto** to follow the app in front again.
 - **Folders** hold more buttons (and other folders). Tap to open, **Back** or the path at the top to leave. A folder can go back by itself after a button inside is pressed.
 - **Macros**: in the button editor, add steps (**Keys**, **Text**, **Open**, **Pause**, **Switch to**, **Command**, **Web call**, **OBS**), reorder or delete them, or switch to *As text* to type them.
