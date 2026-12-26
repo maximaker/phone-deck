@@ -434,8 +434,14 @@ $('#tipClose').onclick = () => { $('#tip').hidden = true; };
 // Home: the apps used most on the PC, ranked by the PC. Tap one to open it there (or bring it forward).
 const HOME = '__home';
 let homeApps = null, homeTools = [], homeAt = 0;
+// Some programs report a file name, a version or nothing: make it something to read
+function appLabel(a) {
+  let n = ((a.name || '').trim() || a.app).replace(/\.(root|exe|app)$/i, '').replace(/\s+v?\d+(\.\d+)+$/, '');
+  if (!/\s/.test(n)) { n = n.replace(/\./g, ' '); if (n.length > 12) n = n.replace(/([a-z])([A-Z])/g, '$1 $2'); }
+  return n[0].toUpperCase() + n.slice(1);
+}
 function homePage() {
-  const buttons = (homeApps || []).map(a => ({ id: 'app:' + a.app, label: a.name, img: a.icon, icon: 'app-window', color: 'slate', launch: a.app }));
+  const buttons = (homeApps || []).map(a => ({ id: 'app:' + a.app, label: appLabel(a), img: a.icon, icon: 'app-window', color: 'slate', launch: a.app }));
   if (homeApps) buttons.push({ id: 'trackpad', label: 'Trackpad', icon: 'mouse-pointer-2', color: 'blue', pad: true }, { id: 'console', label: 'Console', icon: 'sliders-vertical', color: 'purple', fn: 'console' });
   if (homeApps) buttons.push({ id: 'share', label: 'Phone ⇄ PC', icon: 'arrow-left-right', color: 'purple', folder: true, buttons: [
     { id: 'voice', label: 'Talk to type', icon: 'mic', color: 'purple', fn: 'voice' },
@@ -609,6 +615,11 @@ function render() {
     if (!at) { newScreen(); at = spot(w, h) || [0, 0]; }
     put(it, at[0], at[1], w, h);
   }
+  // a hole at the end of a row goes to the button before it (not while editing, where the holes are places to drop)
+  if (!editing && !isFixed) for (const sc of screens) {
+    const taken = (r, c) => sc.some(it => r >= it.r && r < it.r + it.h && c >= it.c && c < it.c + it.w);
+    for (const it of sc) if (!it.back) while (it.c + it.w < cols && Array.from({ length: it.h }, (_, k) => it.r + k).every(r => !taken(r, it.c + it.w))) it.w++;
+  }
   const where = page.id + '/' + path.join('.');
   if (where !== screenOf) { screenOf = where; screen = 0; }
   screenCount = screens.length;
@@ -617,7 +628,7 @@ function render() {
   grid.style.setProperty('--rows', gridRows);
   screen = Math.min(screen, screenCount - 1);
 
-  const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); el.style.setProperty('--i', it.r + it.c); return el; };
+  const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); if (it.w > 2 && it.h === 1 && !el.classList.contains('live')) el.classList.add('row'); el.style.setProperty('--i', it.r + it.c); return el; };
   // while laying out this screen, everything appended to the grid goes onto its packed cells
   let curIt;
   grid.append = el => Element.prototype.append.call(grid, place(el, curIt));
@@ -914,11 +925,11 @@ const rate = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + ' MB/s' : Mat
 // PC stats: asked for only while a tile with them is on screen
 let stats = null, statsBusy = false;
 // the last 80 seconds of downloads, as a line; the scale is a square root, so quiet traffic still shows
-const netTrace = [];
+const netTrace = Array(40).fill(0);
 function traceSvg() {
   const top = Math.sqrt(Math.max(1e5, ...netTrace)), n = 40;
   const pts = netTrace.map((v, i) => `${((n - netTrace.length + i) / (n - 1) * 100).toFixed(1)} ${(38 - Math.sqrt(v) / top * 34).toFixed(1)}`);
-  if (pts.length < 2) pts.push('100 38', '100 38');
+
   const line = 'M' + pts.join('L');
   return `<svg class="trace" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="fill" d="${line}L100 40L${pts[0].split(' ')[0]} 40Z"/><path class="line" d="${line}"/></svg>`;
 }
@@ -1001,9 +1012,18 @@ function paintStatus(t) {
   t.querySelector('b').textContent = v.big;
   t.querySelector('small').textContent = v.small;
   t.classList.toggle('ringed', v.pct !== undefined);
-  if (v.pct !== undefined) t.style.setProperty('--p', v.pct.toFixed(1));
+  if (v.pct !== undefined) t.style.setProperty('--v', v.pct.toFixed(1));
   t.classList.toggle('run', !!v.run);
-  if (t._b.source === 'nowplaying') paintCover(t);
+  if (t._b.source === 'nowplaying') {
+    paintCover(t);
+    const np = (live.status && live.status.np) || {}, len = np.title && np.len;
+    t.classList.toggle('timed', !!len);
+    if (len) { let u = t.querySelector('.npp'); if (!u) { u = document.createElement('u'); u.className = 'npp'; t.append(u); } u.style.setProperty('--v', (npNow(np) / len * 100).toFixed(2)); }
+  }
+  if (t._b.source === 'clock') {
+    let u = t.querySelector('.secs'); if (!u) { u = document.createElement('u'); u.className = 'secs'; t.append(u); }
+    u.style.setProperty('--v', (new Date().getSeconds() / 60 * 100).toFixed(2));
+  }
   if (t._b.source === 'stats' && t._b.show === 'net') { const old = t.querySelector('.trace'); if (old) old.remove(); t.classList.add('net'); t.insertAdjacentHTML('afterbegin', traceSvg()); }
   t.classList.toggle('idle', !!v.idle);
   t.classList.toggle('done', !!v.done);
