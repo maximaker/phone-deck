@@ -1110,3 +1110,11 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 /* the trend needs room for its line */
 .tile.live .st.trend { display: none; }
 @container (min-width: 146px) and (min-height: 180px) { .tile.live .st.trend { display: grid; } .tile.live .st i { font-size: 14px; } }
+
+/* temperatures out of the normal range: amber when warm, red when too hot, lit from below so it shows without a gauge too */
+.tile.live.warm, .tile.live .st.warm { --rc: var(--hot); --hd: var(--hot); }
+.tile.live.warm .lv b, .tile.live .st.warm em, .tile.live.warm .dm { color: #ffcf66; }
+.tile.live.hot .dm { color: #ffaaa1; }
+.tile.live.src-temp.warm { box-shadow: inset 0 -26px 28px -24px rgba(255,190,46,.42), 0 1px 2px rgba(0,0,0,.55), 0 10px 18px -10px rgba(0,0,0,.7); }
+.tile.live.src-temp.hot { box-shadow: inset 0 -34px 32px -24px rgba(255,90,76,.6), 0 1px 2px rgba(0,0,0,.55), 0 10px 18px -10px rgba(0,0,0,.7); }
+.tile.live.src-temp.hot .lv small { color: #ffc9c3; }

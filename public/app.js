@@ -1105,10 +1105,10 @@ function statusText(b) {
     // without its own sensor, a part shows the PC's overall temperature, and says so
     const top = all.reduce((a, k) => heat[k.id] > heat[a.id] ? k : a);
     const one = (b.show === 'pc' && top) || all.find(k => k.id === b.show) || (b.show && all.find(k => k.id === 'pc')) || (all.length === 1 && all[0]);
-    if (one) return { big: heat[one.id] + '°', small: one.name, hot: heat[one.id] >= one.hot, pct: heatPct(heat[one.id]) };
+    if (one) return { big: heat[one.id] + '°', small: one.name, level: heatLevel(one), pct: heatPct(heat[one.id]) };
     if (b.show) return { big: '–', small: 'No sensor', idle: true };
     const t = heatTrace[all[0].id] || [];
-    return { rows: [...all.map(k => [k.short, heat[k.id] + '°', heatPct(heat[k.id]), heat[k.id] >= k.hot]), ['Trend', t.length > 1 ? `${Math.min(...t)}–${Math.max(...t)}°` : '', undefined, false, t]] };
+    return { rows: [...all.map(k => [k.short, heat[k.id] + '°', heatPct(heat[k.id]), heatLevel(k)]), ['Trend', t.length > 1 ? `${Math.min(...t)}–${Math.max(...t)}°` : '', undefined, false, t]] };
   }
   if (b.source === 'stats') {
     const s = stats;
@@ -1136,7 +1136,9 @@ const gb = n => (n / 2 ** 30).toFixed(n >= 100 * 2 ** 30 ? 0 : 1);
 const rate = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + ' MB/s' : Math.round(n / 1e3) + ' KB/s';
 
 // Temperatures: like the stats, read only while they are on screen. A gauge runs from 30 to 100 degrees.
-const HEAT = [{ id: 'cpu', name: 'Processor', short: 'CPU', hot: 90 }, { id: 'gpu', name: 'Graphics', short: 'GPU', hot: 88 }, { id: 'ssd', name: 'SSD', short: 'SSD', hot: 70 }, { id: 'pc', name: 'PC', short: 'PC', hot: 90 }];
+// White is normal, amber is warmer than a laptop usually gets, red is close to its limit.
+const HEAT = [{ id: 'cpu', name: 'Processor', short: 'CPU', warm: 75, hot: 90 }, { id: 'gpu', name: 'Graphics', short: 'GPU', warm: 65, hot: 85 }, { id: 'ssd', name: 'SSD', short: 'SSD', warm: 50, hot: 65 }, { id: 'pc', name: 'PC', short: 'PC', warm: 75, hot: 90 }];
+const heatLevel = k => heat[k.id] >= k.hot ? 'hot' : heat[k.id] >= k.warm ? 'warm' : '';
 const heatPct = t => Math.max(2, Math.min(100, (t - 30) / 70 * 100));
 let heat = null, heatBusy = false;
 const heatTrace = {};   // the last 40 readings of each: about three minutes
@@ -1260,7 +1262,7 @@ function paintStatus(t) {
     const lv = t.querySelector('.lv');
     lv.innerHTML = '';
     for (const [name, text, pct, hot, line] of v.rows) {
-      const row = document.createElement('span'); row.className = 'st' + (hot ? ' hot' : '') + (pct >= 100 ? ' full' : '') + (line ? ' trend' : '');
+      const row = document.createElement('span'); row.className = 'st' + (hot ? ' ' + (hot === true ? 'hot' : hot) : '') + (pct >= 100 ? ' full' : '') + (line ? ' trend' : '');
       row.append(Object.assign(document.createElement('i'), { textContent: name }), Object.assign(document.createElement('em'), { textContent: text }));
       if (pct !== undefined) { const bar = document.createElement('u'); bar.style.setProperty('--p', pct); row.append(bar); }
       if (name === 'Net') row.insertAdjacentHTML('beforeend', traceSvg());
@@ -1297,7 +1299,8 @@ function paintStatus(t) {
   t.classList.toggle('idle', !!v.idle);
   t.classList.toggle('done', !!v.done);
   t.classList.toggle('on', !!v.on);
-  t.classList.toggle('hot', !!v.hot);
+  t.classList.toggle('hot', !!v.hot || v.level === 'hot');
+  t.classList.toggle('warm', v.level === 'warm');
   t.classList.toggle('rest', !!v.rest);
   if (t._b.source === 'mic') {
     // red while people can hear you; muted is the calm one
@@ -1320,7 +1323,7 @@ async function pressStatus(t, b) {
   } else if (b.source === 'pomodoro') pressPomo(b);
   else if (b.source === 'temp') {
     const all = HEAT.filter(k => heat && heat[k.id] && (heatTrace[k.id] || []).length);
-    toast(all.length ? all.map(k => `${k.name} ${heat[k.id]}°, up to ${Math.max(...heatTrace[k.id])}°`).join(' · ') : 'This PC doesn’t share its temperatures.');
+    toast(all.length ? all.map(k => `${k.name} ${heat[k.id]}°${{ hot: ' (too hot)', warm: ' (warm)' }[heatLevel(k)] || ''}, up to ${Math.max(...heatTrace[k.id])}°`).join(' · ') : 'This PC doesn’t share its temperatures.');
   }
   else if (b.source === 'stats') {
     toast('Open Task Manager on the PC?', () => api('/api/monitor', {}).catch(e => toast(e.message)), 'Open');
