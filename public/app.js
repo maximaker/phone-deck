@@ -23,10 +23,16 @@ const settings = {
 const $ = s => document.querySelector(s);
 // Icons: a Lucide name ("heart") draws a line icon; anything else (an emoji) is shown as text.
 const isIconName = v => /^[a-z0-9-]+$/.test(v || "");
+// Lucide's lines, drawn finer. Each icon is fetched once and kept.
+const fineIcons = {};
+const fineIcon = n => fineIcons[n] || (fineIcons[n] = fetch(`/icons/${n}.svg`).then(r => { if (!r.ok) throw 0; return r.text(); })
+  .then(x => `url("data:image/svg+xml,${encodeURIComponent(x.replace('stroke-width="2"', 'stroke-width="1.5"'))}")`)
+  .catch(() => { delete fineIcons[n]; return `url(/icons/${n}.svg)`; }));
 function setIcon(el, v, fallback) {
   v = v || fallback || "circle";
   el.classList.toggle("lu", isIconName(v));
-  if (isIconName(v)) { el.textContent = ""; el.style.setProperty("--i", `url(/icons/${v}.svg)`); }
+  el._icon = v;
+  if (isIconName(v)) { el.textContent = ""; fineIcon(v).then(u => { if (el._icon === v) el.style.setProperty("--i", u); }); }
   else { el.textContent = v; el.style.removeProperty("--i"); }
 }
 const haptic = p => { if (settings.haptic && navigator.vibrate) navigator.vibrate(p); };
@@ -788,7 +794,8 @@ function dialTile(b, list, i) {
   const t = document.createElement('div');
   t.className = 'tile wide dial ' + (b.color || 'slate');
   t.dataset.i = i;
-  t.innerHTML = '<span class="dl-arrow"><span class="ic lu" style="--i:url(/icons/chevron-left.svg)"></span></span><div class="dl-mid"><div class="dl-ticks"></div><div class="dl-label"><span class="ic"></span><span class="lb"></span></div></div><span class="dl-arrow"><span class="ic lu" style="--i:url(/icons/chevron-right.svg)"></span></span>';
+  t.innerHTML = '<span class="dl-arrow"><span class="ic lu"></span></span><div class="dl-mid"><div class="dl-ticks"></div><div class="dl-label"><span class="ic"></span><span class="lb"></span></div></div><span class="dl-arrow"><span class="ic lu"></span></span>';
+  t.querySelectorAll('.dl-arrow .ic').forEach((a, k) => setIcon(a, k ? 'chevron-right' : 'chevron-left'));
   setIcon(t.querySelector('.dl-label .ic'), b.icon, 'move-horizontal');
   t.querySelector('.lb').textContent = b.label;
   t.setAttribute('role', 'group');
@@ -906,10 +913,19 @@ const rate = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + ' MB/s' : Mat
 
 // PC stats: asked for only while a tile with them is on screen
 let stats = null, statsBusy = false;
+// the last 80 seconds of downloads, as a line; the scale is a square root, so quiet traffic still shows
+const netTrace = [];
+function traceSvg() {
+  const top = Math.sqrt(Math.max(1e5, ...netTrace)), n = 40;
+  const pts = netTrace.map((v, i) => `${((n - netTrace.length + i) / (n - 1) * 100).toFixed(1)} ${(38 - Math.sqrt(v) / top * 34).toFixed(1)}`);
+  if (pts.length < 2) pts.push('100 38', '100 38');
+  const line = 'M' + pts.join('L');
+  return `<svg class="trace" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="fill" d="${line}L100 40L${pts[0].split(' ')[0]} 40Z"/><path class="line" d="${line}"/></svg>`;
+}
 async function readStats() {
   if (statsBusy || document.hidden || !token || conn.online === false || !document.querySelector('.tile.live[data-src=stats]')) return;
   statsBusy = true;
-  try { stats = await api('/api/stats'); document.querySelectorAll('.tile.live[data-src=stats]').forEach(paintStatus); } catch {} finally { statsBusy = false; }
+  try { stats = await api('/api/stats'); netTrace.push(stats.down || 0); if (netTrace.length > 40) netTrace.shift(); document.querySelectorAll('.tile.live[data-src=stats]').forEach(paintStatus); } catch {} finally { statsBusy = false; }
 }
 setInterval(readStats, 2000);
 
@@ -975,6 +991,7 @@ function paintStatus(t) {
       const row = document.createElement('span'); row.className = 'st' + (hot ? ' hot' : '');
       row.append(Object.assign(document.createElement('i'), { textContent: name }), Object.assign(document.createElement('em'), { textContent: text }));
       if (pct !== undefined) { const bar = document.createElement('u'); bar.style.setProperty('--p', pct); row.append(bar); }
+      if (name === 'Net') row.insertAdjacentHTML('beforeend', traceSvg());
       lv.append(row);
     }
     t.classList.remove('idle');
@@ -987,6 +1004,7 @@ function paintStatus(t) {
   if (v.pct !== undefined) t.style.setProperty('--p', v.pct.toFixed(1));
   t.classList.toggle('run', !!v.run);
   if (t._b.source === 'nowplaying') paintCover(t);
+  if (t._b.source === 'stats' && t._b.show === 'net') { const old = t.querySelector('.trace'); if (old) old.remove(); t.classList.add('net'); t.insertAdjacentHTML('afterbegin', traceSvg()); }
   t.classList.toggle('idle', !!v.idle);
   t.classList.toggle('done', !!v.done);
   t.classList.toggle('on', !!v.on);
