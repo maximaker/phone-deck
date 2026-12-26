@@ -583,6 +583,29 @@ function renderTabs(page) {
 }
 function pin(id) { pinned = id; localStorage.setItem('pdPinned', id); path = []; render(); }
 
+// items: { b, i, wide } in list order, or { add }. Gives screens of placed items: each gets r, c, w, h.
+function pack(items, cols, rows, withBack) {
+  const sizeOf = it => {
+    if (it.add) return [1, 1];
+    if (it.wide) return [cols, 1];
+    const [w, h] = (it.b.size || '1x1').split('x').map(Number);
+    return [Math.min(w || 1, cols), Math.min(h || 1, rows)];
+  };
+  const screens = [];
+  let cur, occ;
+  const fits = (r, c, w, h) => { if (r + h > rows || c + w > cols) return false; for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (occ[y][x]) return false; return true; };
+  const put = (it, r, c, w, h) => { for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) occ[y][x] = true; Object.assign(it, { r, c, w, h }); cur.push(it); };
+  const spot = (w, h) => { for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (fits(r, c, w, h)) return [r, c]; return null; };
+  const newScreen = () => { cur = []; screens.push(cur); occ = Array.from({ length: rows }, () => Array(cols).fill(false)); if (withBack) put({ back: true }, 0, 0, 1, 1); };
+  newScreen();
+  for (const it of items) {
+    const [w, h] = sizeOf(it);
+    let at = spot(w, h);
+    if (!at) { newScreen(); at = spot(w, h) || [0, 0]; }
+    put(it, at[0], at[1], w, h);
+  }
+  return screens;
+}
 function render() {
   if (!cfg) return;
   renderStatus();
@@ -621,28 +644,10 @@ function render() {
   // sliders and dials take a whole row. Items go in list order into the first free spot of the
   // current screen; when one does not fit, a new screen starts.
   const { cols, rows } = dims();
-  const sizeOf = it => {
-    if (it.back || it.add) return [1, 1];
-    if (it.wide) return [cols, 1];
-    const [w, h] = (it.b.size || '1x1').split('x').map(Number);
-    return [Math.min(w || 1, cols), Math.min(h || 1, rows)];
-  };
   const items = list.map((b, i) => ({ b, i, wide: b.kind === 'slider' || b.kind === 'dial' }));
   const isHome = page.id === HOME, isFixed = isHome || page.id === CALL;   // pages the deck makes itself can't be edited
   if (editing && !isFixed) items.push({ add: true });
-  const screens = [];
-  let cur, occ;
-  const fits = (r, c, w, h) => { if (r + h > rows || c + w > cols) return false; for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (occ[y][x]) return false; return true; };
-  const put = (it, r, c, w, h) => { for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) occ[y][x] = true; Object.assign(it, { r, c, w, h }); cur.push(it); };
-  const spot = (w, h) => { for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (fits(r, c, w, h)) return [r, c]; return null; };
-  const newScreen = () => { cur = []; screens.push(cur); occ = Array.from({ length: rows }, () => Array(cols).fill(false)); if (path.length) put({ back: true }, 0, 0, 1, 1); };
-  newScreen();
-  for (const it of items) {
-    const [w, h] = sizeOf(it);
-    let at = spot(w, h);
-    if (!at) { newScreen(); at = spot(w, h) || [0, 0]; }
-    put(it, at[0], at[1], w, h);
-  }
+  const screens = pack(items, cols, rows, path.length > 0);
   // a hole at the end of a row goes to the button before it (not while editing, where the holes are places to drop)
   if (!editing && !sizing && !isFixed) for (const sc of screens) {
     const taken = (r, c) => sc.some(it => r >= it.r && r < it.r + it.h && c >= it.c && c < it.c + it.w);
@@ -656,7 +661,7 @@ function render() {
   gridRows = editing ? rows : Math.max(1, ...screens.flat().map(it => it.r + it.h));
   grid.style.setProperty('--rows', gridRows);
   screen = Math.min(screen, screenCount - 1);
-  if (sizing) { const k = screens.findIndex(sc => sc.some(it => it.i === sizing.i && !it.back && !it.add)); if (k >= 0) screen = k; }   // it can move to another screen as it grows
+  if (sizing) { const k = screens.findIndex(sc => sc.some(it => it.i === sizing.i && !it.back && !it.add)); if (k >= 0) { screen = k; const { r, c, w, h } = screens[k].find(it => it.i === sizing.i && !it.back && !it.add); sizing.at = { s: k, r, c, w, h }; } }   // it can move to another screen as it grows
 
   const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); if (it.w > 2 && it.h === 1 && !/ (live|wide) /.test(el.className + ' ')) el.classList.add('across'); el.style.setProperty('--i', it.r + it.c); return el; };
   // while laying out this screen, everything appended to the grid goes onto its packed cells
@@ -786,10 +791,17 @@ function placeSizer() {
   t.style.transform = moving ? `translate(${x - s.x}px, ${y - s.y}px)` : '';
   box.left = x + 'px'; box.top = y + 'px'; box.width = s.w + 'px'; box.height = s.h + 'px';
   $('#szNow').textContent = sizeOfB(sizing.list[sizing.i]).join(' × ');
+  // the dot goes to a corner that has room: on the left for a button at the right edge, on top for one at the bottom
+  if (!d || !d.corner) {
+    const { cols, rows } = dims(), a = sizing.at;
+    sizing.left = (a.c > 0 || !!sizing.left) && (a.c + a.w >= cols || innerWidth - s.x - s.w < 40);
+    sizing.top = (a.r > 0 || !!sizing.top) && (a.r + a.h >= rows || innerHeight - s.y - s.h < 60);
+    $('#szGrip').className = (sizing.left ? 'l ' : '') + (sizing.top ? 't' : '');
+  }
   // the bar sits under the button, or above it when there's no room
-  const bar = $('#szBar'), bw = bar.offsetWidth, bh = bar.offsetHeight, below = s.y + s.h + 22;
+  const bar = $('#szBar'), bw = bar.offsetWidth, bh = bar.offsetHeight, below = s.y + s.h + 22, gap = sizing.top ? 28 : 14;
   bar.style.left = Math.max(12, Math.min(innerWidth - bw - 12, s.x + s.w / 2 - bw / 2)) + 'px';
-  bar.style.top = (below + bh + 12 <= innerHeight ? below : s.y - bh - 14 >= 8 ? s.y - bh - 14 : innerHeight - bh - 16) + 'px';
+  bar.style.top = (below + bh + 12 <= innerHeight ? below : s.y - bh - gap >= 8 ? s.y - bh - gap : innerHeight - bh - 16) + 'px';
 }
 // change the order or a size, and let the buttons that end up elsewhere glide there
 function rearrange(change) {
@@ -817,7 +829,7 @@ $('#sizer').addEventListener('pointerdown', e => {
   $('#sizer').setPointerCapture(e.pointerId);
   if (!e.target.closest('#szGrip')) { grab(e.clientX, e.clientY); return; }
   const cs = getComputedStyle($('#grid')), px = n => parseFloat(cs.getPropertyValue(n)) || 100;
-  sizing.drag = { corner: true, x: e.clientX, y: e.clientY, from: sizeOfB(sizing.list[sizing.i]), cw: px('--colw') + 10, ch: px('--rowh') + 10 };
+  sizing.drag = { corner: true, x: e.clientX, y: e.clientY, at: sizing.at, base: sizing.list.slice(), i: sizing.i, cw: px('--colw') + 10, ch: px('--rowh') + 10 };
   $('#szBox').classList.add('held'); haptic(8);
 });
 $('#sizer').addEventListener('pointermove', e => {
@@ -830,11 +842,38 @@ $('#sizer').addEventListener('pointermove', e => {
   d.fx = e.clientX - d.gx; d.fy = e.clientY - d.gy; d.px = e.clientX; d.py = e.clientY;
   placeSizer(); if (sizing) findPlace(d); if (sizing) atEdge(d);
 });
+// The corner opposite the dot stays where it is. Buttons are placed in list order, so growing to the left or
+// upwards also means coming earlier in the list: every place in the list is tried, and the best one is used.
 function pullCorner(e, d) {
-  const b = sizing.list[sizing.i], { cols, rows } = dims(), fit = (n, max) => Math.max(1, Math.min(max, n));
-  const w = fit(Math.min(d.from[0], cols) + Math.round((e.clientX - d.x) / d.cw), cols), h = fit(Math.min(d.from[1], rows) + Math.round((e.clientY - d.y) / d.ch), Math.min(rows, 4));
+  const { list } = sizing, b = d.base[d.i], { cols, rows } = dims(), a = d.at, fit = (n, max) => Math.max(1, Math.min(max, n));
+  const dx = Math.round((e.clientX - d.x) / d.cw), dy = Math.round((e.clientY - d.y) / d.ch);
+  const w = sizing.left ? fit(a.w - dx, a.c + a.w) : fit(a.w + dx, cols - a.c);
+  const h = Math.min(4, sizing.top ? fit(a.h - dy, a.r + a.h) : fit(a.h + dy, rows - a.r));
   const next = `${w}x${h}`;
-  if (next !== (b.size || '1x1')) rearrange(() => { if (next === '1x1') delete b.size; else b.size = next; });
+  if (next === (b.size || '1x1')) return;
+  rearrange(() => {
+    if (next === '1x1') delete b.size; else b.size = next;
+    const c = sizing.left ? a.c + a.w - w : a.c, r = sizing.top ? a.r + a.h - h : a.r, rest = d.base.filter(x => x !== b);
+    let best = null;
+    const tryOrder = (order, moved) => {
+      const at = order.indexOf(b), screens = pack(order.map((x, i) => ({ b: x, i, wide: isWide(x) })), cols, rows, path.length > 0);
+      const n = screens.findIndex(sc => sc.some(it => it.i === at && !it.back)), it = screens[n].find(it => it.i === at && !it.back);
+      const off = Math.abs(n - a.s) * 1000 + (Math.abs(it.r - r) + Math.abs(it.c - c)) * 10 + moved + Math.abs(at - d.i) / 100;
+      if (!best || off < best.off) best = { off, order, j: at };
+      return n === a.s && it.r === r ? c - it.c : 0;   // how many columns too far left
+    };
+    for (let j = 0; j <= rest.length; j++) {
+      let order = [...rest.slice(0, j), b, ...rest.slice(j)], gap = tryOrder(order, 0);
+      // too far left: small buttons that come later step in beside it, and hold it at its edge
+      for (let n = 1; gap > 0 && n < cols; n++) {
+        const at = order.indexOf(b), k = order.findIndex((x, i) => i > at && !isWide(x) && sizeOfB(x)[0] <= gap && sizeOfB(x)[1] <= h);
+        if (k < 0) break;
+        order = order.slice(); const [x] = order.splice(k, 1); order.splice(at, 0, x);
+        gap = tryOrder(order, n);
+      }
+    }
+    list.splice(0, list.length, ...best.order); sizing.i = best.j;
+  });
 }
 // the finger is over another button: take its place. Over the free space at the end: go last on this screen
 function findPlace(d) {
@@ -866,7 +905,8 @@ function szEnd() {
   $('#szBox').classList.remove('held', 'moving'); $('#sizer').classList.remove('moving');
   const d = sizing && sizing.drag; if (!d) return;
   clearTimeout(d.flip); delete sizing.drag;
-  if (d.moving) { haptic(12); placeSizer(); }
+  if (d.moving) haptic(12);
+  if (d.moving || d.corner) placeSizer();   // back onto its place; the dot may now belong at another corner
 }
 $('#sizer').addEventListener('pointerup', szEnd); $('#sizer').addEventListener('pointercancel', szEnd);
 $('#sizer').addEventListener('contextmenu', e => e.preventDefault());

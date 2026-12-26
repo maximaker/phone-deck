@@ -1105,3 +1105,5 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 #szBar { transition: left .22s var(--ease-out), top .22s var(--ease-out), opacity .15s; } #sizer.moving #szBar { opacity: 0; pointer-events: none; }
 #szGrip[hidden], #szNow[hidden] { display: none; } #szNow[hidden] + span { margin-left: 0; }
 #szGrip { transition: opacity .15s; } #szBox.moving #szGrip { opacity: 0; }
+/* the dot sits at the corner with room to pull */
+#szGrip.l { right: auto; left: -22px; } #szGrip.t { bottom: auto; top: -22px; }
