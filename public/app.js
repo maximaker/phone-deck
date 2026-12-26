@@ -469,7 +469,8 @@ function homePage() {
     { id: 'drop', label: 'Send a photo', icon: 'image-up', color: 'green', fn: 'drop' },
   ] });
   if (homeApps && homeTools.length) buttons.push({ id: 'pc-tools', label: 'PC', icon: 'power', color: 'slate', folder: true, buttons: [
-    { id: 'pc-stats', label: 'PC stats', kind: 'status', source: 'stats', color: 'slate' }, { id: 'pc-awake', label: 'Keep awake', kind: 'status', source: 'awake', color: 'slate' }].concat(homeTools.map((t, i) => ({ id: 'tool' + i, ...t }))) });
+    { id: 'pc-stats', label: 'PC stats', kind: 'status', source: 'stats', color: 'slate' }, { id: 'pc-awake', label: 'Keep awake', kind: 'status', source: 'awake', color: 'slate' },
+    ...(homeTools.some(t => /^pc:/.test(t.do)) ? [['dark', 'Dark mode'], ['quiet', 'Do not disturb'], ['sound', 'Sound output']].map(([source, label]) => ({ id: 'pc-' + source, label, kind: 'status', source, color: 'slate' })) : [])].concat(homeTools.map((t, i) => ({ id: 'tool' + i, ...t }))) });
   return { id: HOME, name: 'Home', buttons };
 }
 async function loadHome(force) {
@@ -920,7 +921,7 @@ let screen = 0, screenCount = 1, screenOf = null; // which screen of the page is
 let sliding = false;      // don't overwrite a slider while a finger is on it
 const SLIDER_ICON = { volume: 'volume-2', brightness: 'sun' };
 const sliderIcon = b => b.icon || SLIDER_ICON[b.target] || 'sliders-horizontal';
-const notAvail = b => b.target === 'brightness' ? 'Not available on this screen' : b.target.startsWith('app:') ? `${b.target.slice(4)} isn't playing` : 'Not available';
+const notAvail = b => b.target === 'song' ? 'Nothing on' : b.target === 'brightness' ? 'Not available on this screen' : b.target.startsWith('app:') ? `${b.target.slice(4)} isn't playing` : 'Not available';
 
 async function refreshLevels() {
   if (sliding || document.hidden) return;
@@ -934,6 +935,7 @@ async function refreshLevels() {
 }
 setInterval(refreshLevels, 4000);
 document.addEventListener('visibilitychange', refreshLevels);
+setInterval(() => { if (!sliding) document.querySelectorAll('.tile.slider').forEach(t => t._song && t._song()); }, 1000);
 
 function sliderTile(b, list, i) {
   const t = document.createElement('div');
@@ -955,6 +957,7 @@ function sliderTile(b, list, i) {
     range.style.setProperty('--p', Math.max(1, Math.round(v / 100 * n)) * pitch + 'px');
   };
   const show = r => {
+    if (b.target === 'song') return showSong(r);
     const na = r.value < 0;
     t.classList.toggle('na', na);
     t.classList.toggle('muted', !!r.muted);
@@ -965,6 +968,17 @@ function sliderTile(b, list, i) {
     paint(r.value);
     val.textContent = r.muted ? 'Muted' : r.value + '%';
   };
+  // the song: the slider is the track, and the number is the time
+  const showSong = r => {
+    const np = (live.status && live.status.np) || {}, len = np.title && np.len, at = r && r.drag !== undefined ? r.drag / 100 * len : npNow(np);
+    t.classList.toggle('na', !len); range.disabled = !len || editing;
+    setIcon(icInner, b.icon || (np.playing ? 'pause' : 'play'));
+    if (!len) { val.textContent = np.title ? 'No length' : 'Nothing on'; paint(0); return; }
+    const v = 100 * at / len;
+    if (!sliding) range.value = v;
+    paint(v); val.textContent = `${clock2(Math.floor(at))} / ${clock2(Math.round(len))}`;
+  };
+  if (b.target === 'song') { t._song = showSong; ic.setAttribute('aria-label', 'Play or pause'); range.step = '0.2'; }
   levelViews.push({ target: b.target, show });
 
   if (editing) {
@@ -977,6 +991,7 @@ function sliderTile(b, list, i) {
   range.addEventListener('pointerdown', () => { sliding = true; });
   range.addEventListener('input', () => {
     const v = Number(range.value);
+    if (b.target === 'song') { showSong({ drag: v }); return; }   // the music jumps once, when you let go
     show({ value: v, muted: false });
     const step = Math.floor(v / 10);
     if (step !== lastBuzz) { lastBuzz = step; haptic(4); }
@@ -991,6 +1006,7 @@ function sliderTile(b, list, i) {
     onTap: async () => {
       if (b.target === 'brightness') return;
       haptic(10);
+      if (b.target === 'song') { try { await api('/api/press', { do: 'playpause' }); const np = live.status && live.status.np; if (np && np.title) { np.pos = npNow(np); np.at = Date.now(); np.playing = !np.playing; showSong(); } } catch (e) { toast(e.message); } return; }
       try { show(await api('/api/level', { target: b.target, mute: true })); } catch (e) { toast(e.message); }
     },
     onLong: () => startSizing(list, i, tapAt),
@@ -1064,7 +1080,7 @@ function tile(b) {
     t.setAttribute('aria-pressed', on);
     t.insertAdjacentHTML('beforeend', '<span class="led" aria-hidden="true"></span>');
   }
-  if (b.img) { t.classList.add('appicon'); const im = new Image(); im.src = b.img; im.alt = ''; t.querySelector('.ic').append(im); }
+  if (b.img) { t.classList.add('appicon'); const im = new Image(); im.onerror = () => { im.remove(); t.classList.remove('appicon'); setIcon(t.querySelector('.ic'), b.icon, 'circle'); }; im.src = b.img; im.alt = ''; t.querySelector('.ic').append(im); }
   else setIcon(t.querySelector('.ic'), b.icon, b.folder ? 'folder' : 'circle');
   t.setAttribute('aria-label', b.label); // keeps its name when labels are hidden
   t.querySelector('.lb').textContent = b.label;
@@ -1081,8 +1097,9 @@ const timers = JSON.parse(localStorage.getItem('pdTimers') || '{}'); // label ->
 function statusText(b) {
   const st = live.status || {};
   if (b.source === 'clock') {
-    const d = new Date();
-    return { big: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), small: d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }) };
+    const d = new Date(), tz = b.zone ? { timeZone: b.zone } : {};
+    const day = d.toLocaleDateString([], { weekday: 'short', day: 'numeric', ...tz });
+    return { big: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...tz }), small: b.zone ? `${b.label}${day === d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }) ? '' : ' · ' + day}` : day };
   }
   if (b.source === 'timer') {
     const mins = Number(b.minutes) || 5;
@@ -1093,6 +1110,26 @@ function statusText(b) {
     return { big: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, small: 'Stop', run: true, pct: left / (mins * 60) * 100 };
   }
   if (b.source === 'pomodoro') return pomoText(b);
+  if (b.source === 'weather') {
+    const w = sky[placeKey(b)];
+    if (!w) return { big: '…', small: b.label, idle: true };
+    return { big: w.t + '°', small: `${w.today.hi}° / ${w.today.lo}°` };
+  }
+  if (b.source === 'dark' || b.source === 'quiet' || b.source === 'sound') {
+    const names = { dark: 'Dark mode', quiet: 'Do not disturb', sound: 'Sound output' };
+    if (!sw) return { big: '…', small: names[b.source], name: names[b.source], idle: true };
+    if (b.source === 'sound') { const o = (sw.sounds || []).find(x => x.on); return { big: o ? o.name : 'None', small: names.sound, name: o ? o.name : 'No sound output', idle: !o }; }
+    const v = sw[b.source];
+    if (v === undefined) return { big: '–', small: names[b.source], name: 'Not on this PC', idle: true };
+    return { big: v ? 'On' : 'Off', small: names[b.source], name: b.source === 'dark' ? (v ? 'Dark mode' : 'Light mode') : v ? 'Quiet' : 'Do not disturb', on: v };
+  }
+  if (b.source === 'batteries') {
+    if (!batts) return { big: '…', small: 'Batteries', idle: true };
+    const list = b.show ? batts.filter(x => x.name === b.show) : batts.slice(0, 4);
+    if (!list.length) return { big: '–', small: b.show || 'No accessories', idle: true };
+    if (list.length === 1) { const x = list[0]; return { big: x.pct + '%', small: x.name, pct: x.pct, hot: x.on && x.pct <= 15, idle: !x.on }; }
+    return { rows: list.map(x => [x.name, x.pct + '%', x.pct, x.on ? x.pct <= 15 : 'away']) };
+  }
   if (b.source === 'awake') {
     const a = live.awake;
     if (!a) return { big: 'Off', small: 'Keep awake', name: 'Keep awake' };
@@ -1153,6 +1190,76 @@ async function readHeat() {
 }
 setInterval(readHeat, 4000);
 
+// Weather: the server asks Open-Meteo at most every 15 minutes, and only for places on a button.
+const SKY = [[[0], 'Clear', 'sun', 'moon'], [[1], 'Mostly clear', 'sun', 'moon'], [[2], 'Partly cloudy', 'cloud-sun', 'cloud-moon'], [[3], 'Cloudy', 'cloud'], [[45, 48], 'Fog', 'cloud-fog'],
+  [[51, 53, 55, 56, 57], 'Drizzle', 'cloud-drizzle'], [[61, 80], 'Light rain', 'cloud-rain'], [[63, 81], 'Rain', 'cloud-rain'], [[65, 82], 'Heavy rain', 'cloud-rain-wind'], [[66, 67], 'Freezing rain', 'cloud-hail'],
+  [[71, 85], 'Light snow', 'cloud-snow'], [[73, 77], 'Snow', 'cloud-snow'], [[75, 86], 'Heavy snow', 'snowflake'], [[95, 96, 99], 'Storm', 'cloud-lightning']];
+const skyOf = code => SKY.find(x => x[0].includes(code)) || [[], 'Weather', 'cloud'];
+const placeKey = b => b.place ? `${b.place.lat},${b.place.lon}` : '';
+const sky = {};
+let sw = null, batts = null;   // switches and accessory batteries, as last read
+const shown = src => [...document.querySelectorAll(src.split(' ').map(x => `.tile.live[data-src=${x}]`).join(','))];
+// ask for something only while a tile that shows it is on screen
+function whileShown(src, ms, read) {
+  let busy = false;
+  const go = async () => {
+    if (busy || document.hidden || !token || conn.online === false) return;
+    const tiles = shown(src); if (!tiles.length) return;
+    busy = true;
+    try { await read(tiles); shown(src).forEach(paintStatus); } catch {} finally { busy = false; }
+  };
+  setInterval(go, ms);
+  return go;
+}
+const readSky = whileShown('weather', 60000, async tiles => { for (const t of tiles) if (t._b.place) sky[placeKey(t._b)] = await api(`/api/weather?lat=${t._b.place.lat}&lon=${t._b.place.lon}`); });
+const readSwitches = whileShown('dark quiet sound', 4000, async () => { sw = await api('/api/switches'); });
+const readBatts = whileShown('batteries', 30000, async () => { batts = await api('/api/batteries'); });
+const readMeter = whileShown('level', 300, async tiles => { const m = await api('/api/meter'); tiles.forEach(t => { t._m = m; }); });
+const readNew = () => { readSky(); readSwitches(); readBatts(); readMeter(); };
+document.addEventListener('visibilitychange', readNew);
+function paintWeather(t) {
+  const w = sky[placeKey(t._b)]; if (!w || t._sky === w) return;
+  t._sky = w;
+  const [, text, day, night] = skyOf(w.code);
+  setIcon(t.querySelector('.ic'), t._b.icon || (w.day ? day : night || day));
+  let d = t.querySelector('.wx'); if (!d) { d = document.createElement('span'); d.className = 'wx'; t.append(d); }
+  t.classList.add('seen');
+  d.innerHTML = '<span class="ic"></span><em></em><span class="d"><b></b><i></i><i></i></span>' + traceSvg(heatLine(w.hours.flatMap((v, i) => i < w.hours.length - 1 ? [0, 1, 2].map(k => v + (w.hours[i + 1] - v) * k / 3) : [v])), w.hours.length * 3 - 2);
+  setIcon(d.querySelector('.ic'), t._b.icon || (w.day ? day : night || day)); d.querySelector('em').textContent = w.t + '°'; d.querySelector('b').textContent = text;
+  [t._b.place.name, `${w.today.hi}° / ${w.today.lo}°`].forEach((x, i) => { d.querySelectorAll('i')[i].textContent = x; });
+  t.setAttribute('aria-label', `${t._b.place.name}: ${w.t}°, ${text}, ${w.today.hi}° to ${w.today.lo}°`);
+}
+// the sound coming out and the mic: the mic side moves only while an app on the PC is listening, Phone Deck never opens it
+function paintMeter(t) {
+  const m = t._m || { out: 0, mic: 0 }, lv = t.querySelector('.lv');
+  if (!lv.querySelector('.vu')) lv.innerHTML = '<span class="vu"><i>Sound</i><u></u></span><span class="vu"><i>Mic</i><u></u></span>';
+  // whole marks only, one every 7px; the square root lets quiet sounds show too
+  [m.out, m.mic].forEach((v, i) => { const u = lv.querySelectorAll('.vu u')[i]; u.style.setProperty('--on', Math.round(Math.sqrt(Math.max(0, v) / 100) * u.clientWidth / 7) * 7 + 'px'); });
+}
+// a photo frame: one picture at a time, a new one every 20 seconds, the same one on every tile that shows them
+const photoNow = list => list[Math.floor(Date.now() / 20000) % list.length];
+function paintPhoto(t) {
+  const list = t._b.photos || [], url = list.length ? photoNow(list) : '';
+  t.classList.toggle('empty', !url);
+  if (t._photo === url) return;
+  t._photo = url; if (!url) return;
+  const im = new Image(); im.className = 'cov'; im.alt = '';
+  im.onload = () => { if (t._photo !== url) return; const old = [...t.querySelectorAll('.cov')]; t.prepend(im); old.forEach(o => { t.insertBefore(im, o.nextSibling); setTimeout(() => o.remove(), 900); }); };
+  im.src = url;
+}
+// a short list to pick from
+function choose(title, items, onPick) {
+  $('#chTitle').textContent = title; const box = $('#chList'); box.innerHTML = '';
+  for (const it of items) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pick' + (it.on ? ' on' : ''); b.setAttribute('aria-pressed', !!it.on);
+    b.innerHTML = '<span class="ic"></span><span><b></b></span>'; setIcon(b.querySelector('.ic'), it.icon); b.querySelector('b').textContent = it.name;
+    b.onclick = () => { $('#choose').close(); onPick(it); };
+    box.append(b);
+  }
+  $('#choose').showModal();
+}
+const soundIcon = n => /head|ear|bud|airpod|liberty|wh-|enco/i.test(n || '') ? 'headphones' : /hdmi|display|tv|monitor|nvidia|amd/i.test(n || '') ? 'monitor' : 'speaker';
+
 // PC stats: asked for only while a tile with them is on screen
 let stats = null, statsBusy = false;
 // the last 80 seconds of downloads, as a line; the scale is a square root, so quiet traffic still shows
@@ -1160,8 +1267,8 @@ const netTrace = Array(40).fill(0);
 const netLine = () => { const top = Math.sqrt(Math.max(1e5, ...netTrace)); return netTrace.map(v => Math.sqrt(v) / top); };
 // temperatures fill the height with at least 12 degrees, so a steady one stays a calm line
 const heatLine = t => { const lo = Math.min(...t), hi = Math.max(...t), span = Math.max(12, hi - lo), from = (lo + hi - span) / 2; return t.map(v => (v - from) / span); };
-function traceSvg(vals = netLine()) {   // values from 0 to 1, newest last
-  const n = 40, pts = vals.map((v, i) => `${((n - vals.length + i) / (n - 1) * 100).toFixed(1)} ${(38 - v * 34).toFixed(1)}`);
+function traceSvg(vals = netLine(), n = 40) {   // values from 0 to 1, newest last, on a line with room for n
+  const pts = vals.map((v, i) => `${((n - vals.length + i) / (n - 1) * 100).toFixed(1)} ${(38 - v * 34).toFixed(1)}`);
   if (pts.length === 1) pts.push(pts[0]);
 
   const line = 'M' + pts.join('L');
@@ -1248,6 +1355,8 @@ function statusTile(b) {
   setIcon(t.querySelector('.ic'), b.icon, { clock: 'clock', timer: 'timer', pomodoro: 'brain', nowplaying: 'music', mic: 'mic', awake: 'coffee', stats: { mem: 'memory-stick', net: 'arrow-down-up', batt: 'battery-medium' }[b.show] || 'cpu' }[b.source] || 'circle');
   if (b.source === 'stats' && (!b.show || b.show === 'all')) t.classList.add('multi');
   if (b.source === 'temp') setIcon(t.querySelector('.ic'), b.icon, 'thermometer');
+  const own = { weather: 'cloud-sun', dark: 'moon', quiet: 'bell', sound: 'speaker', batteries: 'battery-medium', level: 'audio-lines', photos: 'image' }[b.source];
+  if (own) { setIcon(t.querySelector('.ic'), b.icon, own); setTimeout(readNew, 0); }
   if (b.id === 'call-mic') t.classList.add('callmic');
   if (b.source === 'nowplaying') t.insertAdjacentHTML('afterbegin', DISC);
   t.setAttribute('aria-label', b.label);
@@ -1256,8 +1365,10 @@ function statusTile(b) {
   return t;
 }
 function paintStatus(t) {
+  if (t._b.source === 'level') return paintMeter(t);
+  if (t._b.source === 'photos') return paintPhoto(t);
   const v = statusText(t._b);
-  if (t._b.source === 'temp') t.classList.toggle('multi', !!v.rows);
+  if (t._b.source === 'temp' || t._b.source === 'batteries') t.classList.toggle('multi', !!v.rows);
   if (v.rows) {
     const lv = t.querySelector('.lv');
     lv.innerHTML = '';
@@ -1302,6 +1413,13 @@ function paintStatus(t) {
   t.classList.toggle('hot', !!v.hot || v.level === 'hot');
   t.classList.toggle('warm', v.level === 'warm');
   t.classList.toggle('rest', !!v.rest);
+  if (t._b.source === 'weather') paintWeather(t);
+  if (!t._b.icon && sw) {
+    if (t._b.source === 'dark') setIcon(t.querySelector('.ic'), v.on === false ? 'sun' : 'moon');
+    if (t._b.source === 'quiet') setIcon(t.querySelector('.ic'), v.on ? 'bell-off' : 'bell');
+    if (t._b.source === 'sound') setIcon(t.querySelector('.ic'), soundIcon(v.name));
+  }
+  if (/^(dark|quiet|sound)$/.test(t._b.source)) t.setAttribute('aria-label', `${v.small}: ${v.big}`);
   if (t._b.source === 'mic') {
     // red while people can hear you; muted is the calm one
     t.classList.toggle('muted', !v.on && !v.idle); t.classList.toggle('hearing', !!v.live);
@@ -1332,6 +1450,22 @@ async function pressStatus(t, b) {
       const r = await api('/api/awake', { on: !live.awake, minutes: b.minutes || 0 });
       live.awake = r.awake; if (r.awake) r.awake.end = r.awake.left ? Date.now() + r.awake.left * 1000 : 0;
     } catch (e) { toast(e.message); }
+  } else if (b.source === 'weather') {
+    const w = sky[placeKey(b)];
+    toast(w ? `${b.place.name}: ${skyOf(w.code)[1].toLowerCase()}, feels like ${w.feels}°, wind ${w.wind} km/h. ${w.today.wet ? `${w.today.wet}% chance of rain or snow today. ` : ''}Tomorrow ${w.next.hi}° / ${w.next.lo}°, ${skyOf(w.next.code)[1].toLowerCase()}.` : 'No weather yet. Is the PC online?');
+  } else if (b.source === 'dark' || b.source === 'quiet') {
+    const on = !(sw && sw[b.source]);
+    try { await api('/api/press', { do: `pc:${b.source} ${on ? 'on' : 'off'}` }); sw = { ...sw, [b.source]: on }; } catch (e) { toast(e.message); }
+  } else if (b.source === 'sound') {
+    const list = (sw && sw.sounds) || [];
+    const use = async o => { try { await api('/api/press', { do: 'pc:sound ' + o.id }); sw = { ...sw, sounds: list.map(x => ({ ...x, on: x.id === o.id })) }; toast('Sound: ' + o.name); shown('sound').forEach(paintStatus); } catch (e) { toast(e.message); } };
+    if (list.length < 2) toast(list.length ? `${list[0].name} is the only output right now.` : 'No sound output found.');
+    else if (list.length === 2) await use(list.find(x => !x.on) || list[0]);
+    else choose('Play sound on', list.map(x => ({ ...x, icon: soundIcon(x.name) })), use);
+  } else if (b.source === 'batteries') {
+    toast(batts && batts.length ? batts.map(x => `${x.name} ${x.pct}%${x.on ? '' : ' (last known)'}`).join(' · ') : 'No Bluetooth accessory shares its battery with this PC.');
+  } else if (b.source === 'level') {
+    toast('The mic side moves only while an app on the PC is using the mic.');
   } else if (b.source === 'nowplaying') {
     try { await api('/api/press', { do: 'playpause' }); } catch (e) { toast(e.message); }
   } else if (b.source === 'mic') {
@@ -1518,6 +1652,13 @@ function showKind() {
   $('#awakeRow').hidden = k !== 'status' || src !== 'awake';
   $('#showRow').hidden = k !== 'status' || src !== 'stats';
   $('#heatRow').hidden = k !== 'status' || src !== 'temp';
+  $('#zoneRow').hidden = k !== 'status' || src !== 'clock';
+  $('#placeBox').hidden = k !== 'status' || src !== 'weather';
+  $('#battRow').hidden = k !== 'status' || src !== 'batteries';
+  $('#photoBox').hidden = k !== 'status' || src !== 'photos';
+  $('#edPic').hidden = k !== 'button' && k !== 'toggle' && k !== 'folder';
+  $('#srcHint').textContent = k !== 'status' ? '' : { weather: 'The town’s position goes to Open-Meteo, a free weather service. Nothing else does.', level: 'Two bars: the sound coming out, and the mic while an app is using it.', photos: 'The pictures are kept on your PC.', batteries: 'Bluetooth headphones, mice and keyboards that tell Windows their battery.', quiet: 'Tap to silence Windows notifications.', sound: 'Tap to switch between speakers and headphones.' }[src] || '';
+  $('#srcHint').hidden = !$('#srcHint').textContent;
   $('#dialBox').hidden = k !== 'dial';
   $('#sizeBox').hidden = k === 'slider' || k === 'dial';
   $('#edDo').required = k === 'button' || k === 'toggle';
@@ -1543,7 +1684,7 @@ $('#edTarget').onchange = showTarget;
 $('#edSource').onchange = () => {
   showKind();
   // a sensible label and icon when they are still empty
-  const d = { clock: ['Time', 'clock'], timer: ['Timer', 'timer'], pomodoro: ['Focus', 'brain'], nowplaying: ['Now playing', 'music'], mic: ['Mic', ''], stats: ['PC stats', ''], temp: ['Temperatures', ''], awake: ['Keep awake', 'coffee'] }[$('#edSource').value];
+  const d = { clock: ['Time', 'clock'], timer: ['Timer', 'timer'], pomodoro: ['Focus', 'brain'], nowplaying: ['Now playing', 'music'], mic: ['Mic', ''], stats: ['PC stats', ''], temp: ['Temperatures', ''], awake: ['Keep awake', 'coffee'], weather: ['Weather', ''], dark: ['Dark mode', ''], quiet: ['Do not disturb', ''], sound: ['Sound output', ''], batteries: ['Batteries', ''], level: ['Levels', ''], photos: ['Photos', ''] }[$('#edSource').value];
   if ($('#edSource').value === 'pomodoro') $('#edMinutes').value = 25; else if ($('#edSource').value === 'timer') $('#edMinutes').value = 5;
   if (!$('#edLabel').value.trim()) $('#edLabel').value = d[0];
   if (!$('#edIcon').value.trim()) { $('#edIcon').value = d[1]; $('#edIcon').dispatchEvent(new Event('input')); }
@@ -1578,6 +1719,13 @@ function openEditor(list, index) {
   $('#edLeft').value = b.left || ''; $('#edRight').value = b.right || '';
   $('#edSource').value = b.source || 'clock'; $('#edMinutes').value = b.minutes || (b.source === 'pomodoro' ? 25 : 5);
   $('#edRest').value = b.rest || 5; $('#edAwake').value = b.source === 'awake' ? String(b.minutes || 0) : '0'; $('#edShow').value = b.source === 'stats' && b.show || 'all'; $('#edHeat').value = b.source === 'temp' && b.show || 'all';
+  $('#edZone').value = b.zone ? zoneName(b.zone) : '';
+  edPlace = b.place || null; $('#edPlace').value = b.place ? b.place.name : ''; $('#edPlaces').innerHTML = '';
+  edPhotos = [...(b.photos || [])]; $('#edOnClock').checked = !!b.clock; drawPhotos();
+  edImg = (index >= 0 && b.img) || ''; drawPic();
+  const known = [...new Set([...(batts || []).map(x => x.name), ...(b.source === 'batteries' && b.show ? [b.show] : [])])];
+  $('#edBatt').replaceChildren(new Option('All of them', ''), ...known.map(n => new Option(n, n))); $('#edBatt').value = b.source === 'batteries' && b.show || '';
+  if (!batts) api('/api/batteries').then(l => { batts = l; l.forEach(x => { if (![...$('#edBatt').options].some(o => o.value === x.name)) $('#edBatt').append(new Option(x.name, x.name)); }); }).catch(() => {});
   // a folder with things in it can't turn into a button
   document.querySelectorAll('input[name=kind]').forEach(r => { r.disabled = !!(b.folder && b.buttons && b.buttons.length); });
   // a size dragged by hand may not be one of the four: then none is marked, and it is kept unless one is picked
@@ -1605,6 +1753,78 @@ function openEditor(list, index) {
   $('#editor').showModal();
 }
 
+// ---------- editor extras: town, time zone, own pictures, ready-made macros ----------
+let edPlace = null, edPhotos = [], edImg = '';
+const ZONES = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [];
+const zoneName = z => z.split('/').pop().replace(/_/g, ' ');
+$('#zones').append(...ZONES.map(z => new Option(z.split('/')[0].replace(/_/g, ' '), zoneName(z))));
+const zoneOf = v => { v = v.trim().toLowerCase(); return v && (ZONES.find(z => zoneName(z).toLowerCase() === v) || ZONES.find(z => z.toLowerCase() === v.replace(/ /g, '_'))); };
+$('#edZone').onchange = () => { const z = zoneOf($('#edZone').value); if (z && /^(Time|)$/.test($('#edLabel').value.trim())) $('#edLabel').value = zoneName(z); };
+let placeTimer;
+$('#edPlace').oninput = () => {
+  edPlace = null; clearTimeout(placeTimer); const q = $('#edPlace').value.trim();
+  if (q.length < 2) { $('#edPlaces').innerHTML = ''; return; }
+  placeTimer = setTimeout(async () => {
+    let list = []; try { list = await api('/api/places?q=' + encodeURIComponent(q)); } catch (e) { $('#edErr').textContent = e.message; return; }
+    if ($('#edPlace').value.trim() !== q) return;
+    $('#edPlaces').replaceChildren(...list.map(p => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.innerHTML = '<span><b></b><i></i></span>';
+      b.querySelector('b').textContent = p.name; b.querySelector('i').textContent = p.where;
+      b.onclick = () => { edPlace = { name: p.name, lat: +p.lat.toFixed(2), lon: +p.lon.toFixed(2) }; $('#edPlace').value = p.name; $('#edPlaces').innerHTML = ''; $('#edErr').textContent = ''; if (/^(Weather|)$/.test($('#edLabel').value.trim())) $('#edLabel').value = p.name; };
+      return b;
+    }));
+    if (!list.length) $('#edPlaces').textContent = 'No town by that name.';
+  }, 350);
+};
+// pictures are made small on the phone, then kept on the PC
+async function sendPic(file, max, type) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const cv = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(bmp.width * k)), height: Math.max(1, Math.round(bmp.height * k)) });
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise(ok => cv.toBlob(ok, type, .82));
+  const r = await fetch('/api/pic', { method: 'POST', headers: { 'x-token': token }, body: blob }), j = await r.json();
+  if (!r.ok) throw new Error(j.error); return j.url;
+}
+function drawPic() {
+  $('#edIconPv').parentNode.style.backgroundImage = edImg ? `url("${edImg}")` : ''; $('#edIconPv').style.visibility = edImg ? 'hidden' : '';
+  $('#edPicAdd').textContent = edImg ? 'Change the picture' : 'Use your own picture'; $('#edPicDel').hidden = !edImg;
+}
+$('#edPicAdd').onclick = () => $('#picPick').click();
+$('#edPicDel').onclick = () => { edImg = ''; drawPic(); };
+$('#picPick').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { edImg = await sendPic(f, 256, 'image/png'); drawPic(); haptic(10); } catch { $('#edErr').textContent = 'That picture couldn’t be used. Try a JPG or PNG.'; } };
+function drawPhotos() {
+  $('#edThumbs').replaceChildren(...edPhotos.map((u, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'thumb'; b.style.backgroundImage = `url("${u}")`; b.setAttribute('aria-label', `Remove photo ${i + 1}`);
+    b.onclick = () => { edPhotos.splice(i, 1); drawPhotos(); }; return b;
+  }));
+  $('#photoHint').textContent = edPhotos.length ? `${edPhotos.length} photo${edPhotos.length > 1 ? 's' : ''}. Tap one to remove it.` : 'Up to 40 photos, a new one every 20 seconds.';
+}
+$('#edPhotoAdd').onclick = () => $('#photoPick').click();
+$('#photoPick').onchange = async e => {
+  const files = [...e.target.files].slice(0, 40 - edPhotos.length); e.target.value = ''; let bad = 0;
+  const btn = $('#edPhotoAdd'); btn.disabled = true;
+  for (const [i, f] of files.entries()) { btn.textContent = `Sending ${i + 1} of ${files.length}…`; try { edPhotos.push(await sendPic(f, 1400, 'image/jpeg')); drawPhotos(); } catch { bad++; } }
+  btn.disabled = false; btn.textContent = 'Add photos';
+  if (bad) $('#edErr').textContent = `${bad} photo${bad > 1 ? 's' : ''} couldn’t be added.`;
+};
+let macroList = null;
+$('#macroOpen').onclick = async () => {
+  try { macroList = macroList || await api('/api/macros'); } catch (e) { $('#edErr').textContent = e.message; return; }
+  const box = $('#macroList'); box.innerHTML = ''; let group = '';
+  for (const m of macroList) {
+    if (m.group !== group) { group = m.group; box.append(Object.assign(document.createElement('h3'), { className: 'subhead', textContent: group })); }
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.innerHTML = '<span class="ic"></span><span><b></b><i></i></span>';
+    setIcon(b.querySelector('.ic'), m.icon); b.querySelector('b').textContent = m.label; b.querySelector('i').textContent = m.hint;
+    b.onclick = () => {
+      $('#edLabel').value = m.label; $('#edIcon').value = m.icon; $('#edIcon').dispatchEvent(new Event('input'));
+      $('#edDo').value = m.do; loadSteps(); $('#macros').close(); haptic(10);
+      $('#edErr').textContent = ''; if (m.change) $('#kindHint').textContent = m.change;
+    };
+    box.append(b);
+  }
+  $('#macros').showModal(); box.scrollTop = 0;
+};
+
 // ---------- macro steps: a list editor that writes the same text format into #edDo ----------
 // "ctrl+l ; type:github.com ; enter" <-> [{t:keys,v:ctrl+l},{t:type,v:github.com},{t:keys,v:enter}]
 const STEP = {
@@ -1615,10 +1835,11 @@ const STEP = {
   focus: { label: 'Switch to', ph: 'app name (chrome) or part of a window title' },
   run: { label: 'Command', ph: 'a command, e.g. shutdown /h' },
   web: { label: 'Web call', ph: 'https://…   or   POST https://… {"on":true}' },
+  pc: { label: 'This PC', ph: 'quiet on · dark off · volume 30 · sound · screen off' },
   obs: { label: 'OBS', ph: 'scene Gameplay · record · stream · mute Mic/Aux' },
 };
 const parseSteps = str => String(str || '').split(/\s*;\s*/).filter(Boolean).map(x => {
-  const m = x.match(/^(type|open|wait|focus|run|web|obs):([\s\S]*)$/);
+  const m = x.match(/^(type|open|wait|focus|run|web|obs|pc):([\s\S]*)$/);
   return m ? { t: m[1], v: m[2] } : { t: 'keys', v: x.trim() };
 });
 const joinSteps = list => list.filter(x => String(x.v).trim()).map(x => x.t === 'keys' ? x.v.trim() : x.t + ':' + x.v).join(' ; ');
@@ -1635,6 +1856,7 @@ function drawSteps(focusLast) {
     const inp = li.querySelector('input');
     inp.value = st.v; inp.placeholder = STEP[st.t].ph;
     if (st.t === 'wait') inp.inputMode = 'numeric';
+    if (st.t === 'pc') inp.setAttribute('list', 'pcCmds');
     inp.oninput = () => { st.v = inp.value; syncDo(); };
     li.querySelector('.sup').disabled = i === 0;
     li.querySelector('.sup').onclick = () => { [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; syncDo(); drawSteps(); haptic(6); };
@@ -1695,6 +1917,10 @@ $('#editForm').onsubmit = async e => {
     if (b.source === 'awake' && Number($('#edAwake').value)) b.minutes = Number($('#edAwake').value);
     if (b.source === 'stats' && $('#edShow').value !== 'all') b.show = $('#edShow').value;
     if (b.source === 'temp' && $('#edHeat').value !== 'all') b.show = $('#edHeat').value;
+    if (b.source === 'batteries' && $('#edBatt').value) b.show = $('#edBatt').value;
+    if (b.source === 'clock' && $('#edZone').value.trim()) { b.zone = zoneOf($('#edZone').value); if (!b.zone) { $('#edErr').textContent = 'Pick the city from the list, or leave it empty for this phone’s time.'; return; } }
+    if (b.source === 'weather') { if (!edPlace) { $('#edErr').textContent = 'Type a town and pick it from the list.'; $('#edPlace').focus(); return; } b.place = edPlace; }
+    if (b.source === 'photos') { if (!edPhotos.length) { $('#edErr').textContent = 'Add at least one photo.'; return; } b.photos = edPhotos; if ($('#edOnClock').checked) b.clock = true; }
   } else if (k === 'dial') {
     b.kind = 'dial';
     b.left = $('#edLeft').value.trim(); b.right = $('#edRight').value.trim();
@@ -1710,6 +1936,7 @@ $('#editForm').onsubmit = async e => {
     b.do = $('#edDo').value.trim();
     if (!await checkKeys(b.do, '')) return;
   }
+  if (edImg && (k === 'button' || k === 'toggle' || k === 'folder')) b.img = edImg;
   const dest = edit.places[Number($('#edWhere').value)].list;
   if (old) {
     if (dest === edit.list) edit.list[edit.index] = b;
@@ -1828,8 +2055,10 @@ $('#pgDelete').onclick = async () => {
 const SHARE_AT = 'https://maximaker.github.io/phone-deck/#p=';
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+// your own pictures stay on your PC, and so do photo frames
+const noPics = list => list.filter(b => b.source !== 'photos').map(({ img, ...b }) => b.buttons ? { ...b, buttons: noPics(b.buttons) } : b);
 async function packPage(p) {
-  const data = new TextEncoder().encode(JSON.stringify({ v: 1, n: p.name, a: p.apps || [], b: p.buttons }));
+  const data = new TextEncoder().encode(JSON.stringify({ v: 1, n: p.name, a: p.apps || [], b: noPics(p.buttons) }));
   return b64u(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
 }
 async function unpackPage(code) {
@@ -1840,6 +2069,7 @@ async function unpackPage(code) {
   let dropped = 0;
   const clean = list => list.map(b => {
     const c = { ...b, id: uid() };
+    delete c.img; delete c.photos;
     if (c.buttons) c.buttons = clean(c.buttons);
     for (const k of ['do', 'off', 'left', 'right']) if (typeof c[k] === 'string') {
       const steps = c[k].split(/\s*;\s*/); const keep = steps.filter(x => !/^run:/i.test(x));
@@ -1899,8 +2129,9 @@ $('#setBtn').onclick = () => {
   $('#setLabels').checked = settings.labels;
   $('#settings').showModal();
 };
-// grid size: columns 2-6, rows 2-8
-const GRID_LIMITS = { cols: [2, 6], rows: [2, 8] };
+// grid size: up to 12 by 10 on a big screen, as long as buttons stay about a fingertip wide
+const shortSide = () => Math.min(innerWidth, innerHeight);
+const GRID_LIMITS = { get cols() { return [2, Math.max(6, Math.min(12, Math.floor((shortSide() - 14) / 62)))]; }, get rows() { return [2, 10]; } };
 function showGrid() {
   $('#gCols').textContent = settings.cols; $('#gRows').textContent = settings.rows;
   $('#gridHint').textContent = `${settings.cols} across, ${settings.rows} down: ${settings.cols * settings.rows} buttons per screen`;
@@ -1993,12 +2224,28 @@ function renderNp() {
   }
   npBar();
 }
+let npDragging = () => false;
 function npBar() {
+  if (npDragging()) return;
   const np = (live.status && live.status.np) || {};
   $('#npBar i').style.width = np.len ? (100 * npNow(np) / np.len).toFixed(1) + '%' : '0';
   $('#npBar').hidden = !np.len;
 }
 setInterval(() => { if (!$('#np').hidden) npBar(); }, 1000);
+// drag the bar to move through the song
+{
+  const bar = $('#npBar'); let at = null;
+  const move = e => { const r = bar.getBoundingClientRect(); at = Math.max(0, Math.min(100, 100 * (e.clientX - r.left) / r.width)); bar.firstElementChild.style.width = at + '%'; };
+  bar.addEventListener('pointerdown', e => { e.stopPropagation(); bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); move(e); haptic(5); });
+  bar.addEventListener('pointermove', e => { if (at !== null) move(e); });
+  const end = async go => {
+    if (at === null) return; const v = at; at = null; bar.classList.remove('drag');
+    if (go) try { const np = live.status.np; await api('/api/level', { target: 'song', value: v }); np.pos = v / 100 * np.len; np.at = Date.now(); } catch (er) { toast(er.message); }
+    npBar();
+  };
+  bar.addEventListener('pointerup', () => end(true)); bar.addEventListener('pointercancel', () => end(false));
+  npDragging = () => at !== null;
+}
 $('#npCtl').onclick = async e => {
   const b = e.target.closest('.np-b'); if (!b) return;
   haptic(10);
@@ -2159,6 +2406,10 @@ function paintClock() {
   if (ampm) $('#clTime').append(Object.assign(document.createElement('small'), { textContent: ampm.value }));
   $('#clDate').textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
   const np = live.status && live.status.np;
+  const find = list => { for (const b of list || []) { if (b.source === 'photos' && b.clock && (b.photos || []).length) return b; const x = b.folder && find(b.buttons); if (x) return x; } };
+  let ph; for (const p of (cfg && cfg.pages) || []) if ((ph = find(p.buttons))) break;
+  const pic = ph ? `linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.6)), url("${photoNow(ph.photos)}")` : '';
+  if ($('#clock').dataset.pic !== pic) { $('#clock').dataset.pic = pic; $('#clock').style.backgroundImage = pic; }
   $('#clNp').textContent = np && np.title && np.playing ? `♪ ${np.title}${np.artist ? ' · ' + np.artist : ''}` : '';
 }
 setInterval(paintClock, 1000);

@@ -110,7 +110,7 @@ helper.stdout.on('data', d => {
     } else if (line.startsWith('sc ')) {
       const p = line.slice(3).split(' '), b64 = p.pop(), [x, y, W, H, ax, ay, SW, SH] = p.map(Number);
       const w = scWaiters.shift(); if (w) w({ x, y, W, H, ax, ay, SW, SH, jpg: b64 ? Buffer.from(b64, 'base64') : null });
-    } else if (/^(st|ca|fw|ul) ?/.test(line)) {
+    } else if (/^(st|ca|fw|ul|dk|qt|ao|au|mt|bt|sk) ?/.test(line)) {
       const w = askWaiters[line.slice(0, 2)].shift(); if (w) w(line.slice(3).trim());
     } else if (line.startsWith('fx ')) {
       const w = fxWaiters.shift(); if (w) w(line.slice(3).trim() === '1');
@@ -131,7 +131,7 @@ helper.stdout.on('data', d => {
 let recordWaiter = null;
 const resWaiters = [];
 // other questions: each answer starts with the same two letters as the question
-const askWaiters = { st: [], ca: [], fw: [], ul: [] };
+const askWaiters = { st: [], ca: [], fw: [], ul: [], dk: [], qt: [], ao: [], au: [], mt: [], bt: [], sk: [] };
 function ask(line, fallback = null) {
   const list = askWaiters[line.slice(0, 2)];
   return new Promise(ok => {
@@ -143,7 +143,7 @@ function ask(line, fallback = null) {
 function query(line) { return new Promise(ok => { resWaiters.push(ok); toHelper(line); }); }
 
 // ---------- levels (sliders) ----------
-const TARGET = /^(volume|mic|brightness|app:[\w .-]{1,60})$/;
+const TARGET = /^(volume|mic|song|brightness|app:[\w .-]{1,60})$/;
 const latest = {};   // target -> value waiting to be set
 const busy = {};     // target -> a set is in flight
 async function setLevel(target, value) {
@@ -217,8 +217,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 //   run:command     runs a command on the PC, hidden (cmd.exe on Windows, sh on Mac)
 //   web:https://…   calls a web address from the PC; "web:POST https://… {json}" sends data
 //   focus:chrome    brings a window forward, by app name or part of its title
+//   pc:quiet on     this PC: dark, quiet, mute, mic on/off (or neither: the other way), awake on/off/<minutes>, volume 30,
+//                   sound <name> (or just sound: the next output), screen off
 //   obs:scene Live  OBS Studio: scene <name>, record, stream, pause, replay, mute <source>, raw <Request> {json}
-const STEPS = /^(type|open|wait|run|web|focus|obs):([\s\S]*)$/;
+const STEPS = /^(type|open|wait|run|web|focus|obs|pc):([\s\S]*)$/;
+const PC_CMDS = /^((dark|quiet|mute|mic|awake)(\s+(on|off))?|awake\s+\d{1,4}|volume\s+\d{1,3}|sound(\s+\S.*)?|screen\s+off)$/i;
 const OBS_CMDS = /^(scene\s+\S.*|record|stream|pause|replay|mute\s+\S.*|raw\s+\w+[\s\S]*)$/i;
 function check(action) {
   for (const step of String(action).split(/\s*;\s*/).filter(Boolean)) {
@@ -227,6 +230,7 @@ function check(action) {
       const v = m[2].trim();
       if (m[1] === 'web' && !/^(?:(GET|POST|PUT|PATCH|DELETE)\s+)?https?:\/\/\S+/i.test(v)) return 'web: needs an address starting with http:// or https://';
       if (m[1] === 'obs' && !OBS_CMDS.test(v)) return 'obs: use scene <name>, record, stream, pause, replay, mute <source> or raw <Request>';
+      if (m[1] === 'pc' && !PC_CMDS.test(v)) return 'pc: use dark, quiet, mute, mic or awake with on or off, awake 60, volume 30, sound <name>, or screen off';
       if ((m[1] === 'run' || m[1] === 'focus') && !v) return m[1] + ': needs something after the colon';
       continue;
     }
@@ -240,7 +244,7 @@ function checkButtons(list, depth = 0) {
     let e;
     if (b.folder) { e = checkButtons(b.buttons, depth + 1); if (e) return e; continue; }
     if (b.kind === 'slider') e = TARGET.test(b.target || '') ? null : 'unknown slider target';
-    else if (b.kind === 'status') e = /^(clock|timer|pomodoro|nowplaying|mic|stats|temp|awake)$/.test(b.source || '') ? null : 'unknown status';
+    else if (b.kind === 'status') e = /^(clock|timer|pomodoro|nowplaying|mic|stats|temp|awake|weather|dark|quiet|sound|batteries|level|photos)$/.test(b.source || '') ? null : 'unknown status';
     else if (b.kind === 'dial') e = check(b.left || '') || check(b.right || '') || (!b.left || !b.right ? 'needs both directions' : null);
     else if (b.kind === 'toggle') e = check(b.do || '') || (b.off ? check(b.off) : null) || (!b.id ? 'missing id' : null);
     else e = check(b.do || '');
@@ -248,6 +252,8 @@ function checkButtons(list, depth = 0) {
   }
   return null;
 }
+// {date} and {time} in typed text become today's date and the time, the way this PC writes them
+const fillIn = t => t.replace(/\{(date|time)\}/g, (_, k) => k === 'date' ? new Date().toLocaleDateString() : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 async function run(action) {
   const err = check(action);
   if (err) throw new Error(err);
@@ -255,7 +261,7 @@ async function run(action) {
     const m = step.match(STEPS);
     if (!m) {
       for (const combo of step.trim().split(/\s+/)) { toHelper('k ' + parseCombo(combo).join(',')); await sleep(60); }
-    } else if (m[1] === 'type') toHelper('t ' + Buffer.from(m[2], 'utf8').toString('base64'));
+    } else if (m[1] === 'type') toHelper('t ' + Buffer.from(fillIn(m[2]), 'utf8').toString('base64'));
     else if (m[1] === 'wait') await sleep(Math.min(Number(m[2]) || 0, 10000));
     else if (m[1] === 'open') { const t = m[2].trim().replace(/"/g, ''); exec(MAC ? `open "${t}"` : `start "" "${t}"`); }
     else if (m[1] === 'run') exec(m[2].trim(), { windowsHide: true, cwd: os.homedir() });
@@ -266,6 +272,7 @@ async function run(action) {
       await sleep(150);
     }
     else if (m[1] === 'obs') await obsStep(m[2]);
+    else if (m[1] === 'pc') await pcStep(m[2].trim());
     else if (m[1] === 'web') {
       const w = m[2].trim().match(/^(?:(GET|POST|PUT|PATCH|DELETE)\s+)?(\S+)\s*([\s\S]*)$/i);
       const body = w[3] || undefined;
@@ -515,6 +522,7 @@ const PC_TOOLS = MAC ? [
 ] : [
   { label: 'Lock', icon: 'lock', color: 'blue', do: 'run:rundll32.exe user32.dll,LockWorkStation' },
   { label: 'Sleep', icon: 'moon', color: 'purple', do: 'run:rundll32.exe powrprof.dll,SetSuspendState 0,1,0' },
+  { label: 'Black screen', icon: 'monitor-off', color: 'slate', do: 'pc:screen off' },
   { label: 'Show desktop', icon: 'monitor', color: 'slate', do: 'win+d' },
   { label: 'Screenshot', icon: 'scissors', color: 'slate', do: 'win+shift+s' },
   { label: 'Task Manager', icon: 'activity', color: 'slate', do: 'ctrl+shift+esc', ask: 'Open Task Manager? Windows won\'t let the phone control the PC while it is in front.' },
@@ -559,6 +567,10 @@ function libraryPages() {
   const lib = JSON.parse(fs.readFileSync(path.join(DIR, 'library.json'), 'utf8'));
   return lib.pages.map(pg => ({ name: pg.name, apps: pg.apps, buttons: pg.buttons.map(({ mac, ...b }) => ({ ...b, do: fix(MAC && mac ? mac : b.do) })) }));
 }
+function macros() {   // ready-made macros for the button editor; on a Mac, only those that work there
+  const lib = JSON.parse(fs.readFileSync(path.join(DIR, 'library.json'), 'utf8'));
+  return lib.macros.filter(m => !MAC || m.mac).map(({ mac, ...m }) => ({ ...m, do: MAC && mac !== true ? mac : m.do }));
+}
 let ready = null;
 function callState() {
   if (!call) return null;
@@ -590,6 +602,104 @@ function setAwake(on, minutes) {
   if (on && m) awakeTimer = setTimeout(() => setAwake(false), m * 60000);
   broadcast();
 }
+
+// ---------- switches: dark mode, Do Not Disturb, sound output, black screen ----------
+const un64 = b => Buffer.from(b || '', 'base64').toString('utf8');
+const rowsOf = raw => un64(raw).split('\n').filter(Boolean).map(l => l.split('\t'));
+const outputs = async () => rowsOf(await ask('ao', '')).map(([on, id, name]) => ({ id, name: name.replace(/\s*\(.*\)$/, '') || name, full: name, on: on === '1' }));
+let switchesNow = null;
+async function switches() {
+  if (MAC) return {};
+  if (switchesNow && Date.now() - switchesNow.at < 1500) return switchesNow.out;
+  const [dark, quiet, sounds] = await Promise.all([ask('dk'), ask('qt', '-1'), outputs()]);
+  // two outputs can share a short name ("Speakers"): then the full one tells them apart
+  for (const s of sounds) if (sounds.filter(o => o.name === s.name).length > 1) s.long = true;
+  const out = { dark: dark === null ? undefined : dark === '1', quiet: quiet === '-1' ? undefined : quiet === '1', sounds: sounds.map(({ id, name, full, on, long }) => ({ id, name: long ? full : name, on })), cover: !!cover };
+  switchesNow = { at: Date.now(), out };
+  return out;
+}
+async function useOutput(name) {
+  const list = await outputs(); if (!list.length) throw new Error('No sound output found');
+  const at = list.findIndex(o => o.on), low = String(name || '').toLowerCase();
+  const to = low ? list.find(o => o.id === name) || list.find(o => o.full.toLowerCase().includes(low)) : list[(at + 1) % list.length];
+  if (!to) throw new Error(`No sound output called “${name}” right now`);
+  if (await ask('au ' + Buffer.from(to.id, 'utf8').toString('base64'), '0') !== '1') throw new Error('Windows did not switch the sound');
+  return to.name;
+}
+let cover = null;   // the black screen, while it is on
+async function blackScreen(on = !cover) {
+  if (!on) { if (cover) cover.stdin.end(); return; }
+  if (cover) return;
+  const b = await query('lg brightness');
+  cover = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'screen-off.ps1'), '-Bright', String(b.value)], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+  const gone = () => { cover = null; switchesNow = null; };
+  cover.on('error', gone); cover.on('close', gone);
+}
+async function pcStep(cmd) {
+  const [what, ...rest] = cmd.split(/\s+/), arg = rest.join(' '), key = what.toLowerCase(), want = /^on$/i.test(arg) ? true : /^off$/i.test(arg) ? false : null;
+  if (key === 'volume') return setLevel('volume', arg);
+  if (key === 'awake') return setAwake(want === null ? (Number(arg) ? true : !awake) : want, Number(arg) || 0);
+  if (key === 'mute' || key === 'mic') {   // "mic on" means people can hear you
+    const t = key === 'mic' ? 'mic' : 'volume', now = await query('lg ' + t), muted = want === null ? !now.muted : key === 'mic' ? !want : want;
+    return now.muted === muted ? now : query('lm ' + t);
+  }
+  if (MAC) throw new Error('This step works on Windows only for now');
+  switchesNow = null;
+  if (key === 'sound') return useOutput(arg);
+  if (key === 'screen') return blackScreen();   // a second tap brings the screen back
+  const code = key === 'dark' ? 'dk' : 'qt', now = await ask(code, '-1');
+  if (now === '-1') throw new Error(key === 'dark' ? 'Could not read the theme' : 'This Windows has no Do Not Disturb to switch');
+  const to = want === null ? now !== '1' : want;
+  if (await ask(`${code} ${to ? 1 : 0}`, '-1') !== (to ? '1' : '0')) throw new Error('Windows did not switch it');
+}
+// Bluetooth accessories, read at most every 30 s. Ones that aren't connected keep their last known level.
+let battNow = null;
+async function batteries() {
+  if (MAC) return [];
+  if (!battNow || Date.now() - battNow.at > 30000) {
+    const seen = new Map();
+    for (const [on, pct, name] of rowsOf(await ask('bt', ''))) { const was = seen.get(name); if (!was || (on === '1' && !was.on)) seen.set(name, { name, pct: Number(pct), on: on === '1' }); }
+    battNow = { at: Date.now(), out: [...seen.values()].sort((a, b) => b.on - a.on || a.pct - b.pct) };
+  }
+  return battNow.out;
+}
+
+// ---------- weather: from Open-Meteo, only for places someone put on a button ----------
+const net = async u => { const r = await fetch(u, { headers: { 'user-agent': 'phone-deck' }, signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('The weather service answered ' + r.status); return r.json(); };
+const skies = new Map();   // "lat,lon" -> { at, out }
+async function weather(lat, lon) {
+  const at = [lat, lon].map(v => Number(v).toFixed(2)), key = at.join(','), was = skies.get(key);   // the town, not the street
+  if (at.some(v => v === 'NaN')) throw new Error('Which place?');
+  if (was && Date.now() - was.at < 15 * 60000) return was.out;
+  try {
+    const j = await net(`https://api.open-meteo.com/v1/forecast?latitude=${at[0]}&longitude=${at[1]}&timezone=auto&forecast_days=2&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m&hourly=temperature_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code`);
+    const from = Math.max(0, j.hourly.time.findIndex(t => t >= j.current.time.slice(0, 13))), r = Math.round, d = j.daily;
+    const day = i => ({ hi: r(d.temperature_2m_max[i]), lo: r(d.temperature_2m_min[i]), wet: d.precipitation_probability_max[i], code: d.weather_code[i] });
+    const out = { at: Date.now(), t: r(j.current.temperature_2m), feels: r(j.current.apparent_temperature), code: j.current.weather_code, day: !!j.current.is_day, wind: r(j.current.wind_speed_10m), today: day(0), next: day(1), hours: j.hourly.temperature_2m.slice(from, from + 13) };
+    if (skies.size > 30) skies.clear();
+    skies.set(key, { at: Date.now(), out });
+    return out;
+  } catch (e) { if (was) return was.out; throw e; }   // old weather, with its time, beats none
+}
+const places = async q => ((await net('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name=' + encodeURIComponent(q))).results || []).map(r => ({ name: r.name, where: [r.admin1, r.country].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude }));
+
+// ---------- your own pictures: icons and photo frames ----------
+// Kept next to the config under names nobody can guess, because a page's pictures can't send the phone's token.
+const PICS = path.join(DATA, 'pics'), PIC = /^\/pics\/([0-9a-f]{32}\.(png|jpg))$/;
+async function savePic(buf) {
+  const png = buf.length > 8 && buf.readUInt32BE(0) === 0x89504e47, jpg = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8;
+  if (!png && !jpg) throw new Error('That is not a picture');
+  await fs.promises.mkdir(PICS, { recursive: true });
+  const name = crypto.randomBytes(16).toString('hex') + (png ? '.png' : '.jpg');
+  await fs.promises.writeFile(path.join(PICS, name), buf);
+  return '/pics/' + name;
+}
+function tidyPics() {   // pictures no button uses any more go after a month, so Undo and going back to an older setup still find them
+  let names = []; try { names = fs.readdirSync(PICS); } catch { return; }
+  const used = JSON.stringify(config);
+  for (const n of names) { const f = path.join(PICS, n); try { if (/^[0-9a-f]{32}\.(png|jpg)$/.test(n) && !used.includes(n) && Date.now() - fs.statSync(f).mtimeMs > 30 * 864e5) fs.unlinkSync(f); } catch {} }
+}
+setTimeout(tidyPics, 60000);
 
 // ---------- PC stats: read only while a phone is showing them ----------
 let statsWas = null, statsNow = null, statsBusy = null;
@@ -664,13 +774,15 @@ function usesSource(src) {
   const walk = list => (list || []).some(b => (b.kind === 'status' && b.source === src) || (b.folder && walk(b.buttons)));
   return config.pages.some(p => walk(p.buttons));
 }
-let npWaiter = null;
+let npWaiter = null, moved = null;   // moved: where the phone last put the song; some players never tell Windows they jumped
 async function pollStatus() {
   if (!clients.size) return;
   const next = {};
   if (!MAC || usesSource('nowplaying')) {   // always on Windows: the Now playing card and the quiet clock use it
     next.np = await new Promise(ok => { npWaiter = ok; toHelper('np'); setTimeout(() => { if (npWaiter === ok) { npWaiter = null; ok(status.np || {}); } }, 4000); });
   }
+  if (moved && next.np && next.np.title === moved.title && next.np.playing && (next.np.at || 0) <= moved.at) Object.assign(next.np, { pos: moved.pos, at: moved.at });
+  else moved = null;
   if (call || usesSource('mic')) { const r = await query('lg mic'); next.mic = { level: r.value, muted: r.muted }; }
   if (JSON.stringify(next) !== JSON.stringify(status)) { status = next; broadcast(); }
 }
@@ -866,6 +978,7 @@ const server = http.createServer(async (req, res) => {
         broadcast();
         return json(res, 200, { ok: true });
       }
+      if (p === '/api/macros') return json(res, 200, macros());
       if (p === '/api/toggle' && req.method === 'POST') {
         const body = await readBody(req); // set the state without sending keys (to resync)
         setToggle(body.toggle, body.on); broadcast();
@@ -936,6 +1049,12 @@ const server = http.createServer(async (req, res) => {
         await launchApp(String(body.app || ''));
         return json(res, 200, { ok: true });
       }
+      if (p === '/api/switches') return json(res, 200, await switches());
+      if (p === '/api/batteries') return json(res, 200, await batteries());
+      if (p === '/api/meter') { const [out, mic] = (MAC ? '-1 -1' : await ask('mt', '-1 -1')).split(' ').map(Number); return json(res, 200, { out, mic }); }
+      if (p === '/api/weather') return json(res, 200, await weather(url.searchParams.get('lat'), url.searchParams.get('lon')));
+      if (p === '/api/places') return json(res, 200, await places(String(url.searchParams.get('q') || '').slice(0, 60)));
+      if (p === '/api/pic' && req.method === 'POST') return json(res, 200, { url: await savePic(await readRaw(req, 4 * 1024 * 1024)) });
       if (p === '/api/temps') return json(res, 200, await temps());
       if (p === '/api/stats') return json(res, 200, await pcStats());
       if (p === '/api/unlock' && req.method === 'POST') { if (!MAC) await ask('ul'); return json(res, 200, { ok: true }); }
@@ -951,6 +1070,18 @@ const server = http.createServer(async (req, res) => {
         const body = req.method === 'POST' ? await readBody(req) : {};
         const target = body.target || url.searchParams.get('target') || '';
         if (!TARGET.test(target)) return json(res, 400, { error: 'Unknown target' });
+        if (target === 'song') {   // the slider runs over the whole track
+          const np = status.np || {};
+          if (req.method === 'POST') {
+            if (!np.len || MAC) throw new Error('Nothing to move through');
+            const to = Math.max(0, Math.min(100, Number(body.value) || 0)) / 100 * np.len;
+            if (await ask('sk ' + to.toFixed(1), '0') !== '1') throw new Error('This player doesn’t let other apps move the song');
+            moved = { title: np.title, pos: to, at: Date.now() };
+            status = { ...status, np: { ...np, pos: to, at: moved.at } }; broadcast();
+            return json(res, 200, { value: Math.round(100 * to / np.len), muted: false });
+          }
+          return json(res, 200, { value: np.len ? Math.round(100 * (np.pos || 0) / np.len) : -1, muted: false });
+        }
         if (req.method === 'GET') return json(res, 200, await query(`lg ${target}`));
         if (body.mute) return json(res, 200, await query(`lm ${target}`));
         if (!Number.isFinite(Number(body.value)) || body.value === '' || body.value == null) return json(res, 200, await query(`lg ${target}`));
@@ -979,6 +1110,11 @@ const server = http.createServer(async (req, res) => {
       if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=604800' });
       return fs.createReadStream(f).pipe(res);
+    }
+    const pic = p.match(PIC);
+    if (pic) {
+      res.setHeader('x-content-type-options', 'nosniff');
+      return fs.readFile(path.join(PICS, pic[1]), (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': pic[2] === 'png' ? 'image/png' : 'image/jpeg', 'cache-control': 'private, max-age=31536000, immutable' }); res.end(d); });
     }
     const file = path.join(PUB, p === '/' ? 'index.html' : path.normalize(p).replace(/^[\\/]+/, ''));
     if (!file.startsWith(PUB)) { res.writeHead(403); return res.end(); }

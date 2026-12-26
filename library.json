@@ -177,5 +177,37 @@
         { "label": "Save replay", "icon": "history", "color": "green", "do": "obs:replay" }
       ]
     }
+  ],
+  "macros": [
+    {"group": "Your day", "label": "Start the day", "icon": "sunrise", "hint": "Opens mail, calendar and chat in one go", "do": "open:https://mail.google.com ; wait:700 ; open:https://calendar.google.com ; wait:700 ; open:https://web.whatsapp.com", "mac": true, "change": "Change the links to the ones you open every morning."},
+    {"group": "Your day", "label": "Focus", "icon": "brain", "hint": "No notifications, quiet music, PC stays awake", "do": "pc:quiet on ; pc:volume 20 ; pc:awake 90"},
+    {"group": "Your day", "label": "Focus over", "icon": "coffee", "hint": "Notifications back, volume up", "do": "pc:quiet off ; pc:volume 45 ; pc:awake off"},
+    {"group": "Your day", "label": "Step away", "icon": "door-open", "hint": "Mutes the sound and locks the PC", "do": "pc:mute on ; pc:mic off ; run:rundll32.exe user32.dll,LockWorkStation"},
+    {"group": "Your day", "label": "Good night", "icon": "moon-star", "hint": "Mutes the sound, lets the PC sleep, and locks it", "do": "pc:mute on ; pc:awake off ; run:rundll32.exe user32.dll,LockWorkStation"},
+    {"group": "Your day", "label": "Movie time", "icon": "clapperboard", "hint": "Dark, no notifications, louder, PC stays awake", "do": "pc:dark on ; pc:quiet on ; pc:awake 180 ; pc:volume 60"},
+    {"group": "Meetings", "label": "Meeting ready", "icon": "video", "hint": "No notifications, mic on, opens your meeting link", "do": "pc:quiet on ; pc:mic on ; pc:volume 50 ; open:https://meet.google.com", "change": "Change the link to your own meeting room."},
+    {"group": "Meetings", "label": "Meeting over", "icon": "phone-off", "hint": "Mic off, notifications back", "do": "pc:mic off ; pc:quiet off"},
+    {"group": "Meetings", "label": "Present", "icon": "presentation", "hint": "No notifications, and the screen stays on for two hours", "do": "pc:quiet on ; pc:awake 120"},
+    {"group": "Meetings", "label": "Next sound output", "icon": "headphones", "hint": "Speakers, headphones, and round again", "do": "pc:sound"},
+    {"group": "Text", "label": "Email sign-off", "icon": "signature", "hint": "Types your closing lines", "do": "enter ; type:Best regards, ; enter ; type:Your name", "mac": true, "change": "Put your own name in the last step."},
+    {"group": "Text", "label": "Quick reply", "icon": "message-square-text", "hint": "Types an answer you send often", "do": "type:Thanks, got it. I’ll get back to you today.", "mac": true, "change": "Write your own sentence in the step."},
+    {"group": "Text", "label": "Today's date", "icon": "calendar-days", "hint": "Types the date where the cursor is", "do": "type:{date}", "mac": true},
+    {"group": "Text", "label": "Paste as plain text", "icon": "clipboard-type", "hint": "Leaves the fonts and colours behind", "do": "ctrl+shift+v", "mac": "cmd+shift+v"},
+    {"group": "Text", "label": "Clipboard history", "icon": "clipboard-list", "hint": "Shows the last things you copied", "do": "win+v"},
+    {"group": "Text", "label": "Dictate", "icon": "mic", "hint": "Windows types what you say", "do": "win+h"},
+    {"group": "Browser", "label": "Search the selection", "icon": "search", "hint": "Copies what you selected and searches for it in a new tab", "do": "ctrl+c ; wait:200 ; ctrl+t ; wait:400 ; ctrl+v ; wait:100 ; enter", "mac": "cmd+c ; wait:200 ; cmd+t ; wait:400 ; cmd+v ; wait:100 ; enter"},
+    {"group": "Browser", "label": "Copy this link", "icon": "link", "hint": "Copies the address of the page", "do": "ctrl+l ; wait:150 ; ctrl+c ; wait:100 ; esc", "mac": "cmd+l ; wait:150 ; cmd+c ; wait:100 ; esc"},
+    {"group": "Browser", "label": "Reopen closed tab", "icon": "undo-2", "hint": "Brings back the last tab you closed", "do": "ctrl+shift+t", "mac": "cmd+shift+t"},
+    {"group": "Windows", "label": "Next desktop", "icon": "panel-right", "hint": "Slides to the desktop on the right", "do": "ctrl+win+right", "mac": "ctrl+right"},
+    {"group": "Windows", "label": "Previous desktop", "icon": "panel-left", "hint": "Slides to the desktop on the left", "do": "ctrl+win+left", "mac": "ctrl+left"},
+    {"group": "Windows", "label": "Other screen", "icon": "monitor-up", "hint": "Moves the window to your other screen", "do": "win+shift+right"},
+    {"group": "Windows", "label": "Left half", "icon": "panel-left-close", "hint": "Puts the window on the left, then offers the rest", "do": "win+left"},
+    {"group": "Windows", "label": "Record the screen", "icon": "circle-dot", "hint": "Starts the Windows screen recorder", "do": "win+shift+r"},
+    {"group": "Windows", "label": "Black screen", "icon": "monitor-off", "hint": "Covers the screen while the PC keeps working", "do": "pc:screen off"},
+    {"group": "Code", "label": "Git: what changed", "icon": "git-compare", "hint": "Types git status in the terminal in front", "do": "type:git status ; enter", "mac": true},
+    {"group": "Code", "label": "Git: get the latest", "icon": "download", "hint": "Types git pull in the terminal in front", "do": "type:git pull ; enter", "mac": true},
+    {"group": "Home and streaming", "label": "Lights", "icon": "lightbulb", "hint": "Calls your smart home", "do": "web:POST http://homeassistant.local:8123/api/webhook/lights", "mac": true, "change": "Create a webhook called “lights” in Home Assistant, or put your own address here."},
+    {"group": "Home and streaming", "label": "Go live", "icon": "radio", "hint": "No notifications, starting scene, then the stream", "do": "pc:quiet on ; obs:scene Starting soon ; wait:500 ; obs:stream", "change": "Use the name of your own OBS scene."},
+    {"group": "Home and streaming", "label": "Record in OBS", "icon": "circle-play", "hint": "Starts or stops the recording", "do": "obs:record", "mac": true}
   ]
 }

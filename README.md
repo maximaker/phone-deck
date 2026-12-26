@@ -15,10 +15,10 @@ The buttons change to match the app you are using (Chrome, VS Code, Spotify, …
 - **Keep awake:** one tap stops the PC sleeping, for an hour or until you say so.
 - **Ready-made pages** for Zoom, Teams, Google Meet, Discord, Photoshop, Figma, Premiere Pro, DaVinci Resolve, Word, Excel, PowerPoint and OBS.
 - **Buttons, toggles, folders, sliders and dials:** volume, zoom, tab switching, seeking, undo/redo.
-- **Your layout, your grid:** pick 2–6 × 2–8 buttons per screen, drag to reorder, drop one on another to make a group.
+- **Your layout, your grid:** pick 2–6 × 2–10 buttons per screen (up to 12 × 10 on a tablet), drag to reorder, drop one on another to make a group.
 - **Finds your PC again:** if the PC is off or its address changes, a status card says what to check, and **Find my PC** reconnects by name or by searching your Wi‑Fi, with no re-pairing.
 - **Several PCs** from one phone: switch between them from the top bar.
-- **Private:** works only on your home network, each phone pairs once with a PIN, and you can see and remove paired phones on the PC. The only thing that goes to the internet is a check for new versions on GitHub.
+- **Private:** works only on your home network, each phone pairs once with a PIN, and you can see and remove paired phones on the PC. Two things go to the internet: a check for new versions on GitHub and, if you add the weather, the position of the town you picked (to [Open-Meteo](https://open-meteo.com)).
 - **Free and open source.** Windows today; there is also a [Mac beta](https://github.com/maximaker/phone-deck/releases/tag/mac-beta).
 
 ## Install (Windows)
@@ -54,21 +54,28 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Tap** a button to send it. **Hold** any button to arrange it: keep dragging to move it, or pull the dot to resize it (it sits at the corner that has room, so a button at the edge grows inwards); the others make room. Drag to the side of the phone for the next screen. **Edit** is in the bar under it. (Sliders and dials always take a full row, so they only move; hold a slider by its icon.)
 - **Swipe left/right** on the buttons to change page; tap **Auto** to follow the app in front again.
 - **Folders** hold more buttons (and other folders). Tap to open, **Back** or the path at the top to leave. A folder can go back by itself after a button inside is pressed.
-- **Macros**: in the button editor, add steps (**Keys**, **Text**, **Open**, **Pause**, **Switch to**, **Command**, **Web call**, **OBS**), reorder or delete them, or switch to *As text* to type them.
+- **Macros**: in the button editor, add steps (**Keys**, **Text**, **Open**, **Pause**, **Switch to**, **Command**, **Web call**, **OBS**), reorder or delete them, or switch to *As text* to type them. **Ready-made macros** has 30 to start from (Focus, Meeting ready, Step away, Search the selection, …). **This PC** steps: `quiet on`, `dark off`, `mute on`, `mic off`, `volume 30`, `awake 60`, `sound` (the next output) or `sound headphones`, `screen off`. In typed text, `{date}` and `{time}` become today's.
 - **Live buttons**: pick *Live* in the button editor: time and date, a countdown (tap to start or stop; the phone vibrates at zero), what's playing (tap: play/pause), the microphone (tap: mute; red while live in a call, grey when muted), or one of these:
   - **PC stats**: processor, memory, network and battery, together or one per button. Tap to open Task Manager (it asks first). They are read only while a phone shows them.
   - **Temperatures** (Windows): processor, graphics and SSD, together with their trend or one per button. White is normal, amber is warm (processor from 75°, graphics 65°, SSD 50°), red is too hot (90°, 85°, 65°). Tap for the highest lately. The real sensors need administrator rights, so Phone Deck reads them from a file another program keeps fresh: `%ProgramFiles%\FanMonitor\data\sensors.json`, or the one in `PHONE_DECK_SENSORS`, as `{ "cpu_temp": 61, "gpu_temp": 54, "ssd_temp": 33 }`. Without it, the PC's overall temperature is shown, if Windows has one.
   - **Keep awake** (tap: on/off): the PC doesn't sleep and its screen stays on, until you turn it off or for 30 minutes to 8 hours. Restarting Phone Deck turns it off.
   - **Pomodoro**: four rounds of focus and a break (25 and 5 minutes unless you change them; the last break is three times as long). Tap to start or pause; *Reset* shows after a pause. The phone buzzes when a round ends, if its screen is on.
-  PC stats and Keep awake are also in the **PC** folder on Home.
+  - **Weather**: now, today's high and low, and the next 12 hours when the button is big enough. Pick a town in the editor; tap for the wind, the rain and tomorrow.
+  - **Sound output**, **Do not disturb**, **Dark mode** (Windows): each shows how it is now; tap to switch.
+  - **Batteries** (Windows): Bluetooth headphones, mice and keyboards that tell Windows their battery. Grey ones aren't connected: that is their last known level.
+  - **Sound and mic levels**: the mic side moves only while an app on the PC is using it. Phone Deck never opens the mic itself.
+  - **Photos**: a frame with your own pictures, a new one every 20 seconds, also behind the quiet clock if you like. They are kept on your PC.
+  - A clock can show **another city's** time.
+  PC stats, Keep awake and the three switches are also in the **PC** folder on Home, with **Black screen**: it covers the PC's screens and dims the laptop's light while everything keeps running. Tap it again, or touch the mouse or keyboard, to come back.
 - **Meeting mode** (Windows): when Zoom, Teams, Google Meet, Discord, Slack, Webex or WhatsApp starts using the microphone, the deck opens a call page and goes back when the call ends. The big key mutes the PC's own microphone, so it is right in every app, but the app itself won't show you as muted; **Mute in Zoom** (or Teams…) presses the app's own mute. The other keys bring the call's window forward first, and send nothing if they can't. Your own page for the app is used if you have one. In a browser, the call is noticed once its tab is the one in front. Phone Deck reads this from Windows' own record of which app uses the microphone; it never listens. Turn it off in ⚙ → *Show the call page when a call starts*.
 - **Ready-made pages**: **＋ Page** → *Start from* lists pages for common apps. They use each app's standard shortcuts; change any button after.
 - **Several PCs**: ⚙ → *Your PCs* lists the PCs this phone has paired with. *Find other PCs* looks for Phone Deck on this Wi‑Fi; *Connect* asks for that PC's PIN once. With two or more, a switch button appears in the top bar.
 - **Edit** mode: tap a button to change it, drag to reorder, **＋** to add a button or folder, tap a page name to rename it or change its apps, **＋ Page** for a new page. Deleting shows **Undo**.
 - **Record keys**: in the button editor, tap *Record keys from the PC keyboard* and press the combo on the PC.
-- **Sliders** (full width): PC volume or laptop screen brightness, showing the real level. Tap the icon to mute.
+- **Sliders** (full width): PC volume, microphone, laptop screen brightness, one app's volume, or your **place in the song**, showing the real level. Tap the icon to mute (or to play and pause the song). On the Spotify page, drag the bar under the song.
+- **Your own icons**: *Use your own picture* in the button editor.
 - **Dials** (full width): drag the ruler left/right and each notch sends a key (or tap a side for one step). Good for zoom, seeking, undo/redo, an app's own volume keys.
-- **Screens**: every page is split into screens of the grid you choose (⚙ → Grid, 2–6 across × 2–8 down). Swipe to the next screen, then to the next page; dots show where you are.
+- **Screens**: every page is split into screens of the grid you choose (⚙ → Grid, 2–6 across × 2–10 down; up to 12 across on a tablet). Swipe to the next screen, then to the next page; dots show where you are.
 - **Groups and sizes**: in Edit mode, drop a button on the middle of another to group them (or into a folder); drop near an edge to reorder. Buttons and groups can be any size, up to the full width and four rows: hold one, or tap its corner in Edit mode, and drag. Outside Edit mode, a gap at the end of a row goes to the button before it, and rows a page doesn't use make the others taller.
 - **Top bar**: hidden by default; pull down on the buttons to show it, push up (or wait 6 s) to hide.
 - **Toggles**: buttons that remember on/off and light up when on; they can send different keys for on and off.

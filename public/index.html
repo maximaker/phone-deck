@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=71">
+<link rel="stylesheet" href="/style.css?v=72">
 </head>
 <body>
 <section id="pair" hidden>
@@ -85,8 +85,10 @@
       <label class="grow">Icon <input id="edIcon" maxlength="40" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Search icons, or type an emoji"></label>
     </div>
     <div id="iconGrid" class="icongrid" aria-label="Icon suggestions"></div>
+    <div class="picrow" id="edPic"><button type="button" id="edPicAdd" class="btn ghost">Use your own picture</button><button type="button" id="edPicDel" class="btn ghost" hidden>Remove</button></div>
     <div class="swatches" id="edColors" role="radiogroup" aria-label="Colour"></div>
     <div id="actionBox">
+      <button type="button" class="btn ghost wide" id="macroOpen">Ready-made macros</button>
       <span class="glabel" id="doLabel">What it does</span>
       <ol id="steps" class="steps" aria-label="Steps, run in order"></ol>
       <div class="stepadd">
@@ -96,6 +98,7 @@
         <button type="button" class="chip" data-add="open">Open</button>
         <button type="button" class="chip" data-add="wait">Pause</button>
         <button type="button" class="chip" data-add="focus">Switch to</button>
+        <button type="button" class="chip" data-add="pc">This PC</button>
         <button type="button" class="chip" data-add="run">Command</button>
         <button type="button" class="chip" data-add="web">Web call</button>
         <button type="button" class="chip" data-add="obs">OBS</button>
@@ -106,6 +109,8 @@
         Steps run top to bottom. <b>Keys</b>: <code>ctrl+shift+t</code>, or a chord <code>ctrl+k s</code>. <b>Text</b> types what you write.
         <b>Open</b> a link, file or app. <b>Pause</b> waits (ms) for an app to catch up.
         <b>Switch to</b> brings an app's window forward. <b>Command</b> runs a command on the PC.
+        <b>This PC</b>: <code>quiet on</code>, <code>dark off</code>, <code>mic off</code>, <code>mute</code>, <code>volume 30</code>, <code>awake 60</code>, <code>sound</code> (next output) or <code>sound headphones</code>, <code>screen off</code>.
+        In a text, <code>{date}</code> and <code>{time}</code> become today’s.
         <b>Web call</b> calls an address from the PC (Home Assistant, smart lights): <code>POST https://… {"on":true}</code>.
         <b>OBS</b>: <code>scene Gameplay</code>, <code>record</code>, <code>stream</code>, <code>mute Mic/Aux</code> (set OBS up on the PC page first).<br>
         Example, “open GitHub in a new tab”: Keys <code>ctrl+t</code> → Text <code>github.com</code> → Keys <code>enter</code>.
@@ -127,8 +132,25 @@
           <option value="awake">Keep the PC awake (tap: on/off)</option>
           <option value="nowplaying">What's playing (tap: play/pause)</option>
           <option value="mic">Microphone (tap: mute)</option>
+          <option value="weather">Weather</option>
+          <option value="sound">Sound output (tap: switch)</option>
+          <option value="quiet">Do not disturb (tap: on/off)</option>
+          <option value="dark">Dark mode (tap: on/off)</option>
+          <option value="batteries">Batteries of headphones and mice</option>
+          <option value="level">Sound and mic levels</option>
+          <option value="photos">Photos</option>
         </select>
       </label>
+      <p class="hint" id="srcHint" hidden></p>
+      <label id="zoneRow">City <input id="edZone" list="zones" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Empty: this phone’s time"></label><datalist id="zones"></datalist>
+      <div id="placeBox" hidden><label>Town <input id="edPlace" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Start typing"></label><div id="edPlaces" class="picks"></div></div>
+      <label id="battRow" hidden>Shows <select id="edBatt"></select></label>
+      <div id="photoBox" hidden>
+        <div id="edThumbs" class="thumbs"></div>
+        <button type="button" id="edPhotoAdd" class="btn ghost wide">Add photos</button>
+        <p class="hint" id="photoHint"></p>
+        <label class="check"><input type="checkbox" id="edOnClock"> Also behind the quiet clock</label>
+      </div>
       <label id="timerRow">Minutes <input id="edMinutes" type="number" min="1" max="240" inputmode="numeric" value="5"></label>
       <label id="restRow" hidden>Break, minutes <input id="edRest" type="number" min="1" max="60" inputmode="numeric" value="5"></label>
       <label id="awakeRow" hidden>For how long
@@ -146,6 +168,7 @@
         <select id="edTarget">
           <option value="volume">PC volume</option>
           <option value="mic">Microphone level</option>
+          <option value="song">Place in the song</option>
           <option value="brightness">Screen brightness (laptop screen)</option>
         </select>
       </label>
@@ -253,6 +276,12 @@
   </form>
 </dialog>
 <input id="dropPick" type="file" multiple hidden>
+<input id="picPick" type="file" accept="image/*" hidden>
+<input id="photoPick" type="file" accept="image/*" multiple hidden>
+<datalist id="pcCmds"><option value="quiet on"><option value="quiet off"><option value="dark"><option value="mic off"><option value="mic on"><option value="mute on"><option value="mute off"><option value="volume 30"><option value="awake 60"><option value="awake off"><option value="sound"><option value="screen off"></datalist>
+
+<dialog id="macros"><form method="dialog"><h2>Ready-made macros</h2><p class="hint">Pick one. Its steps land in the button, ready to change.</p><div id="macroList" class="picks"></div><div class="row"><span class="grow"></span><button class="btn ghost">Cancel</button></div></form></dialog>
+<dialog id="choose"><form method="dialog"><h2 id="chTitle"></h2><div id="chList" class="picks"></div><div class="row"><span class="grow"></span><button class="btn ghost">Cancel</button></div></form></dialog>
 
 <dialog id="pad" aria-label="Trackpad">
   <div class="padTop">
@@ -273,6 +302,6 @@
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=87"></script>
+<script src="/app.js?v=88"></script>
 </body>
 </html>

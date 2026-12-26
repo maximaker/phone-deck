@@ -375,6 +375,125 @@ function Set-Bright([int]$v) {
 # What is playing right now, from Windows' media controls. One line: "np <base64 JSON>".
 $script:gsmtc = $null
 $script:shotReady = $false
+# Switches and small readings: quiet mode, sound outputs, sound levels, accessory batteries
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+[ComImport, Guid("6bff4732-81ec-4ffb-ae67-b6c1bc29631f"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IQuiet { [PreserveSig] int Get([MarshalAs(UnmanagedType.LPWStr)] out string p); [PreserveSig] int Set([MarshalAs(UnmanagedType.LPWStr)] string p); }
+[StructLayout(LayoutKind.Sequential)] struct PKey { public Guid g; public uint p; public PKey(string s, uint n) { g = new Guid(s); p = n; } }
+[StructLayout(LayoutKind.Sequential)] struct PVar { public ushort vt; ushort a, b, c; public IntPtr p; IntPtr q; }
+[ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IStore2 { int _Count(); int _At(); [PreserveSig] int GetValue(ref PKey k, out PVar v); }
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDev2 {
+  [PreserveSig] int Activate(ref Guid iid, int cls, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+  [PreserveSig] int OpenPropertyStore(int mode, out IStore2 s);
+  [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+}
+[ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDevs2 { [PreserveSig] int GetCount(out uint n); [PreserveSig] int Item(uint i, out IDev2 d); }
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IEnum2 { [PreserveSig] int EnumAudioEndpoints(int flow, int state, out IDevs2 l); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDev2 d); }
+[ComImport, Guid("f8679f50-850a-41cf-9c72-430f290290c8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPolicy { int _1(); int _2(); int _3(); int _4(); int _5(); int _6(); int _7(); int _8(); int _9(); int _10(); [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role); }
+[ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMeter { [PreserveSig] int GetPeakValue(out float v); }
+
+public static class Sw {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint f, uint t, out IntPtr r);
+  [DllImport("ole32.dll")] static extern int PropVariantClear(ref PVar v);
+  [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Get_Device_ID_List_SizeW(out uint n, string f, uint fl);
+  [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Get_Device_ID_ListW(string f, char[] b, uint n, uint fl);
+  [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out uint d, string id, uint fl);
+  [DllImport("cfgmgr32.dll")] static extern int CM_Get_DevNode_PropertyW(uint d, ref PKey k, out uint t, byte[] b, ref uint n, uint fl);
+
+  static object New(string clsid) { return Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(clsid))); }
+  static T Mta<T>(Func<T> f) {   // sound objects want their own kind of thread
+    T r = default(T); Exception err = null;
+    var t = new System.Threading.Thread(() => { try { r = f(); } catch (Exception e) { err = e; } });
+    t.SetApartmentState(System.Threading.ApartmentState.MTA); t.Start(); t.Join();
+    if (err != null) throw err; return r;
+  }
+  public static void ThemeChanged() { IntPtr r; SendMessageTimeout((IntPtr)0xffff, 0x1A, IntPtr.Zero, "ImmersiveColorSet", 2, 300, out r); }
+
+  // Do Not Disturb: Windows has no official switch, this is the one its own settings page uses. -1 = not on this PC
+  public static int Quiet(int want) {
+    try {
+      var q = (IQuiet)New("f53321fa-34f8-4b7f-b9a3-361877cb94cf"); string s;
+      if (want >= 0) q.Set("Microsoft.QuietHoursProfile." + (want == 1 ? "PriorityOnly" : "Unrestricted"));
+      return q.Get(out s) != 0 || s == null ? -1 : s.EndsWith("Unrestricted") ? 0 : 1;
+    } catch { return -1; }
+  }
+
+  static IEnum2 Enum() { return (IEnum2)New("BCDE0395-E52F-467C-8E3D-C4579291692E"); }
+  static string Name(IDev2 d) {
+    IStore2 s; if (d.OpenPropertyStore(0, out s) != 0) return "";
+    var k = new PKey("a45c254e-df1c-4efd-8020-67d146a850e0", 14); PVar v; if (s.GetValue(ref k, out v) != 0) return "";
+    var n = v.vt == 31 ? Marshal.PtrToStringUni(v.p) : ""; PropVariantClear(ref v); return n;
+  }
+  // one line per sound output: "1 or 0 (in use)", id, name
+  public static string Outputs() { return Mta(() => {
+    var e = Enum(); IDev2 d; string cur = ""; if (e.GetDefaultAudioEndpoint(0, 1, out d) == 0) d.GetId(out cur);
+    IDevs2 l; e.EnumAudioEndpoints(0, 1, out l); uint n; l.GetCount(out n); var o = new StringBuilder();
+    for (uint i = 0; i < n; i++) { l.Item(i, out d); string id; d.GetId(out id); o.Append(id == cur ? "1\t" : "0\t").Append(id).Append('\t').Append(Name(d)).Append('\n'); }
+    return o.ToString();
+  }); }
+  public static bool UseOutput(string id) { return Mta(() => { var p = (IPolicy)New("870af99c-171d-4f9e-af0d-e63df40c2bc9"); bool ok = true; for (int r = 0; r < 3; r++) ok &= p.SetDefaultEndpoint(id, r) == 0; return ok; }); }
+
+  static int Peak(IEnum2 e, int flow) {
+    IDev2 d; if (e.GetDefaultAudioEndpoint(flow, 1, out d) != 0) return -1;
+    var g = new Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"); object o; if (d.Activate(ref g, 23, IntPtr.Zero, out o) != 0) return -1;
+    float v; ((IMeter)o).GetPeakValue(out v); return (int)Math.Round(v * 100);
+  }
+  // what is coming out of the speakers and into the mic now. It never opens the mic: that side moves only while an app listens
+  public static string Levels() { return Mta(() => { var e = Enum(); return Peak(e, 0) + " " + Peak(e, 1); }); }
+
+  static byte[] Prop(uint d, string g, uint p) { var k = new PKey(g, p); uint t, n = 1024; var b = new byte[1024]; if (CM_Get_DevNode_PropertyW(d, ref k, out t, b, ref n, 0) != 0) return null; Array.Resize(ref b, (int)n); return b; }
+  // Bluetooth accessories that tell Windows their battery: "connected", percent, name
+  public static string Batteries() {
+    var o = new StringBuilder(); var on = new Dictionary<string, bool>(); var found = new List<string[]>();
+    foreach (var bus in new[] { "BTHENUM", "BTHLE" }) {
+      uint n; if (CM_Get_Device_ID_List_SizeW(out n, bus, 0x101) != 0) continue;
+      var c = new char[n]; if (CM_Get_Device_ID_ListW(bus, c, n, 0x101) != 0) continue;
+      foreach (var id in new string(c).Split(new[] { '\0' }, StringSplitOptions.RemoveEmptyEntries)) {
+        uint d; if (CM_Locate_DevNodeW(out d, id, 0) != 0) continue;
+        var m = System.Text.RegularExpressions.Regex.Match(id, "(?:Dev_|&)([0-9A-Fa-f]{12})(?:_|\\\\|$)"); var who = m.Success ? m.Groups[1].Value.ToUpper() : id;
+        var con = Prop(d, "83DA6326-97A6-4088-9453-A1923F573B29", 15); if (con != null && con.Length > 0 && con[0] != 0) on[who] = true;
+        var b = Prop(d, "104EA319-6EE2-4701-BD47-8DDBF425BBE5", 2); if (b == null || b.Length == 0 || b[0] > 100) continue;
+        var nm = Prop(d, "A45C254E-DF1C-4EFD-8020-67D146A850E0", 14); if (nm == null) nm = Prop(d, "A45C254E-DF1C-4EFD-8020-67D146A850E0", 2);
+        found.Add(new[] { who, b[0].ToString(), nm == null ? "Bluetooth" : Encoding.Unicode.GetString(nm).TrimEnd('\0') });
+      }
+    }
+    foreach (var f in found) o.Append(on.ContainsKey(f[0]) ? "1\t" : "0\t").Append(f[1]).Append('\t').Append(System.Text.RegularExpressions.Regex.Replace(f[2], " Hands-Free( AG| HF)?$", "")).Append('\n');
+    return o.ToString();
+  }
+}
+'@
+$themeKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+function Get-Dark { try { if ((Get-ItemProperty $themeKey -ErrorAction Stop).AppsUseLightTheme -eq 0) { 1 } else { 0 } } catch { 0 } }
+function Set-Dark([int]$on) {
+  foreach ($n in 'AppsUseLightTheme', 'SystemUsesLightTheme') { Set-ItemProperty $themeKey $n ([int](1 - $on)) -Type DWord }
+  [Sw]::ThemeChanged()
+}
+function Set-Song([double]$sec) {
+  $s = if ($script:gsmtc) { $script:gsmtc.GetCurrentSession() }
+  if (-not $s) { return 0 }
+  $op = $s.TryChangePlaybackPositionAsync([long]($sec * 1e7))
+  $t = $script:asTask.MakeGenericMethod([bool]).Invoke($null, @($op)); [void]$t.Wait(2000)
+  [int]($t.IsCompleted -and $t.Result)
+}
+# "xx <answer>" back to the server, whatever happens: each question waits for its own answer
+function Answer($key, [scriptblock]$do, $fallback = '', [switch]$Text) {
+  $o = $fallback
+  try { $o = & $do } catch { [Console]::Error.WriteLine("helper ${key}: $_"); $o = $fallback }
+  finally { if ($Text) { $o = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$o")) }; [Console]::Out.WriteLine("$key $o"); [Console]::Out.Flush() }
+}
+function Un64($b) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)) }
+
 function Reply-Screen([int]$w, [int]$cw = 0, [int]$ch = 0) {
   # a JPEG of the main screen at most $w pixels wide, plus where the pointer is, for the trackpad's screen view
   if (-not $script:shotReady) {
@@ -426,6 +545,7 @@ function Reply-NowPlaying {
       $t = $script:asTask.MakeGenericMethod([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]).Invoke($null, @($op)); $t.Wait(2000) | Out-Null
       $p = $t.Result
       $info = @{ title = $p.Title; artist = $p.Artist; app = $s.SourceAppUserModelId; playing = ($s.GetPlaybackInfo().PlaybackStatus -eq 'Playing') }
+      try { $info.seek = [bool]$s.GetPlaybackInfo().Controls.IsPlaybackPositionEnabled } catch {}
       try {
         $tl = $s.GetTimelineProperties()
         $info.pos = [math]::Round($tl.Position.TotalSeconds, 1); $info.len = [math]::Round($tl.EndTime.TotalSeconds, 1)
@@ -506,6 +626,13 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($line -match '^sc (\d+)(?: (\d+) (\d+))?$') { try { Reply-Screen ([int]$Matches[1]) ([int]$Matches[2]) ([int]$Matches[3]) } catch { [Console]::Out.WriteLine('sc 0 0 0 0 '); [Console]::Out.Flush(); throw } }
     elseif ($line -eq 'np') { Reply-NowPlaying }
     elseif ($line -eq 'st') { $o = '-1 1'; try { $o = [PC]::Stats() } finally { [Console]::Out.WriteLine("st $o"); [Console]::Out.Flush() } }
+    elseif ($line -match '^dk( [01])?$') { $w = $Matches[1]; Answer 'dk' { if ($w) { Set-Dark ([int]$w.Trim()) }; Get-Dark } 0 }
+    elseif ($line -match '^qt( [01])?$') { $w = $Matches[1]; Answer 'qt' { [Sw]::Quiet($(if ($w) { [int]$w.Trim() } else { -1 })) } -1 }
+    elseif ($line -eq 'ao') { Answer 'ao' { [Sw]::Outputs() } -Text }
+    elseif ($line -match '^au (\S+)$') { $w = $Matches[1]; Answer 'au' { [int][Sw]::UseOutput((Un64 $w)) } 0 }
+    elseif ($line -eq 'mt') { Answer 'mt' { [Sw]::Levels() } '-1 -1' }
+    elseif ($line -eq 'bt') { Answer 'bt' { [Sw]::Batteries() } -Text }
+    elseif ($line -match '^sk ([\d.]+)$') { $w = $Matches[1]; Answer 'sk' { Set-Song ([double]::Parse($w, [Globalization.CultureInfo]::InvariantCulture)) } 0 }
     elseif ($line -match '^aw ([01])$') { [PC]::Awake($Matches[1] -eq '1') }
     elseif ($line -match '^ca ([\w., -]+)$') { $o = ''; try { $o = [PC]::Calls($Matches[1]) } finally { [Console]::Out.WriteLine('ca ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($o))); [Console]::Out.Flush() } }
     elseif ($line -eq 'ul') { $o = $false; try { $o = [PC]::Unlock(); if (-not $o) { (New-Object -ComObject Shell.Application).MinimizeAll(); $o = $true } } finally { [Console]::Out.WriteLine('ul ' + [int]$o); [Console]::Out.Flush() } }
