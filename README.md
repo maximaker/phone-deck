@@ -51,7 +51,7 @@ To unpair every phone, delete `tokens.json` and restart.
 - A phone browser can't open the page at all while the PC is unreachable, so a home-screen shortcut then shows the browser's error. The name link, or a fixed address for the PC (DHCP reservation in the router), avoids that.
 
 ## Using it
-- **Tap** a button to send it. **Long-press** any button to edit it right away.
+- **Tap** a button to send it. **Hold** any button to resize it: drag the corner of the frame, and the others make room. **Edit** is in the bar under it. (Sliders and dials always take a full row; holding one opens its editor.)
 - **Swipe left/right** on the buttons to change page; tap **Auto** to follow the app in front again.
 - **Folders** hold more buttons (and other folders). Tap to open, **Back** or the path at the top to leave. A folder can go back by itself after a button inside is pressed.
 - **Macros**: in the button editor, add steps (**Keys**, **Text**, **Open**, **Pause**, **Switch to**, **Command**, **Web call**, **OBS**), reorder or delete them, or switch to *As text* to type them.
@@ -68,7 +68,7 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Sliders** (full width): PC volume or laptop screen brightness, showing the real level. Tap the icon to mute.
 - **Dials** (full width): drag the ruler left/right and each notch sends a key (or tap a side for one step). Good for zoom, seeking, undo/redo, an app's own volume keys.
 - **Screens**: every page is split into screens of the grid you choose (⚙ → Grid, 2–6 across × 2–8 down). Swipe to the next screen, then to the next page; dots show where you are.
-- **Groups and sizes**: in Edit mode, drop a button on the middle of another to group them (or into a folder); drop near an edge to reorder. Buttons and groups can be 1×1, wide, tall or big (2×2): the corner handle cycles sizes, or pick one in the editor. Outside Edit mode, a gap at the end of a row goes to the button before it, and rows a page doesn't use make the others taller.
+- **Groups and sizes**: in Edit mode, drop a button on the middle of another to group them (or into a folder); drop near an edge to reorder. Buttons and groups can be any size, up to the full width and four rows: hold one, or tap its corner in Edit mode, and drag. Outside Edit mode, a gap at the end of a row goes to the button before it, and rows a page doesn't use make the others taller.
 - **Top bar**: hidden by default; pull down on the buttons to show it, push up (or wait 6 s) to hide.
 - **Toggles**: buttons that remember on/off and light up when on; they can send different keys for on and off.
 - **Quiet mode**: after 5 s without a touch, the header, tabs and dots fade to 10% (the first tap on them only wakes them).

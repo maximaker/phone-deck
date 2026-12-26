@@ -143,7 +143,7 @@ function listen() {
     showLocked();
     showNote(live.note);
     if (was && live.app && was !== live.app) tourSaw('switch');
-    if (!editing && !anyDialogOpen()) { try { cfg = await api('/api/config'); } catch {} }
+    if (!editing && !sizing && !anyDialogOpen()) { try { cfg = await api('/api/config'); } catch {} }
     if (!anyDialogOpen()) render(); else renderStatus();
   };
 }
@@ -644,7 +644,7 @@ function render() {
     put(it, at[0], at[1], w, h);
   }
   // a hole at the end of a row goes to the button before it (not while editing, where the holes are places to drop)
-  if (!editing && !isFixed) for (const sc of screens) {
+  if (!editing && !sizing && !isFixed) for (const sc of screens) {
     const taken = (r, c) => sc.some(it => r >= it.r && r < it.r + it.h && c >= it.c && c < it.c + it.w);
     for (const it of sc) if (!it.back) while (it.c + it.w < cols && Array.from({ length: it.h }, (_, k) => it.r + k).every(r => !taken(r, it.c + it.w))) it.w++;
   }
@@ -655,6 +655,7 @@ function render() {
   gridRows = editing ? rows : Math.max(1, ...screens.flat().map(it => it.r + it.h));
   grid.style.setProperty('--rows', gridRows);
   screen = Math.min(screen, screenCount - 1);
+  if (sizing) { const k = screens.findIndex(sc => sc.some(it => it.i === sizing.i && !it.back && !it.add)); if (k >= 0) screen = k; }   // it can move to another screen as it grows
 
   const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); if (it.w > 2 && it.h === 1 && !/ (live|wide) /.test(el.className + ' ')) el.classList.add('across'); el.style.setProperty('--i', it.r + it.c); return el; };
   // while laying out this screen, everything appended to the grid goes onto its packed cells
@@ -696,13 +697,7 @@ function render() {
       const rz = document.createElement('button');
       rz.className = 'rz'; rz.setAttribute('aria-label', 'Change size');
       rz.addEventListener('pointerdown', e => e.stopPropagation());
-      rz.onclick = e => {
-        e.stopPropagation();
-        const order = ['1x1', '2x1', '1x2', '2x2'];
-        const next = order[(order.indexOf(b.size || '1x1') + 1) % 4];
-        if (next === '1x1') delete b.size; else b.size = next;
-        haptic(8); saveCfg(); render();
-      };
+      rz.onclick = e => { e.stopPropagation(); startSizing(list, i); };
       t.append(rz);
     }
     bindPress(t, {
@@ -713,7 +708,7 @@ function render() {
         if (b.kind === 'status') return pressStatus(t, b);
         press(t, b, page);
       },
-      onLong: editing || isFixed ? null : () => openEditor(list, i),
+      onLong: editing || isFixed ? null : () => startSizing(list, i),
       drag: editing && !isFixed ? { list, i } : null,
     });
     grid.append(t);
@@ -732,7 +727,7 @@ function render() {
     lastShown = shownKey;
     grid.dataset.dir = enterDir; enterDir = 'fade';
     grid.classList.remove('enter'); void grid.offsetWidth; grid.classList.add('enter'); enterAt = Date.now();
-  } else if (Date.now() - enterAt > 1000) grid.classList.remove('enter');
+  } else if (sizing || Date.now() - enterAt > 1000) grid.classList.remove('enter');
   fitGrid();
   // in and out of a folder: the buttons spread from (or gather around) the one that was tapped
   if (grid.classList.contains('enter') && /^(in|out)$/.test(grid.dataset.dir) && tapAt && Date.now() - tapAt.t < 900) {
@@ -755,7 +750,61 @@ function render() {
     dots.append(d);
   }
   refreshLevels();
+  if (sizing) placeSizer();
 }
+
+// ---------- resize: hold a button, then drag its corner. The other buttons make room as it changes. ----------
+let sizing = null;   // { list, i, was, at: where the button is, drag }
+const sizeOfB = b => (b.size || '1x1').split('x').map(Number);
+function startSizing(list, i) {
+  if (sizing) return;
+  sizing = { list, i, was: list[i].size };
+  $('#sizer').hidden = false; document.body.classList.add('sizing');
+  enterDir = 'fade'; wake(); render();
+}
+function stopSizing() {
+  if (!sizing) return;
+  const { list, i, was } = sizing;
+  sizing = null; $('#sizer').hidden = true; document.body.classList.remove('sizing');
+  if (list[i] && list[i].size !== was) saveCfg(); else render();
+}
+function placeSizer() {
+  const t = $(`#grid > .tile[data-i="${sizing.i}"]`);
+  if (!t) return stopSizing();
+  t.classList.add('sized');
+  const g = $('#grid').getBoundingClientRect(), x = g.left + t.offsetLeft - $('#grid').offsetLeft, y = g.top + t.offsetTop - $('#grid').offsetTop, w = t.offsetWidth, h = t.offsetHeight;
+  const box = $('#szBox').style;
+  box.left = x + 'px'; box.top = y + 'px'; box.width = w + 'px'; box.height = h + 'px';
+  $('#szNow').textContent = sizeOfB(sizing.list[sizing.i]).join(' × ');
+  // the bar sits under the button, or above it when there's no room
+  const bar = $('#szBar'), bw = bar.offsetWidth, bh = bar.offsetHeight, below = y + h + 22;
+  bar.style.left = Math.max(12, Math.min(innerWidth - bw - 12, x + w / 2 - bw / 2)) + 'px';
+  bar.style.top = (below + bh + 12 <= innerHeight ? below : y - bh - 14 >= 8 ? y - bh - 14 : innerHeight - bh - 16) + 'px';
+}
+$('#sizer').addEventListener('pointerdown', e => {
+  if (e.target.closest('#szBar')) return;
+  if (!e.target.closest('#szGrip, #szBox')) { stopSizing(); return; }
+  if (!sizing) return;
+  $('#sizer').setPointerCapture(e.pointerId);
+  const cs = getComputedStyle($('#grid')), px = n => parseFloat(cs.getPropertyValue(n)) || 100;
+  sizing.drag = { x: e.clientX, y: e.clientY, from: sizeOfB(sizing.list[sizing.i]), cw: px('--colw') + 10, ch: px('--rowh') + 10 };
+  $('#szBox').classList.add('held'); haptic(8);
+});
+$('#sizer').addEventListener('pointermove', e => {
+  const d = sizing && sizing.drag; if (!d) return;
+  const b = sizing.list[sizing.i], { cols, rows } = dims();
+  const fit = (n, max) => Math.max(1, Math.min(max, n));
+  const w = fit(Math.min(d.from[0], cols) + Math.round((e.clientX - d.x) / d.cw), cols), h = fit(Math.min(d.from[1], rows) + Math.round((e.clientY - d.y) / d.ch), Math.min(rows, 4));
+  const next = `${w}x${h}`;
+  if (next === (b.size || '1x1')) return;
+  if (next === '1x1') delete b.size; else b.size = next;
+  haptic(10); render();
+});
+const szEnd = () => { if (sizing) delete sizing.drag; $('#szBox').classList.remove('held'); };
+$('#sizer').addEventListener('pointerup', szEnd); $('#sizer').addEventListener('pointercancel', szEnd);
+$('#sizer').addEventListener('contextmenu', e => e.preventDefault());
+$('#szDone').onclick = () => { haptic(8); stopSizing(); };
+$('#szEdit').onclick = () => { const { list, i } = sizing; stopSizing(); openEditor(list, i); };
 
 // ---------- sliders ----------
 let levelViews = [];      // { target, show } for sliders on screen
@@ -1382,7 +1431,9 @@ function openEditor(list, index) {
   $('#edRest').value = b.rest || 5; $('#edAwake').value = b.source === 'awake' ? String(b.minutes || 0) : '0'; $('#edShow').value = b.show || 'all';
   // a folder with things in it can't turn into a button
   document.querySelectorAll('input[name=kind]').forEach(r => { r.disabled = !!(b.folder && b.buttons && b.buttons.length); });
-  (document.querySelector(`input[name=size][value="${b.size || '1x1'}"]`) || {}).checked = true;
+  // a size dragged by hand may not be one of the four: then none is marked, and it is kept unless one is picked
+  document.querySelectorAll('input[name=size]').forEach(r => { r.checked = r.value === (b.size || '1x1'); });
+  $('#sizeBox').dataset.own = b.size || '1x1';
   $('#edLabel').value = b.label; $('#edIcon').value = b.icon || '';
   (document.querySelector(`input[name=color][value=${b.color || 'slate'}]`) || document.querySelector('input[name=color]')).checked = true;
   $('#edDo').value = b.do || '';
@@ -1476,7 +1527,7 @@ $('#editForm').onsubmit = async e => {
     icon: $('#edIcon').value.trim(),
     color: document.querySelector('input[name=color]:checked').value,
   };
-  const size = document.querySelector('input[name=size]:checked').value;
+  const size = (document.querySelector('input[name=size]:checked') || { value: $('#sizeBox').dataset.own }).value;
   if (size !== '1x1' && k !== 'slider' && k !== 'dial') b.size = size;
   if (isIconName(b.icon) && ICONS && !ICONS.has(b.icon)) { $('#edErr').textContent = `There is no icon called “${b.icon}”. Pick one from the list.`; return; }
   const checkKeys = async (v, what) => {
@@ -1970,11 +2021,11 @@ function wake() {
   document.body.classList.remove('idle');
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (settings.fade && !editing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden) document.body.classList.add('idle');
+    if (settings.fade && !editing && !sizing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden) document.body.classList.add('idle');
   }, 5000);
   clearTimeout(clockTimer);
   clockTimer = setTimeout(() => {
-    if (settings.fade && !editing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden && !$('#pad').open && !$('#console') && pinned !== CALL) { $('#clock').hidden = false; paintClock(); }
+    if (settings.fade && !editing && !sizing && !anyDialogOpen() && !$('#deck').hidden && $('#offline').hidden && !$('#pad').open && !$('#console') && pinned !== CALL) { $('#clock').hidden = false; paintClock(); }
   }, 60000);
 }
 document.addEventListener('pointerdown', e => {
@@ -2015,6 +2066,7 @@ function fitGrid() {
   g.style.setProperty('--rowh', rowH + 'px');
   // sideways, rows are the short side: columns stay in proportion and the grid sits in the middle
   g.style.setProperty('--colw', px(Math.min(colW, Math.max(rowH * STRETCH, 44))) + 'px');
+  if (sizing) placeSizer();   // also when the page dots come or go and the rows change height
 }
 new ResizeObserver(fitGrid).observe($('#grid'));
 
