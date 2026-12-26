@@ -300,7 +300,6 @@ dialog::backdrop { background: rgba(5,6,8,.65); backdrop-filter: blur(3px); }
 #grid { min-height: 0; grid-template-rows: repeat(var(--rows), var(--rowh, minmax(0, 1fr))); align-content: center; }
 /* spare height: wider gaps first (set by fitGrid), then empty space above; buttons sit low, near the thumb */
 #grid { gap: var(--g, var(--gap)); align-content: end; }
-#grid { column-gap: var(--gap); row-gap: var(--rgap, var(--gap)); }
 /* labels off: icon only, a touch bigger (sliders and dials keep their names) */
 body.no-labels .tile:not(.wide) .lb { display: none; }
 body.no-labels .tile:not(.wide) .ic.lu { width: 34px; height: 34px; }
@@ -627,12 +626,12 @@ body.console #coach, body.console #tip { display: none; }
 .sl-top .val { font-size: 22px; font-weight: 400; letter-spacing: -.02em; opacity: 1; }
 .slider.na .sl-top .val { font-size: 14px; font-weight: 400; }
 .slider input[type=range] { height: 40px; display: block; }
-.slider input[type=range]::-webkit-slider-runnable-track, .slider.muted input[type=range]::-webkit-slider-runnable-track { height: 28px; border-radius: 10px; background: linear-gradient(to right, var(--lit) calc(var(--p) - 7px), var(--hot) 0 var(--p), var(--unlit) 0); }
+.slider input[type=range]::-webkit-slider-runnable-track, .slider.muted input[type=range]::-webkit-slider-runnable-track { height: 28px; border-radius: 10px; background: linear-gradient(to right, var(--lit) calc(var(--p) - var(--pitch, 7px)), var(--hot) 0 var(--p), var(--unlit) 0); }
 .slider.muted input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(to right, #82817e var(--p), var(--unlit) 0); }
-.slider input[type=range]::-moz-range-track { height: 28px; border-radius: 10px; background: linear-gradient(to right, var(--lit) calc(var(--p) - 7px), var(--hot) 0 var(--p), var(--unlit) 0); }
+.slider input[type=range]::-moz-range-track { height: 28px; border-radius: 10px; background: linear-gradient(to right, var(--lit) calc(var(--p) - var(--pitch, 7px)), var(--hot) 0 var(--p), var(--unlit) 0); }
 /* fine marks, like the gauges */
-.slider input[type=range]::-webkit-slider-runnable-track { border-radius: 2px !important; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='28' preserveAspectRatio='none' viewBox='0 0 7 28'%3E%3Crect width='3' height='28' rx='1.5'/%3E%3C/svg%3E") 0 0 / 7px 100% repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='28' preserveAspectRatio='none' viewBox='0 0 7 28'%3E%3Crect width='3' height='28' rx='1.5'/%3E%3C/svg%3E") 0 0 / 7px 100% repeat-x; }
-.slider input[type=range]::-moz-range-track { border-radius: 2px; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='28' preserveAspectRatio='none' viewBox='0 0 7 28'%3E%3Crect width='3' height='28' rx='1.5'/%3E%3C/svg%3E") 0 0 / 7px 100% repeat-x; }
+.slider input[type=range]::-webkit-slider-runnable-track { border-radius: 2px !important; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='28' preserveAspectRatio='none' viewBox='0 0 7 28'%3E%3Crect width='3' height='28' rx='1.5'/%3E%3C/svg%3E") 0 0 / var(--pitch, 7px) 100% repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='28' preserveAspectRatio='none' viewBox='0 0 7 28'%3E%3Crect width='3' height='28' rx='1.5'/%3E%3C/svg%3E") 0 0 / var(--pitch, 7px) 100% repeat-x; }
+.slider input[type=range]::-moz-range-track { border-radius: 2px; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='28' preserveAspectRatio='none' viewBox='0 0 7 28'%3E%3Crect width='3' height='28' rx='1.5'/%3E%3C/svg%3E") 0 0 / var(--pitch, 7px) 100% repeat-x; }
 /* the lit part is the handle */
 .slider input[type=range]::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: 0; background: transparent; box-shadow: none; }
 .slider input[type=range]::-moz-range-thumb { background: transparent; box-shadow: none; }
@@ -665,7 +664,7 @@ body.console #coach, body.console #tip { display: none; }
 .tile.live.src-clock .lv b { font-size: clamp(16px, min(31cqw, 50cqh), 92px); font-weight: 300; letter-spacing: -.045em; line-height: 1.05; -webkit-line-clamp: 1; }
 .tile.live.src-clock .ic, .tile.live.ringed .ic, .tile.live.multi .ic { display: none; }
 .tile.live.ringed .lv b { font-size: clamp(14px, 26cqw, 44px); letter-spacing: -.03em; -webkit-line-clamp: 1; }
-@container (max-height: 88px) { .tile.live:not(.callmic) .ic { display: none; } .tile.live .lv { gap: 0; } }
+@container (max-height: 73px) { .tile.live:not(.callmic) .ic { display: none; } .tile.live .lv { gap: 0; } }
 @container (min-height: 96px) {
   .tile.live.ringed .ring { --d: min(88cqw, 100cqh - 48px); --w: max(7px, calc(var(--d) * .085)); --band: radial-gradient(closest-side, transparent calc(100% - var(--w) - .5px), #000 calc(100% - var(--w))); }
   .tile.live.ringed .ring { position: relative; width: var(--d); height: var(--d); }
@@ -756,7 +755,7 @@ input[type=checkbox] { accent-color: var(--lit); }
 @media (prefers-reduced-motion: reduce) { .tile.live.ringed, .npp, .secs { transition: none; } }
 
 /* a button that got a whole row: icon beside its name */
-.tile.row { flex-direction: row; gap: 16px; }
+.tile.across { flex-direction: row; gap: 16px; }
 
 /* how far the song is, and the seconds under a large clock, in the same fine marks */
 .npp, .secs { display: none; position: absolute; z-index: 2; left: 14px; right: 14px; bottom: 12px; height: 7px;
@@ -843,3 +842,77 @@ body.idle #dots { opacity: .5; }
 #clTime .dm { display: block; width: min(76vw, 170vh); }
 #clTime { display: grid; justify-items: center; }
 #clTime .dm ~ small { font-size: .2em; font-weight: 400; margin: 1em 0 0; }
+
+/* =====================================================================
+   Alignment: one system for every button.
+   - 12px around the grid, 10px between buttons, both ways.
+   - Every label rests on the same line, --base above the button's lower edge; what is above it
+     (icon, gauge or value) is centred in the space that is left.
+   - Full-width controls keep to the columns: icon centred in the first, the rest from the second.
+   ===================================================================== */
+#grid { --base: max(6px, calc(var(--rowh, 100px) * .115)); gap: var(--gap); padding-bottom: 12px; }
+#dots { padding-bottom: calc(6px + env(safe-area-inset-bottom)); margin-top: -2px; }
+.tile:not(.wide):not(.across) { justify-content: flex-start; gap: 0; padding: var(--base) 6px; }
+.tile:not(.wide):not(.across) > .ic { margin: auto; }
+.tile:not(.wide):not(.across) > .lb { flex: none; line-height: 20px; }
+@container (max-height: 62px) { .tile:not(.wide):not(.across) > .lb { line-height: 14px; } }
+
+.tile.live:not(.multi) .lv { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; gap: 0; }
+.tile.live:not(.multi) .ring { align-self: center; }
+.tile.live .lv small { line-height: 20px; }
+.tile.live > .ic { margin: 0 auto !important; }
+.tile.live.multi .lv { flex: 1; align-content: center; }
+/* gauges: the ring takes what the label leaves */
+@container (min-height: 96px) { .tile.live.ringed .ring { --d: min(86cqw, 100cqh - 30px); } }
+.tile.live.full, .tile.live .st.full { --hd: var(--rc, var(--lit)); }
+/* network: number, trace, and the upload on the label line */
+.tile.live.net { padding: var(--base) 6px; }
+.tile.live.net .lv { grid-template-rows: auto minmax(0, 1fr) auto; margin: 0; }
+.tile.live.net .lv .ring { grid-row: 1; padding-top: 2px; } .tile.live.net .lv small { grid-row: 3; }
+.tile.live.net > .trace { left: 14px; width: calc(100% - 28px); bottom: calc(var(--base) + 28px); height: 26%; }
+@container (max-height: 88px) { .tile.live.net .lv { grid-template-rows: minmax(0, 1fr) auto; } .tile.live.net .lv .ring { padding: 0; } .tile.live.net .lv small { grid-row: 2; } }
+/* what's playing: disc, title and artist, then the time */
+.tile.live.src-nowplaying .lv { flex: none; grid-template-rows: auto auto; row-gap: 2px; }
+.tile.live.src-nowplaying > .disc { margin: auto; }
+.tile.live.src-nowplaying > .ic { margin: auto !important; }
+.tile.live.hascover { justify-content: flex-end; padding: 16px 16px var(--base); }
+.npp { left: 16px; right: 16px; bottom: var(--base); height: 8px; }
+.secs { bottom: var(--base); height: 8px; }
+@container (min-width: 200px) and (min-height: 90px) {
+  .npp, .secs { display: block; }
+  .tile.live.src-clock .lv { padding-bottom: 16px; } .tile.live.timed .lv { padding-bottom: 20px; }
+}
+.tile.live.callmic { justify-content: center; gap: 12px; }
+.tile.live.callmic .lv { flex: none; gap: 4px; }
+
+/* full-width controls on the columns */
+.tile.wide.slider { padding: 0 18px 0 0; gap: var(--gap); }
+.slider .sl-ic { width: min(var(--colw, 110px), 120px); height: 100%; border-radius: inherit; }
+.slider .sl-main { align-self: center; }
+.sl-top { margin-bottom: 6px; line-height: 28px; }
+.dial .dl-arrow { width: 64px; }
+.dl-label { line-height: 24px; }
+.dl-ticks { --fade: linear-gradient(to right, transparent, #000 5%, transparent 12%, transparent 88%, #000 95%, transparent); }
+.tile.across { gap: 14px; }
+
+/* depth: a tight contact shadow and a soft one below, the same for every key */
+.tile, .tile.folder, #np { box-shadow: 0 1px 2px rgba(0,0,0,.55), 0 10px 18px -10px rgba(0,0,0,.7); }
+.tile.folder { box-shadow: 0 1px 2px rgba(0,0,0,.55), 0 10px 18px -10px rgba(0,0,0,.7), 4px -4px 0 -1px #2c2c2b; }
+.tile.add { box-shadow: none; }
+.tile.down { box-shadow: inset 0 2px 6px rgba(0,0,0,.5), 0 0 1px rgba(0,0,0,.6); }
+.tile.live.run:not(.idle), .tile.live.src-awake.on { box-shadow: inset 0 -22px 26px -24px rgba(255,190,46,.3), 0 1px 2px rgba(0,0,0,.55), 0 10px 18px -10px rgba(0,0,0,.7); }
+
+/* corners: badge and light sit the same distance from both edges */
+.tile .led { top: 13px; right: 13px; }
+.tile .badge { top: 10px; right: 10px; min-width: 20px; height: 20px; padding: 0 6px; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* the music card uses the same margins as the buttons */
+#np { border: 1px solid transparent; background: var(--surface) padding-box, var(--rim) border-box; border-radius: var(--r); padding: 13px; gap: 14px; }
+#npArt { width: 56px; height: 56px; border-radius: 10px; }
+#npText { gap: 1px; } #npTitle { line-height: 22px; } #npArtist { line-height: 20px; }
+#npCtl { gap: 2px; } .np-b { width: 40px; height: 40px; } .np-b.big { width: 48px; height: 48px; }
+/* smaller keys keep their icon, at a size that leaves the value its room */
+@container (min-height: 73px) and (max-height: 96px) { #grid .tile.live:not(.callmic):not(.src-nowplaying) > .ic.lu { width: 26px; height: 26px; } .tile.live.src-mic .lv b, .tile.live.src-awake .lv b { font-size: clamp(14px, 19cqw, 20px); line-height: 1.15; } }
+/* an open top bar stays solid until it closes */
+body.bar.idle header, body.bar.idle #tabs { opacity: 1; }
+.tile .rz::after { right: 11px; bottom: 11px; width: 9px; height: 9px; border-width: 0 1.5px 1.5px 0; opacity: .8; }

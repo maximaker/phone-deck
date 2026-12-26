@@ -628,7 +628,7 @@ function render() {
   grid.style.setProperty('--rows', gridRows);
   screen = Math.min(screen, screenCount - 1);
 
-  const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); if (it.w > 2 && it.h === 1 && !el.classList.contains('live')) el.classList.add('row'); el.style.setProperty('--i', it.r + it.c); return el; };
+  const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); if (it.w > 2 && it.h === 1 && !/ (live|wide) /.test(el.className + ' ')) el.classList.add('across'); el.style.setProperty('--i', it.r + it.c); return el; };
   // while laying out this screen, everything appended to the grid goes onto its packed cells
   let curIt;
   grid.append = el => Element.prototype.append.call(grid, place(el, curIt));
@@ -763,9 +763,12 @@ function sliderTile(b, list, i) {
   ic.setAttribute('aria-label', b.target === 'brightness' ? b.label : 'Mute ' + b.label);
   t.querySelector('.lb').textContent = b.label;
   range.setAttribute('aria-label', b.label);
-  const paint = v => { // snapped to the marks, which are 7px apart, so the bright one is always whole
-    const n = Math.floor(range.clientWidth / 7);
-    range.style.setProperty('--p', n ? Math.max(1, Math.round(v / 100 * n)) * 7 + 'px' : v + '%');
+  const paint = v => { // whole marks only: about 7px apart, spaced so the last one ends at the right edge
+    const w = range.clientWidth, n = Math.round(w / 7);
+    if (!n) { range.style.setProperty('--p', v + '%'); return; }
+    const pitch = w / (n - 4 / 7);
+    range.style.setProperty('--pitch', pitch + 'px');
+    range.style.setProperty('--p', Math.max(1, Math.round(v / 100 * n)) * pitch + 'px');
   };
   const show = r => {
     const na = r.value < 0;
@@ -1038,7 +1041,7 @@ function paintStatus(t) {
     const lv = t.querySelector('.lv');
     lv.innerHTML = '';
     for (const [name, text, pct, hot] of v.rows) {
-      const row = document.createElement('span'); row.className = 'st' + (hot ? ' hot' : '');
+      const row = document.createElement('span'); row.className = 'st' + (hot ? ' hot' : '') + (pct >= 100 ? ' full' : '');
       row.append(Object.assign(document.createElement('i'), { textContent: name }), Object.assign(document.createElement('em'), { textContent: text }));
       if (pct !== undefined) { const bar = document.createElement('u'); bar.style.setProperty('--p', pct); row.append(bar); }
       if (name === 'Net') row.insertAdjacentHTML('beforeend', traceSvg());
@@ -1051,7 +1054,7 @@ function paintStatus(t) {
   t.querySelector('b').textContent = v.big;
   t.querySelector('small').textContent = v.small;
   t.classList.toggle('ringed', v.pct !== undefined);
-  if (v.pct !== undefined) t.style.setProperty('--v', v.pct.toFixed(1));
+  if (v.pct !== undefined) { t.style.setProperty('--v', v.pct.toFixed(1)); t.classList.toggle('full', v.pct >= 100); }
   t.classList.toggle('run', !!v.run);
   if (t._b.source === 'clock' || v.pct !== undefined) {
     const ok = [...v.big].every(ch => DOTS[ch]);
@@ -1068,7 +1071,7 @@ function paintStatus(t) {
     let u = t.querySelector('.secs'); if (!u) { u = document.createElement('u'); u.className = 'secs'; t.append(u); }
     u.style.setProperty('--v', new Date().getSeconds() + 1);
   }
-  if (t._b.source === 'stats' && t._b.show === 'net') { const old = t.querySelector('.trace'); if (old) old.remove(); t.classList.add('net'); t.insertAdjacentHTML('afterbegin', traceSvg()); }
+  if (t._b.source === 'stats' && t._b.show === 'net') { const old = t.querySelector('.trace'); if (old) old.remove(); t.classList.add('net'); t.insertAdjacentHTML('beforeend', traceSvg()); }
   t.classList.toggle('idle', !!v.idle);
   t.classList.toggle('done', !!v.done);
   t.classList.toggle('on', !!v.on);
@@ -1972,15 +1975,14 @@ function fitGrid() {
   const w = g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const h = g.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   if (w <= 0 || h <= 0) return;
-  const { cols } = dims(), rows = gridRows, GAP = 10, MAX_GAP = 20, STRETCH = 1.4;
+  const { cols } = dims(), rows = gridRows, GAP = 10, STRETCH = 1.4;
+  // The gap is the same both ways, and sizes are whole pixels of the screen, so every edge is sharp.
+  const px = v => Math.floor(v * devicePixelRatio) / devicePixelRatio;
   const colW = (w - (cols - 1) * GAP) / cols;
-  const rowH = Math.max(44, Math.min((h - (rows - 1) * GAP) / rows, colW * STRETCH));
-  // Spare height first spaces the rows apart (up to 20px); anything left stays above the grid.
-  const rowGap = rows > 1 ? Math.max(GAP, Math.min(MAX_GAP, (h - rows * rowH) / (rows - 1))) : GAP;
-  g.style.setProperty('--rgap', rowGap + 'px');
+  const rowH = px(Math.max(44, Math.min((h - (rows - 1) * GAP) / rows, colW * STRETCH)));
   g.style.setProperty('--rowh', rowH + 'px');
   // sideways, rows are the short side: columns stay in proportion and the grid sits in the middle
-  g.style.setProperty('--colw', Math.min(colW, Math.max(rowH * STRETCH, 44)) + 'px');
+  g.style.setProperty('--colw', px(Math.min(colW, Math.max(rowH * STRETCH, 44))) + 'px');
 }
 new ResizeObserver(fitGrid).observe($('#grid'));
 
