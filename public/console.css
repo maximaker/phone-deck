@@ -146,3 +146,5 @@ html:has(body.lite) { font-size: min(calc(100vw / 41), calc(100dvh / 80)); }
 #dots i.on, .pg i.on, #wd i.on { background: #ffbe2e; }
 #mode, .mini, #say { color: #a9a8a5; } body.live #mode { color: #f4f3f1; }
 :focus-visible { outline-color: #ffbe2e; }
+/* icons in a row stay level, also when a name takes two lines */
+.t:not(.txt) { padding: .9rem .6rem 3.1rem; } .t:not(.txt) > span { position: absolute; left: .6rem; right: .6rem; bottom: 1.2rem; }

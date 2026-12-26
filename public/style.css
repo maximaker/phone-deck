@@ -605,12 +605,12 @@ body.console #coach, body.console #tip { display: none; }
 .tile { gap: clamp(4px, 6cqh, 12px); }
 .tile.add { background: transparent; box-shadow: none; }
 .tile.fail { background: #7f1d1d; }
-.tile .ic, .tile.big .ic { font-size: clamp(22px, 42cqmin, 72px); color: var(--ink, #edecea); }
-.tile .ic.lu, .tile.big .ic.lu, #grid[style*="--cols"] .tile:not(.wide) .ic.lu { width: clamp(22px, 42cqmin, 72px); height: clamp(22px, 42cqmin, 72px); filter: none; }
+.tile .ic, .tile.big .ic { font-size: clamp(22px, 38cqmin, 72px); color: var(--ink, #edecea); }
+.tile .ic.lu, .tile.big .ic.lu, #grid[style*="--cols"] .tile:not(.wide) .ic.lu { width: clamp(22px, 38cqmin, 72px); height: clamp(22px, 38cqmin, 72px); filter: none; }
 .tile .lb, .tile.big .lb, #grid[style*="--cols"] .tile:not(.wide) .lb { font-size: clamp(12px, 16.5cqw, 16px); font-weight: 500; letter-spacing: 0; line-height: 1.2; opacity: 1; max-width: 100%; }
 .tile .badge { font-size: 12px; background: rgba(255,255,255,.1); color: var(--text); }
 .tile.back .ic, .tile.add .ic { color: var(--muted); }
-#grid[style*="--cols"] .tile.appicon .ic img { width: clamp(24px, 56cqmin, 72px); height: clamp(24px, 56cqmin, 72px); }
+#grid[style*="--cols"] .tile.appicon .ic img { width: clamp(22px, 38cqmin, 72px); height: clamp(22px, 38cqmin, 72px); }
 @container (max-height: 62px) {
   #grid[style*="--cols"] .tile:not(.wide) .ic.lu { width: 18px; height: 18px; }
   #grid[style*="--cols"] .tile:not(.wide) .lb { font-size: 11px; }
@@ -1060,3 +1060,24 @@ b, strong { font-weight: 600; }
 #pad .padBtns .btn { font-size: 13px; padding: 4px 0; } #pad .padBtns { padding-left: 8px; padding-right: 8px; }
 #padArea { box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 -1px 0 rgba(255,255,255,.05); }
 #pad .padTop .btn[aria-pressed="true"] { background: var(--lit); color: #191816; }
+
+/* =====================================================================
+   One line for icons: the icon (or gauge, or value) is centred in the space above a one-line label.
+   A label that needs two lines grows upwards and never moves it, so icons in a row stay level.
+   ===================================================================== */
+#grid { --name: 20px; }
+.tile:not(.wide):not(.across):not(.live)::before, .tile.live.plain::before { content: ""; order: 2; flex: none; height: var(--name); }
+.tile:not(.wide):not(.across):not(.live) > .lb, .tile.live.plain .lv small { position: absolute; left: 6px; right: 6px; bottom: var(--base); max-width: none; line-height: 17px; padding-bottom: 2px; }
+.tile.live.plain .lv small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; font-size: clamp(12px, 16.5cqw, 16px); font-weight: 500; color: var(--text); }
+body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none; }
+.tile.live.plain > .ic, .tile.live.plain > .ic.lu { display: inline-block !important; margin: auto !important; }
+.tile.live.plain .lv { display: contents; }
+.tile.live.plain .ring { display: none; }
+#grid .tile.live.plain > .ic.lu { width: clamp(22px, 38cqmin, 72px); height: clamp(22px, 38cqmin, 72px); }
+.tile.live.plain.src-awake.on .lv small { color: var(--hot); }
+/* shorter buttons: an icon that also clears a two-line label */
+@container (min-height: 63px) and (max-height: 96px) { #grid .tile:not(.wide):not(.across) > .ic.lu, #grid .tile.live.plain > .ic.lu, #grid[style*="--cols"] .tile.appicon .ic img { width: 28px; height: 28px; } }
+/* a short, wide music button: title and artist, without an icon off the line */
+@container (max-height: 180px) { .tile.live.src-nowplaying > .ic, #grid .tile.live.src-nowplaying > .ic.lu { display: none; } .tile.live.src-nowplaying .lv { margin: auto 0; } }
+/* no room for a second line: one line, slightly smaller */
+@container (max-height: 80px) { #grid .tile:not(.wide):not(.across):not(.live) > .lb, .tile.live.plain .lv small { -webkit-line-clamp: 1; font-size: clamp(12px, 14.5cqw, 14px); overflow-wrap: normal; word-break: break-all; } }

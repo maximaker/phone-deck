@@ -910,8 +910,8 @@ function statusText(b) {
   if (b.source === 'pomodoro') return pomoText(b);
   if (b.source === 'awake') {
     const a = live.awake;
-    if (!a) return { big: 'Off', small: 'Keep awake' };
-    return { big: a.end ? mins2(Math.max(1, Math.ceil((a.end - Date.now()) / 60000))) : 'Awake', small: a.end ? 'Awake for' : 'Until you tap', on: true };
+    if (!a) return { big: 'Off', small: 'Keep awake', name: 'Keep awake' };
+    return { big: a.end ? mins2(Math.max(1, Math.ceil((a.end - Date.now()) / 60000))) : 'Awake', small: a.end ? 'Awake for' : 'Until you tap', name: a.end ? mins2(Math.max(1, Math.ceil((a.end - Date.now()) / 60000))) + ' left' : 'Awake', on: true };
   }
   if (b.source === 'stats') {
     const s = stats;
@@ -929,8 +929,8 @@ function statusText(b) {
   }
   if (b.source === 'mic') {
     const m = st.mic;
-    if (!m || m.level < 0) return { big: 'Mic', small: '…', idle: true };
-    return { big: m.muted ? 'Muted' : 'Live', small: 'Microphone', on: !m.muted, live: !m.muted && !!live.call };
+    if (!m || m.level < 0) return { big: 'Mic', small: '…', name: 'Mic', idle: true };
+    return { big: m.muted ? 'Muted' : 'Live', small: 'Microphone', name: m.muted ? 'Muted' : 'Mic on', on: !m.muted, live: !m.muted && !!live.call };
   }
   return { big: '', small: '' };
 }
@@ -1053,7 +1053,9 @@ function paintStatus(t) {
   }
   if (!t.querySelector('.lv b')) t.querySelector('.lv').innerHTML = '<span class="ring"><b></b></span><small></small>';
   t.querySelector('b').textContent = v.big;
-  t.querySelector('small').textContent = v.small;
+  const plain = !!v.name && t._b.id !== 'call-mic';
+  t.classList.toggle('plain', plain);
+  t.querySelector('small').textContent = plain ? v.name : v.small;
   t.classList.toggle('ringed', v.pct !== undefined);
   if (v.pct !== undefined) { t.style.setProperty('--v', v.pct.toFixed(1)); t.classList.toggle('full', v.pct >= 100); }
   t.classList.toggle('run', !!v.run);
