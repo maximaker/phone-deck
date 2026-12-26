@@ -3,6 +3,12 @@
    Live: the same controls work the PC, using the buttons already set up in Phone Deck. */
 (() => {
 const $ = s => document.querySelector(s), el = (c, h = '', t = 'div') => { const e = document.createElement(t); if (c) e.className = c; e.innerHTML = h; return e; };
+// the same finer icon lines as the buttons view: each file is fetched once, then swapped in wherever it shows up
+const fine = {}, thin = el => { const n = (el.getAttribute('style') || '').match(/\/icons\/([a-z0-9-]+)\.svg/); if (!n) return;
+  (fine[n[1]] = fine[n[1]] || fetch(`/icons/${n[1]}.svg`).then(r => r.ok ? r.text() : Promise.reject()).then(x => `url("data:image/svg+xml,${encodeURIComponent(x.replace('stroke-width="2"', 'stroke-width="1.5"'))}")`))
+    .then(u => { if ((el.getAttribute('style') || '').includes(`/icons/${n[1]}.svg`)) el.style.setProperty('--i', u); }, () => {}); };
+new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(x => { if (x.nodeType === 1) { if (x.matches('.ic')) thin(x); x.querySelectorAll('.ic').forEach(thin); } }))).observe(document.documentElement, { childList: true, subtree: true });
+document.querySelectorAll('.ic').forEach(thin);
 const ic = n => n && n.emoji ? `<em>${n.emoji.replace(/[<&]/g, '')}</em>` : n === '{' || n === '}' ? `<em>${n}</em>` : `<i class="ic" style="--i:url(/icons/${n}.svg)"></i>`;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), FPS = 25;
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);

@@ -2,12 +2,12 @@
 @font-face { font-family: "Geist"; src: url(/fonts/geist-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 :root { --text: #f4f3f1; --muted: #a9a8a5; --lit: #f1f0ed; --hot: #ffbe2e; --rim: linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.045) 40%, rgba(255,255,255,.03)); }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; background: radial-gradient(90% 420px at 50% 0, #1e1d1c, transparent), #111; color: var(--text); font: 15px/1.55 "Geist", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { margin: 0; min-height: 100vh; background: radial-gradient(90% 420px at 50% 0, #1e1d1c, transparent), #111; color: var(--text); font: 16px/1.5 "Geist", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
 header { max-width: 760px; margin: 0 auto; padding: 40px 20px 16px; display: flex; align-items: center; gap: 16px; }
 header img { width: 44px; height: 44px; border-radius: 11px; }
 h1 { font-size: 24px; line-height: 30px; font-weight: 600; margin: 0; letter-spacing: -.02em; }
-h2 { font-size: 18px; line-height: 24px; font-weight: 600; margin: 0 0 6px; letter-spacing: -.01em; }
+h2 { font-size: 20px; line-height: 26px; font-weight: 600; margin: 0 0 6px; letter-spacing: -.01em; }
 header p { margin: 0; }
 #update { margin-left: auto; }
 main { max-width: 760px; margin: 0 auto; padding: 8px 20px 56px; display: grid; gap: 12px; }
@@ -51,3 +51,4 @@ input:not([type=checkbox]):focus { outline: 0; border-color: var(--hot); }
 .switch input:checked::after { transform: translateX(18px); }
 @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } #qr { justify-self: center; } .card { padding: 21px; } .pin { font-size: 44px; } }
 @media (prefers-reduced-motion: reduce) { .btn, .switch input, .switch input::after { transition: none; } }
+.muted { font-size: 14px; } .muted.small { font-size: 13px; } .btn, input:not([type=checkbox]) { font-size: 14px; } .rows .who b { font-size: 16px; }

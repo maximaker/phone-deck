@@ -35,6 +35,7 @@ function setIcon(el, v, fallback) {
   if (isIconName(v)) { el.textContent = ""; fineIcon(v).then(u => { if (el._icon === v) el.style.setProperty("--i", u); }); }
   else { el.textContent = v; el.style.removeProperty("--i"); }
 }
+document.querySelectorAll('.ic.lu[style*="/icons/"]').forEach(el => { const n = el.getAttribute('style').match(/icons\/([a-z0-9-]+)\.svg/); if (n) setIcon(el, n[1]); });
 const haptic = p => { if (settings.haptic && navigator.vibrate) navigator.vibrate(p); };
 const uid = () => 'p' + Math.random().toString(36).slice(2, 8);
 const anyDialogOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open);
@@ -1527,7 +1528,7 @@ function refreshIconUI() {
     const b = document.createElement("button");
     b.type = "button"; b.className = "ipick" + (n === v ? " on" : ""); b.title = n; b.setAttribute("aria-label", n);
     b.innerHTML = "<span class=\"ic lu\"></span>";
-    b.firstChild.style.setProperty("--i", `url(/icons/${n}.svg)`);
+    setIcon(b.firstChild, n);
     b.onclick = () => { $("#edIcon").value = n; haptic(8); refreshIconUI(); };
     grid.append(b);
   }
@@ -1751,7 +1752,7 @@ function renderNp() {
   $('#npTitle').textContent = np.title;
   $('#npArtist').textContent = np.artist || '';
   $('#np').classList.toggle('paused', !np.playing);
-  $('#npCtl .big .ic').style.setProperty('--i', `url(/icons/${np.playing ? 'pause' : 'play'}.svg)`);
+  setIcon($('#npCtl .big .ic'), np.playing ? 'pause' : 'play');
   const c = coverUrl();
   if (c.key !== npArtKey) {
     npArtKey = c.key;
