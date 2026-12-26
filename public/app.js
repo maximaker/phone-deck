@@ -11,6 +11,8 @@ let edit = null;        // { list, index }  index -1 = new
 let pageEdit = null;    // page object or null for new
 let es = null;
 const settings = {
+  speed: Number(localStorage.getItem('pdSpeed')) || 1,            // of the trackpad's pointer
+  natural: localStorage.getItem('pdNatural') !== '0',             // scrolling: the page follows the fingers, as on the phone
   cols: Number(localStorage.getItem('pdCols')) || 3,
   rows: Number(localStorage.getItem('pdRows')) || 5,
   wake: localStorage.getItem('pdWake') === '1',
@@ -2132,6 +2134,7 @@ $('#setBtn').onclick = () => {
   showGrid();
   $('#setWake').checked = settings.wake;
   $('#setHaptic').checked = settings.haptic;
+  $('#setNatural').checked = settings.natural; $('#setSpeed').value = settings.speed;
   $('#setFade').checked = settings.fade;
   $('#setMeet').checked = settings.meet;
   $('#setLabels').checked = settings.labels;
@@ -2155,6 +2158,8 @@ document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
   haptic(8); showGrid(); render();
 });
 $('#setHaptic').onchange = e => { settings.haptic = e.target.checked; localStorage.setItem('pdHaptic', e.target.checked ? '1' : '0'); haptic(15); };
+$('#setNatural').onchange = e => { settings.natural = e.target.checked; localStorage.setItem('pdNatural', e.target.checked ? '1' : '0'); };
+$('#setSpeed').onchange = e => { settings.speed = Number(e.target.value); localStorage.setItem('pdSpeed', e.target.value); };
 $('#setMeet').onchange = e => { settings.meet = e.target.checked; localStorage.setItem('pdMeet', e.target.checked ? '1' : '0'); };
 $('#setWake').onchange = e => { settings.wake = e.target.checked; localStorage.setItem('pdWake', e.target.checked ? '1' : '0'); keepAwake(settings.wake); };
 $('#pcSwitch').onclick = $('#pairSwitch').onclick = () => { drawPCs(); $('#settings').showModal(); $('#pcList').scrollIntoView({ block: 'center' }); };
@@ -2618,7 +2623,7 @@ function paintPan() {
   $('#padCursor').style.transform = `translate(${pad.cur[0] + (at[0] - v[0]) * k}px, ${pad.cur[1] + (at[1] - v[1]) * k}px)`;
 }
 $('#padScreen').onclick = () => { haptic(8); showScreen(!shotOn); };
-$('#padX').onclick = () => { shotLoop++; if (pad.dragging) mouse({ b: 'l', a: 'u' }); pad.dragging = false; $('#pad').close(); };
+$('#padX').onclick = () => { shotLoop++; padLetGo(); $('#pad').close(); };
 // Select: the next one-finger drag holds the left button down, so it marks text (or moves things). Then it's off again
 function setSelect(on) {
   pad.selecting = on; $('#padSel').setAttribute('aria-pressed', on); $('#padCopy').classList.remove('hint');
@@ -2627,7 +2632,8 @@ $('#padSel').onclick = () => {
   haptic(8); setSelect(!pad.selecting);
   if (pad.selecting) toast(shotOn ? 'Drag across the text to select it' : 'Put the pointer at the start of the text, then drag');
 };
-$('#pad').addEventListener('close', () => { setSelect(false); showLocked(); });
+$('#pad').addEventListener('close', () => { padLetGo(); setSelect(false); showLocked(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) padLetGo(); });
 // with the phone's keyboard up, the pad and its tools move into the space above it
 if (window.visualViewport) {
   const fit = () => {
@@ -2638,52 +2644,117 @@ if (window.visualViewport) {
   visualViewport.addEventListener('resize', fit);
 }
 $('#padR').onclick = () => { haptic(8); pad.touchedAt = Date.now(); mouse({ b: 'r', a: 'c' }); };
-function mouse(body) { api('/api/mouse', body).catch(e => toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message)); }
-async function flushPad() {
-  if (pad.busy) return;
+// What the phone sends, in order. Moves may overtake each other (they only add up), so a few can be on their way at once and the
+// pointer stays smooth on a slow connection. A click waits for the moves before it, and later moves wait for the click.
+const padErr = e => toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message);
+pad.out = 0; pad.acts = []; pad.sentAt = 0; pad.soon = 0;
+function padTake() {   // everything gathered since the last request, in whole steps; the rest stays for the next one
   const [dx, dy] = pad.acc.map(Math.round), [wy, wx] = pad.wheel.map(Math.round);
   // touch mode: the pointer goes straight to its spot on the screen, so nothing can drift
-  const p = pad.at && pad.cur && shotOn ? pad.at.map(Math.round) : null;
-  const pm = p && (!pad.sent || p[0] !== pad.sent[0] || p[1] !== pad.sent[1]);
-  if (!dx && !dy && !wy && !wx && !pm) return;
+  const p = pad.at && pad.cur && shotOn ? pad.at.map(Math.round) : null, pm = p && (!pad.sent || p[0] !== pad.sent[0] || p[1] !== pad.sent[1]);
   pad.acc[0] -= dx; pad.acc[1] -= dy; pad.wheel[0] -= wy; pad.wheel[1] -= wx; if (pm) pad.sent = p;
-  pad.busy = true;
-  try { await api('/api/mouse', { m: (dx || dy) ? [dx, dy] : undefined, p: pm ? p : undefined, w: (wy || wx) ? [wy, wx] : undefined }); } catch {}
-  pad.busy = false; flushPad();
+  return { x: dx || dy ? [dx, dy] : undefined, p: pm ? p : undefined, w: wy || wx ? [wy, wx] : undefined };
 }
+function mouse(body) { pad.acts.push({ ...padTake(), ...body }); flushPad(); }
+function flushPad() {
+  if (pad.acting) return;
+  if (pad.acts.length) {
+    if (pad.out) return;
+    pad.acting = true;
+    api('/api/mouse', pad.acts.shift()).catch(padErr).finally(() => { pad.acting = false; flushPad(); });
+    return;
+  }
+  const wait = 14 - (performance.now() - pad.sentAt);
+  if (pad.out >= (shotOn ? 1 : 3)) return;   // places on the screen must arrive in order, so those go one by one
+  if (wait > 0) { if (!pad.soon) pad.soon = setTimeout(() => { pad.soon = 0; flushPad(); }, wait); return; }
+  const body = padTake();
+  if (!body.x && !body.p && !body.w) return;
+  pad.out++; pad.sentAt = performance.now();
+  api('/api/mouse', body).catch(() => {}).finally(() => { pad.out--; flushPad(); });
+}
+// Pointer speed: slow is precise (less than one to one), fast crosses the screen in a flick. By speed, not by event, so every phone feels the same.
+//   v = finger speed in points per millisecond
+const padGain = v => (v < .06 ? .7 : v < .3 ? .7 + (v - .06) / .24 : Math.min(6, 1.7 + (v - .3) * 2.2)) * settings.speed;
+// The 1 euro filter (Casiez et al.): steadies a slow finger, stays out of the way of a fast one
+function steady(minCut = 4, beta = .05) {
+  let x = null, t = 0, v = 0;
+  const a = (cut, dt) => 1 / (1 + 1000 / (2 * Math.PI * cut * dt));
+  return (now, raw) => {
+    if (x === null) { x = raw; t = now; return x; }
+    const dt = Math.max(1, now - t); t = now;
+    v += a(8, dt) * ((raw - x) / dt * 1000 - v);
+    return (x += a(minCut + beta * Math.abs(v), dt) * (raw - x));
+  };
+}
+let padLetGo = () => {};
 (() => {
   const area = $('#padArea');
   let start = null, moved = 0, maxFingers = 0, last = null;
   const spread = () => { const t = [...pad.touches.values()]; return t.length < 2 ? 0 : Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y); };
   const centre = () => { let x = 0, y = 0; for (const t of pad.touches.values()) { x += t.x; y += t.y; } const n = pad.touches.size || 1; return [x / n, y / n]; };
-  let held = null, longDone = false;
+  let held = null, longDone = false, armed = false, fx, fy, fat = 0, speed = 0, scrolling = null, stopped = false;
+  // Scrolling: the way the finger first goes is the way it scrolls; clearly sideways or up-and-down stays exactly that. Letting go mid-swipe lets it glide.
+  const roll = (dx, dy) => { const k = 6 * (settings.natural ? 1 : -1); pad.wheel[0] += dy * k; pad.wheel[1] -= dx * k; };
+  const scrollBy = (dx, dy) => {
+    const s = scrolling || (scrolling = { x: 0, y: 0, axis: null, trail: [] });
+    if (!s.axis) {
+      s.x += dx; s.y += dy; if (Math.hypot(s.x, s.y) < 7) return;
+      s.axis = Math.abs(s.y) > 2 * Math.abs(s.x) ? 'y' : Math.abs(s.x) > 2 * Math.abs(s.y) ? 'x' : 'both';
+    }
+    if (s.axis === 'y') dx = 0; else if (s.axis === 'x') dy = 0;
+    const now = performance.now(); s.trail.push([now, dx, dy]); while (now - s.trail[0][0] > 90) s.trail.shift();
+    roll(dx, dy);
+  };
+  const glide = () => {
+    const s = scrolling; scrolling = null; if (!s || !s.axis || s.trail.length < 3 || performance.now() - s.trail.at(-1)[0] > 60) return;
+    const span = Math.max(16, s.trail.at(-1)[0] - s.trail[0][0]);
+    let vx = s.trail.reduce((a, q) => a + q[1], 0) / span, vy = s.trail.reduce((a, q) => a + q[2], 0) / span, prev = performance.now();
+    if (Math.hypot(vx, vy) < .25) return;
+    const step = now => {
+      const dt = Math.max(0, Math.min(40, now - prev)); prev = now;
+      roll(vx * dt, vy * dt); flushPad();
+      const f = Math.exp(-dt / 325); vx *= f; vy *= f;   // the same slowing down as on the phone itself
+      pad.fling = Math.hypot(vx, vy) > .03 && $('#pad').open ? requestAnimationFrame(step) : 0;
+    };
+    pad.fling = requestAnimationFrame(step);
+  };
+  // A tap presses at once and lets go a moment later. If the finger is back before that, it is one long press: a drag, not a double-click.
+  const HOLD = 180;
+  const release = (a = 'u') => { clearTimeout(pad.hold); pad.hold = 0; pad.down = false; clearInterval(pad.beat); mouse({ b: 'l', a }); };
+  const pressDown = pt => {
+    pad.down = true; clearInterval(pad.beat); pad.beat = setInterval(() => { if (pad.down) mouse({}); }, 1000);
+    if (pt) pointAt(pt, { b: 'l', a: 'd' }); else mouse({ b: 'l', a: 'd' });
+  };
+  padLetGo = () => { if (pad.down) release(); pad.dragging = false; };
   // touch mode: the spot on the PC screen under a finger
   const spot = (cx, cy) => {
     const a = area.getBoundingClientRect();
     return clampPt([pad.view[0] + (cx - a.left - pad.cur[0]) / ke(), pad.view[1] + (cy - a.top - pad.cur[1]) / ke()]).map(Math.round);
   };
   // put the pointer there now, with a button action in the same request
-  const pointAt = (pt, extra) => { pad.at = pt; pad.sent = pt; paintPan(); return api('/api/mouse', { p: pt, ...extra }); };
+  const pointAt = (pt, extra) => { pad.at = pt; pad.sent = pt; paintPan(); mouse({ p: pt, ...extra }); };
   const touchMode = () => shotOn && pad.k > 0 && pad.cur && pad.view;
   area.addEventListener('pointerdown', e => {
     area.setPointerCapture(e.pointerId);
     pad.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    clearTimeout(held); longDone = false; pad.touchedAt = Date.now(); cancelAnimationFrame(pad.fling); pad.fling = 0; pad.trail = [];
+    clearTimeout(held); longDone = false; pad.touchedAt = Date.now(); if (pad.touches.size === 1) stopped = !!pad.fling; cancelAnimationFrame(pad.fling); pad.fling = 0; pad.trail = [];
     if (pad.touches.size === 1) {
       start = Date.now(); moved = 0; maxFingers = 1;
       // a second tap that stays down starts a drag
-      pad.dragArmed = pad.selecting || Date.now() - pad.lastTap < 300;
-      pad.downX = e.clientX; pad.downY = e.clientY;
+      if (pad.hold) { clearTimeout(pad.hold); pad.hold = 0; }   // the button is still down from the tap
+      pad.dragArmed = pad.selecting || pad.down;
+      pad.downX = e.clientX; pad.downY = e.clientY; armed = false; scrolling = null; speed = 0;
       // touch mode: hold still to right-click where the finger is
       if (touchMode() && !pad.dragArmed) {
         const x = e.clientX, y = e.clientY;
         held = setTimeout(() => {
           if (moved > 8 || pad.touches.size !== 1) return;
           longDone = true; haptic([10, 40, 10]);
-          pointAt(spot(x, y), { b: 'r', a: 'c' }).catch(() => {});
+          pointAt(spot(x, y), { b: 'r', a: 'c' });
         }, 550);
       }
     }
+    if (pad.touches.size === 2 && pad.down && !pad.dragging) release();
     maxFingers = Math.max(maxFingers, pad.touches.size);
     last = centre();
     pad.pinch = pad.touches.size === 2 ? { d: spread(), d0: spread(), c0: last, mode: null } : null;
@@ -2708,27 +2779,38 @@ async function flushPad() {
         if ((z === 5 || z === 0.5) && z !== pad.zoom) haptic(6);
         pad.zoom = z; localStorage.setItem('pdZoom', z.toFixed(3));
         moved += 20; panBy(dx, dy); showZoom();
-      } else if (pp.mode === 'scroll') { pad.wheel[0] += -dy * 6; pad.wheel[1] += dx * 6; }
+      } else if (pp.mode === 'scroll') scrollBy(dx, dy);
       pp.d = d;
     }
-    else if (pad.touches.size >= 2) { pad.wheel[0] += -dy * 6; pad.wheel[1] += dx * 6; }
+    else if (pad.touches.size >= 2) scrollBy(dx, dy);
     else {
-      if (longDone) return;
+      // lifting one finger of two is the end of a scroll, not the start of a move
+      if (longDone || (maxFingers >= 2 && !pad.dragging)) return;
       if (pad.dragArmed && !pad.dragging && moved > 6) {
         pad.dragging = true; haptic(10);
         // touch mode: the drag starts where the finger first came down
-        if (touchMode()) pointAt(spot(pad.downX, pad.downY), { b: 'l', a: 'd' }).catch(() => {});
-        else mouse({ b: 'l', a: 'd' });
+        if (!pad.down) pressDown(touchMode() ? spot(pad.downX, pad.downY) : null);
       }
       if (touchMode() && pad.dragging) { pad.at = spot(c[0], c[1]); paintPan(); }   // the picture stays; the pointer follows the finger
       else if (touchMode()) {
-        // drag the picture: the view moves under the finger, so the pointer goes the other way
+        // drag the picture: the view moves under the finger, so the pointer goes the other way (but a wobbly tap must not nudge it)
+        if (pad.down) return;
+        if (!armed) { if (Math.hypot(e.clientX - pad.downX, e.clientY - pad.downY) < (Date.now() - start < 150 ? 8 : 3)) return; armed = true; }
         panBy(dx, dy);
         const now = performance.now(); pad.trail.push([now, dx, dy]); while (pad.trail.length && now - pad.trail[0][0] > 90) pad.trail.shift();
         return;
       } else {
-        const v = Math.hypot(dx, dy), gain = 1.4 + Math.min(v, 40) * 0.09; // faster swipes go further
-        pad.acc[0] += dx * gain; pad.acc[1] += dy * gain;
+        // a tap always wobbles a little: the pointer sets off only once the finger clearly moves, and then without a jump
+        const now = e.timeStamp, away = Math.hypot(e.clientX - pad.downX, e.clientY - pad.downY);
+        if (!armed) {
+          if (away < (Date.now() - start < 150 ? 8 : 2)) return;
+          armed = true; fx = steady(); fy = steady(); fat = now; pad.fpos = [fx(now, c[0]), fy(now, c[1])]; return;
+        }
+        const nx = fx(now, c[0]), ny = fy(now, c[1]), mx = nx - pad.fpos[0], my = ny - pad.fpos[1], dt = Math.max(1, now - fat);
+        pad.fpos = [nx, ny]; fat = now;
+        speed += (Math.hypot(mx, my) / dt - speed) * Math.min(1, dt / 25);
+        const gain = padGain(speed);
+        pad.acc[0] += mx * gain; pad.acc[1] += my * gain;
       }
     }
     flushPad();
@@ -2738,13 +2820,15 @@ async function flushPad() {
     if (!pad.touches.delete(e.pointerId) || pad.touches.size) { if (pad.touches.size) last = centre(); pad.pinch = null; return; }
     clearTimeout(held);
     if (longDone) { pad.lastTap = 0; return; }
-    const quick = Date.now() - start < 250 && moved < 10;
+    const quick = e.type === 'pointerup' && Date.now() - start < 250 && !armed && !stopped && moved < 14;   // the touch that stops a glide is not a click
+    if (maxFingers >= 2 && !quick) glide();
     if (pad.dragging) {
-      pad.dragging = false;
-      // the button lets go only once the pointer has reached the end of the drag
-      const up = () => pad.busy ? setTimeout(up, 30) : (flushPad(), mouse({ b: 'l', a: 'u' }));
-      flushPad(); up();
+      pad.dragging = false; release();   // goes out after the last bit of the drag
       if (pad.selecting) { setSelect(false); $('#padCopy').classList.add('hint'); }   // next step: copy it
+    }
+    else if (pad.down && maxFingers === 1) {   // the second touch of two
+      if (quick) { release('uc'); haptic(6); pad.lastTap = Date.now(); padCheckFocus(); return; }
+      release();
     }
     else if (touchMode() && maxFingers === 1 && !quick && pad.trail.length > 1) {
       // a flick keeps the picture going for a moment, slowing down
@@ -2766,11 +2850,10 @@ async function flushPad() {
     else if (quick && touchMode()) {
       // tap: click right there. A second tap close by soon after clicks the same spot (a double-click).
       const again = pad.tapAt && Date.now() - pad.lastTap < 450 && Math.hypot(e.clientX - pad.tapAt[0], e.clientY - pad.tapAt[1]) < 30;
-      (again ? api('/api/mouse', { b: 'l', a: 'c' }) : pointAt(spot(e.clientX, e.clientY), { b: 'l', a: 'c' }))
-        .catch(er => toast(er.message === 'Failed to fetch' ? 'Your PC is not reachable' : er.message));
+      pressDown(again ? null : spot(e.clientX, e.clientY)); pad.hold = setTimeout(() => release(), HOLD);
       haptic(6); pad.lastTap = Date.now(); pad.tapAt = [e.clientX, e.clientY]; padCheckFocus(); return;
     }
-    else if (quick) { mouse({ b: 'l', a: 'c' }); haptic(6); pad.lastTap = Date.now(); padCheckFocus(); return; }
+    else if (quick) { pressDown(null); pad.hold = setTimeout(() => release(), HOLD); haptic(6); pad.lastTap = Date.now(); padCheckFocus(); return; }
     pad.lastTap = 0;
   };
   area.addEventListener('pointerup', end);

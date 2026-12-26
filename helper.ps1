@@ -85,8 +85,21 @@ public static class PD {
   [StructLayout(LayoutKind.Sequential)] public struct PT { public int X, Y; }
   [DllImport("user32.dll")] static extern bool GetCursorPos(out PT p);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
-  // exact: by screen pixels, without Windows' pointer acceleration (for pointing at a spot on the picture)
-  public static void MoveExact(int dx, int dy) { PT p; GetCursorPos(out p); SetCursorPos(p.X + dx, p.Y + dy); }
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  [DllImport("user32.dll")] static extern uint GetDpiForSystem();
+  // Exact: no speed-up by Windows, which depends on how moves are bundled and so on how fast the network is. The phone has its own curve.
+  // Steps are in 1/96 inch, so the pointer feels the same on a sharp screen; what doesn't fill a pixel waits for the next move.
+  static double restX, restY;
+  public static void MoveExact(int dx, int dy) {
+    IntPtr was = IntPtr.Zero; double k = 1;
+    try { was = SetThreadDpiAwarenessContext((IntPtr)(-4)); k = Math.Max(1, GetDpiForSystem() / 96.0); } catch { }   // Windows before 1703
+    try {
+      double x = dx * k + restX, y = dy * k + restY; int ix = (int)Math.Truncate(x), iy = (int)Math.Truncate(y); restX = x - ix; restY = y - iy;
+      PT p; if (!GetCursorPos(out p)) return;
+      SetCursorPos(p.X + ix, p.Y + iy);
+      mouse_event(0x0001, 0, 0, 0, UIntPtr.Zero);   // counts as someone using the PC, so the screen doesn't dim mid-move
+    } finally { if (was != IntPtr.Zero) SetThreadDpiAwarenessContext(was); }
+  }
   public static void MoveTo(int x, int y) { SetCursorPos(x, y); }   // the main screen starts at 0,0
   public static void Button(char b, char a) {
     uint down = b == 'r' ? 0x0008u : b == 'm' ? 0x0020u : 0x0002u, up = down << 1;

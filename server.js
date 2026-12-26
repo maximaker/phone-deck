@@ -404,6 +404,7 @@ const scWaiters = []; let shotPending = null;
 // the last few hundred trackpad requests, for working out screen-view problems (read on the PC only: /api/trace)
 const trace = []; const traceAdd = (...a) => { trace.push([Date.now() % 1e6, ...a]); if (trace.length > 400) trace.shift(); };
 let shotKey = '';
+const pressed = {}; let letGo = null;   // mouse buttons a phone holds down
 async function screenShot(w, cw, ch) {
   // two phones asking at once share a picture only if they asked for the same one
   const key = `${w} ${cw} ${ch}`;
@@ -1048,9 +1049,12 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/mouse' && req.method === 'POST') {
         const b = await readBody(req); traceAdd(ip, 'mouse', JSON.stringify(b)); const n = v => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));
         if (Array.isArray(b.m)) toHelper(`m ${n(b.m[0])} ${n(b.m[1])}`);
-        if (Array.isArray(b.x)) toHelper(`mx ${n(b.x[0])} ${n(b.x[1])}`);   // exact, for touch mode
+        if (Array.isArray(b.x)) toHelper(`${MAC ? 'm' : 'mx'} ${n(b.x[0])} ${n(b.x[1])}`);   // exact: the phone already chose the speed
         if (Array.isArray(b.p)) toHelper(`ma ${Math.max(0, Math.min(16000, Math.round(+b.p[0] || 0)))} ${Math.max(0, Math.min(16000, Math.round(+b.p[1] || 0)))}`);   // to a spot on the main screen, for touch mode
-        if (/^[lrm]$/.test(b.b || '') && /^[duc]$/.test(b.a || '')) toHelper(`b ${b.b} ${b.a}`);
+        if (/^[lrm]$/.test(b.b || '') && /^[duc]{1,3}$/.test(b.a || '')) for (const a of b.a) { toHelper(`b ${b.b} ${a}`); if (a !== 'c') pressed[b.b] = a === 'd'; }
+        // a phone that drops off mid-drag must not leave the button held down: while it is, the phone checks in every second
+        clearTimeout(letGo);
+        if (Object.values(pressed).some(Boolean)) letGo = setTimeout(() => { for (const k in pressed) if (pressed[k]) { pressed[k] = false; toHelper(`b ${k} u`); } }, 5000);
         if (Array.isArray(b.w)) toHelper(`wh ${n(b.w[0])} ${n(b.w[1])}`);
         return json(res, 200, { ok: true });
       }
