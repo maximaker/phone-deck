@@ -606,6 +606,9 @@ function render() {
   const where = page.id + '/' + path.join('.');
   if (where !== screenOf) { screenOf = where; screen = 0; }
   screenCount = screens.length;
+  // rows nothing uses are given to the others, so the buttons get bigger (while editing, the whole grid shows)
+  gridRows = editing ? rows : Math.max(1, ...screens.flat().map(it => it.r + it.h));
+  grid.style.setProperty('--rows', gridRows);
   screen = Math.min(screen, screenCount - 1);
 
   const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); el.style.setProperty('--i', it.r + it.c); return el; };
@@ -865,25 +868,25 @@ function statusText(b) {
   if (b.source === 'timer') {
     const mins = Number(b.minutes) || 5;
     const end = timers[b.label];
-    if (!end) return { big: `${mins}:00`, small: 'Tap to start' };
+    if (!end) return { big: `${mins}:00`, small: 'Start', pct: 0 };
     const left = Math.max(0, Math.round((end - Date.now()) / 1000));
-    if (!left) return { big: '0:00', small: 'Done · tap to reset', done: true };
-    return { big: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, small: 'Tap to stop' };
+    if (!left) return { big: '0:00', small: 'Done', done: true, pct: 100 };
+    return { big: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, small: 'Stop', run: true, pct: left / (mins * 60) * 100 };
   }
   if (b.source === 'pomodoro') return pomoText(b);
   if (b.source === 'awake') {
     const a = live.awake;
-    if (!a) return { big: 'Off', small: b.minutes ? `Keep awake · ${mins2(b.minutes)}` : 'Keep awake' };
+    if (!a) return { big: 'Off', small: 'Keep awake' };
     return { big: a.end ? mins2(Math.max(1, Math.ceil((a.end - Date.now()) / 60000))) : 'Awake', small: a.end ? 'Awake for' : 'Until you tap', on: true };
   }
   if (b.source === 'stats') {
     const s = stats;
     if (!s) return { big: '…', small: 'PC stats', idle: true };
-    if (b.show === 'mem') return { big: s.mem + '%', small: `${gb(s.memUsed)} of ${gb(s.memAll)} GB`, hot: s.mem >= 90 };
+    if (b.show === 'mem') return { big: s.mem + '%', small: 'Memory', hot: s.mem >= 90, pct: s.mem };
     if (b.show === 'net') return { big: '↓ ' + rate(s.down), small: '↑ ' + rate(s.up) };
-    if (b.show === 'batt') return s.batt < 0 ? { big: 'None', small: 'No battery', idle: true } : { big: s.batt + '%', small: s.ac ? 'Plugged in' : 'On battery', hot: s.batt <= 15 && !s.ac };
-    if (b.show === 'cpu') return { big: s.cpu + '%', small: 'Processor', hot: s.cpu >= 90 };
-    return { rows: [['CPU', s.cpu + '%', s.cpu, s.cpu >= 90], ['Mem', s.mem + '%', s.mem, s.mem >= 90], ['Net', '↓' + rate(s.down)], ...(s.batt < 0 ? [] : [['Batt', s.batt + '%', s.batt, s.batt <= 15 && !s.ac]])] };
+    if (b.show === 'batt') return s.batt < 0 ? { big: 'None', small: 'No battery', idle: true } : { big: s.batt + '%', small: s.ac ? 'Plugged in' : 'Battery', hot: s.batt <= 15 && !s.ac, pct: s.batt };
+    if (b.show === 'cpu') return { big: s.cpu + '%', small: 'Processor', hot: s.cpu >= 90, pct: s.cpu };
+    return { rows: [['CPU', s.cpu + '%', s.cpu, s.cpu >= 90], ['Mem', s.mem + '%', s.mem, s.mem >= 90], ['Net', rate(s.down)], ...(s.batt < 0 ? [] : [['Batt', s.batt + '%', s.batt, s.batt <= 15 && !s.ac]])] };
   }
   if (b.source === 'nowplaying') {
     const np = st.np || {};
@@ -919,17 +922,17 @@ function pomoAt(p) {
   let t = Math.max(0, Math.round(((p.paused || Date.now()) - p.start) / 1000));
   for (let i = 0; i < 8; i++) {
     const work = i % 2 === 0, len = 60 * (work ? p.work : i === 7 ? p.rest * 3 : p.rest);
-    if (t < len) return { i, work, round: (i >> 1) + 1, left: len - t };
+    if (t < len) return { i, work, round: (i >> 1) + 1, left: len - t, len };
     t -= len;
   }
   return { i: 8, done: true };
 }
 function pomoText(b) {
   const p = pomos[b.label];
-  if (!p) return { big: clock2((Number(b.minutes) || 25) * 60), small: 'Tap to focus' };
+  if (!p) return { big: clock2((Number(b.minutes) || 25) * 60), small: 'Start focus', pct: 0 };
   const a = pomoAt(p);
-  if (a.done) return { big: 'Done', small: '4 rounds · tap to reset', done: true };
-  return { big: clock2(a.left), small: p.paused ? 'Paused' : a.work ? `Focus ${a.round} of 4` : a.i === 7 ? 'Long break' : 'Break', rest: !a.work, idle: !!p.paused };
+  if (a.done) return { big: 'Done', small: '4 rounds', done: true, pct: 100 };
+  return { big: clock2(a.left), run: true, pct: a.left / a.len * 100, small: p.paused ? 'Paused' : a.work ? `Focus ${a.round} of 4` : a.i === 7 ? 'Long break' : 'Break', rest: !a.work, idle: !!p.paused };
 }
 function pressPomo(b) {
   const p = pomos[b.label];
@@ -954,7 +957,7 @@ function statusTile(b) {
   const t = document.createElement('button');
   t.className = 'tile live ' + (b.color || 'slate') + ' src-' + b.source;
   t.dataset.src = b.source;
-  t.innerHTML = '<span class="ic"></span><span class="lv"><b></b><small></small></span>';
+  t.innerHTML = '<span class="ic"></span><span class="lv"><span class="ring"><b></b></span><small></small></span>';
   setIcon(t.querySelector('.ic'), b.icon, { clock: 'clock', timer: 'timer', pomodoro: 'brain', nowplaying: 'music', mic: 'mic', awake: 'coffee', stats: { mem: 'memory-stick', net: 'arrow-down-up', batt: 'battery-medium' }[b.show] || 'cpu' }[b.source] || 'circle');
   if (b.source === 'stats' && (!b.show || b.show === 'all')) t.classList.add('multi');
   if (b.id === 'call-mic') t.classList.add('callmic');
@@ -971,15 +974,19 @@ function paintStatus(t) {
     for (const [name, text, pct, hot] of v.rows) {
       const row = document.createElement('span'); row.className = 'st' + (hot ? ' hot' : '');
       row.append(Object.assign(document.createElement('i'), { textContent: name }), Object.assign(document.createElement('em'), { textContent: text }));
-      if (pct !== undefined) { const bar = document.createElement('u'); bar.style.setProperty('--p', pct + '%'); row.append(bar); }
+      if (pct !== undefined) { const bar = document.createElement('u'); bar.style.setProperty('--p', pct); row.append(bar); }
       lv.append(row);
     }
     t.classList.remove('idle');
     return;
   }
-  if (!t.querySelector('.lv b')) t.querySelector('.lv').innerHTML = '<b></b><small></small>';
+  if (!t.querySelector('.lv b')) t.querySelector('.lv').innerHTML = '<span class="ring"><b></b></span><small></small>';
   t.querySelector('b').textContent = v.big;
   t.querySelector('small').textContent = v.small;
+  t.classList.toggle('ringed', v.pct !== undefined);
+  if (v.pct !== undefined) t.style.setProperty('--p', v.pct.toFixed(1));
+  t.classList.toggle('run', !!v.run);
+  if (t._b.source === 'nowplaying') paintCover(t);
   t.classList.toggle('idle', !!v.idle);
   t.classList.toggle('done', !!v.done);
   t.classList.toggle('on', !!v.on);
@@ -1623,6 +1630,29 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && se
 // ---------- now playing: a full card on the music page ----------
 const npNow = np => Math.min(np.len || 0, (np.pos || 0) + (np.playing && np.at ? (Date.now() - np.at) / 1000 : 0));
 let npArtKey = '';
+// the cover of what's playing, fetched once per track; '' when there is none
+let cover = { key: '', url: Promise.resolve('') };
+function coverUrl() {
+  const np = (live.status && live.status.np) || {}, key = np.title && np.art ? np.art + '' : '';
+  if (key !== cover.key) {
+    cover.url.then(u => { if (u) setTimeout(() => URL.revokeObjectURL(u), 5000); });
+    cover = { key, url: !key ? Promise.resolve('') : fetch('/api/np/art?v=' + key, { headers: { 'x-token': token } })
+      .then(r => r.ok ? r.blob() : null).then(b => b ? URL.createObjectURL(b) : '').catch(() => '') };
+  }
+  return cover;
+}
+function paintCover(t) {
+  const c = coverUrl();
+  if (t._cover === c.key) return;
+  t._cover = c.key;
+  c.url.then(u => {
+    if (t._cover !== c.key) return;
+    let im = t.querySelector('.cov');
+    if (!u) { if (im) im.remove(); t.classList.remove('hascover'); return; }
+    if (!im) { im = new Image(); im.className = 'cov'; im.alt = ''; t.prepend(im); }
+    im.src = u; t.classList.add('hascover');
+  });
+}
 function renderNp() {
   const np = (live.status && live.status.np) || {};
   const page = currentPage();
@@ -1633,16 +1663,11 @@ function renderNp() {
   $('#npArtist').textContent = np.artist || '';
   $('#np').classList.toggle('paused', !np.playing);
   $('#npCtl .big .ic').style.setProperty('--i', `url(/icons/${np.playing ? 'pause' : 'play'}.svg)`);
-  const key = np.art ? np.art + '' : '';
-  if (key !== npArtKey) {
-    npArtKey = key;
+  const c = coverUrl();
+  if (c.key !== npArtKey) {
+    npArtKey = c.key;
     const box = $('#npArt'); box.innerHTML = '';
-    if (key) {
-      fetch('/api/np/art?v=' + key, { headers: { 'x-token': token } }).then(r => r.ok ? r.blob() : null).then(b => {
-        if (!b || npArtKey !== key) return;
-        const im = new Image(); im.alt = ''; im.src = URL.createObjectURL(b); box.append(im);
-      }).catch(() => {});
-    }
+    c.url.then(u => { if (!u || npArtKey !== c.key) return; const im = new Image(); im.alt = ''; im.src = u; box.append(im); });
   }
   npBar();
 }
@@ -1850,23 +1875,22 @@ document.addEventListener('pointerdown', e => {
 }, true);
 wake();
 
-// Rows fill the screen but never get taller than a button is wide (square, like Stream Deck keys);
-// spare height is split above and below the grid.
+// Buttons grow into the room there is, up to 1.4 times as tall as they are wide (or as wide as they are tall, sideways).
+let gridRows = 1;
 function fitGrid() {
   const g = $('#grid'), cs = getComputedStyle(g);
   const w = g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const h = g.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   if (w <= 0 || h <= 0) return;
-  const { cols, rows } = dims(), GAP = 14, MAX_GAP = 28;
-  // Buttons are as wide as the screen allows and never taller than wide.
+  const { cols } = dims(), rows = gridRows, GAP = 10, MAX_GAP = 20, STRETCH = 1.4;
   const colW = (w - (cols - 1) * GAP) / cols;
-  const rowH = Math.max(44, Math.min((h - (rows - 1) * GAP) / rows, colW));
-  // Spare height first spaces the rows apart (up to 28px); anything left stays above the grid.
+  const rowH = Math.max(44, Math.min((h - (rows - 1) * GAP) / rows, colW * STRETCH));
+  // Spare height first spaces the rows apart (up to 20px); anything left stays above the grid.
   const rowGap = rows > 1 ? Math.max(GAP, Math.min(MAX_GAP, (h - rows * rowH) / (rows - 1))) : GAP;
   g.style.setProperty('--rgap', rowGap + 'px');
   g.style.setProperty('--rowh', rowH + 'px');
-  // landscape: rows are the short side, so columns shrink to match and the grid sits in the middle
-  g.style.setProperty('--colw', Math.min(colW, Math.max(rowH, 44)) + 'px');
+  // sideways, rows are the short side: columns stay in proportion and the grid sits in the middle
+  g.style.setProperty('--colw', Math.min(colW, Math.max(rowH * STRETCH, 44)) + 'px');
 }
 new ResizeObserver(fitGrid).observe($('#grid'));
 
