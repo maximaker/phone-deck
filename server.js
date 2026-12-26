@@ -411,18 +411,44 @@ async function screenShot(w, cw, ch) {
 }
 const NOT_APPS = new Set(['', 'explorer', 'applicationframehost', 'shellexperiencehost', 'startmenuexperiencehost',
   'searchhost', 'searchapp', 'lockapp', 'idle', 'textinputhost', 'shellhost', 'loginwindow', 'dock', 'systemuiserver',
-  'credentialuibroker', 'consent', 'pickerhost', 'lockscreencontent', 'useroobebroker', 'securityhealthhost', 'openwith', 'rundll32', 'taskmgr', 'dllhost', 'werfault']);
+  'credentialuibroker', 'consent', 'pickerhost', 'lockscreencontent', 'useroobebroker', 'securityhealthhost', 'openwith', 'rundll32', 'taskmgr', 'dllhost', 'werfault', 'screenclippinghost', 'snippingtool']);
 const APP_NAME = /^[\w .+-]{1,60}$/;
 const today = () => new Date().toISOString().slice(0, 10);
-function appInfo(name) {
-  return new Promise(ok => {
-    xiWaiters.push(ok); toHelper('x ' + Buffer.from(name, 'utf8').toString('base64'));
+// file, proper name and icon of apps. On Windows a script of its own does it, so keys never wait for it.
+function appInfos(list) {
+  if (MAC) return Promise.all(list.map(a => new Promise(ok => {
+    xiWaiters.push(ok); toHelper('x ' + Buffer.from(a.name, 'utf8').toString('base64'));
     setTimeout(() => { const i = xiWaiters.indexOf(ok); if (i >= 0) { xiWaiters.splice(i, 1); ok({}); } }, 8000);
+  }))).then(r => Object.fromEntries(list.map((a, i) => [a.name, r[i]])));
+  return new Promise(ok => {
+    const p = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'app-info.ps1')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    let out = ''; const t = setTimeout(() => p.kill(), 60000);
+    p.stdout.on('data', d => { out += d; }); p.on('error', () => ok({}));
+    p.on('close', () => { clearTimeout(t); try { ok(JSON.parse(out)); } catch { ok({}); } });
+    p.stdin.on('error', () => {}); p.stdin.end(JSON.stringify(list));
   });
 }
+const appInfo = async name => (await appInfos([{ name, path: (usage[name] || {}).path }]))[name] || {};
+// store apps move with every update and icons change: look again at each start, and twice a day
+async function refreshApps() {
+  const list = Object.entries(usage).filter(([n, u]) => u.path && !u.hidden && isApp(n)).map(([name, u]) => ({ name, path: u.path }));
+  if (!list.length) return;
+  const got = await appInfos(list);
+  for (const { name } of list) {
+    const u = usage[name], i = got[name];
+    if (!u || !i) continue;
+    for (const k of ['path', 'icon', 'aumid']) if (i[k]) u[k] = i[k];
+    if (i.desc) u.desc = String(i.desc).slice(0, 60);
+    if (i.path) delete u.gone; else u.gone = true;   // uninstalled, or a one-time installer
+    usageDirty = true;
+  }
+}
+if (!MAC) { setTimeout(refreshApps, 6000); setInterval(refreshApps, 12 * 3600 * 1000); }
+// things that run by themselves and are never opened by hand
+const isApp = n => !NOT_APPS.has(n.toLowerCase()) && !/(notifier|updater?|crashhandler|installer|setup|uninstall)$/i.test(n);
 setInterval(async () => {
   const name = fgApp;
-  if (!APP_NAME.test(name) || NOT_APPS.has(name.toLowerCase())) return;
+  if (!APP_NAME.test(name) || !isApp(name)) return;
   const u = usage[name] || (usage[name] = { days: {} });
   const d = today(); u.days[d] = (u.days[d] || 0) + 5; u.last = Date.now(); usageDirty = true;
   if (!u.asked) {
@@ -431,6 +457,7 @@ setInterval(async () => {
     if (info.path) u.path = info.path;
     if (info.desc) u.desc = String(info.desc).slice(0, 60);
     if (info.icon) u.icon = info.icon;
+    if (info.aumid) u.aumid = info.aumid;
   }
 }, 5000);
 // first day on a Mac: Home starts with the apps that are open now; real use then sorts them
@@ -459,10 +486,13 @@ setInterval(() => {
 function homeApps() {
   const cut = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   // pinned apps first, in their order, whether used lately or not; then the rest by use
-  return Object.entries(usage)
-    .filter(([n, u]) => !u.hidden && !NOT_APPS.has(n.toLowerCase()))
-    .map(([app, u]) => {
-      const secs = Object.entries(u.days || {}).reduce((n, [k, v]) => n + (k >= cut ? v : 0), 0);
+  const time = u => Object.entries(u.days || {}).reduce((n, [k, v]) => n + (k >= cut ? v : 0), 0);
+  const all = Object.entries(usage).filter(([n, u]) => !u.hidden && (u.pin || (isApp(n) && !u.gone)));
+  // one program can show up under two spellings (RustDesk, rustdesk): keep the one we know more about, with the time of both
+  const one = new Map();
+  for (const e of all) { const k = e[0].toLowerCase(), o = one.get(k); one.set(k, !o ? [...e, time(e[1])] : [...(e[1].icon && !o[1].icon ? e : o.slice(0, 2)), o[2] + time(e[1])]); }
+  return [...one.values()]
+    .map(([app, u, secs]) => {
       const page = config.pages.find(p => (p.apps || []).some(x => x.toLowerCase() === app.toLowerCase()));
       return { app, secs, pin: u.pin || 0, name: u.name || (page && page.name) || u.desc || app, page: page ? page.id : null,
         icon: u.icon ? 'data:image/png;base64,' + u.icon : null };

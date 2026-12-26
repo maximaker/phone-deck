@@ -455,7 +455,7 @@ const HOME = '__home';
 let homeApps = null, homeTools = [], homeAt = 0;
 // Some programs report a file name, a version or nothing: make it something to read
 function appLabel(a) {
-  let n = ((a.name || '').trim() || a.app).replace(/\.(root|exe|app)$/i, '').replace(/\s+v?\d+(\.\d+)+$/, '');
+  let n = ((a.name || '').trim() || a.app).replace(/\.(root|exe|app)$/i, '').replace(/\s+v?\d+(\.\d+)+$/, '').replace(/(\S\s+\S.*)\s+Host$/, '$1');
   if (!/\s/.test(n)) { n = n.replace(/\./g, ' '); if (n.length > 12) n = n.replace(/([a-z])([A-Z])/g, '$1 $2'); }
   return n[0].toUpperCase() + n.slice(1);
 }
@@ -848,9 +848,9 @@ function dialTile(b, list, i) {
   const t = document.createElement('div');
   t.className = 'tile wide dial ' + (b.color || 'slate');
   t.dataset.i = i;
-  t.innerHTML = '<span class="dl-arrow"><span class="ic lu"></span></span><div class="dl-mid"><div class="dl-ticks"></div><div class="dl-label"><span class="ic"></span><span class="lb"></span></div></div><span class="dl-arrow"><span class="ic lu"></span></span>';
+  t.innerHTML = '<span class="dl-ic"><span class="ic"></span></span><div class="sl-main"><div class="sl-top"><span class="lb"></span><span class="dl-arrows"><span class="dl-arrow"><span class="ic lu"></span></span><span class="dl-arrow"><span class="ic lu"></span></span></span></div><div class="dl-rule"><div class="dl-ticks"></div></div></div>';
   t.querySelectorAll('.dl-arrow .ic').forEach((a, k) => setIcon(a, k ? 'chevron-right' : 'chevron-left'));
-  setIcon(t.querySelector('.dl-label .ic'), b.icon, 'move-horizontal');
+  setIcon(t.querySelector('.dl-ic .ic'), b.icon, 'move-horizontal');
   t.querySelector('.lb').textContent = b.label;
   t.setAttribute('role', 'group');
   t.setAttribute('aria-label', `${b.label}: drag or tap left and right`);
@@ -875,19 +875,21 @@ function dialTile(b, list, i) {
   t.addEventListener('pointermove', e => {
     if (sx === undefined) return;
     const d = e.clientX - lastX; lastX = e.clientX;
-    if (Math.abs(e.clientX - sx) > 6) { moved = true; clearTimeout(longTimer); }
+    if (Math.abs(e.clientX - sx) > 6) { moved = true; clearTimeout(longTimer); t.classList.add('turning'); }
     acc += d; offset += d;
-    ticks.style.backgroundPositionX = offset + 'px';
+    ticks.style.setProperty('--o', offset + 'px');
     while (acc >= NOTCH) { acc -= NOTCH; step(1); }
     while (acc <= -NOTCH) { acc += NOTCH; step(-1); }
   });
   const end = cancelled => {
     if (sx === undefined) return;
     clearTimeout(longTimer);
-    t.classList.remove('active');
+    t.classList.remove('active', 'turning');
     if (!moved && !cancelled) {
       const r = t.getBoundingClientRect();
-      step(sx - r.left > r.width / 2 ? 1 : -1);
+      const dir = sx - r.left > r.width / 2 ? 1 : -1;
+      offset += dir * NOTCH; ticks.style.setProperty('--o', offset + 'px');   // the ruler takes the step too
+      step(dir);
     }
     sx = undefined;
   };
