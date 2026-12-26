@@ -679,7 +679,7 @@ body.console #coach, body.console #tip { display: none; }
 .tile.live .st u { grid-column: 1 / -1; height: 4px; margin-top: 1px; border-radius: 2px; background: linear-gradient(to right, var(--rc, var(--lit)) calc(var(--p) * 1%), var(--unlit) 0); }
 .tile.live .st.hot { --rc: var(--warn); --hd: var(--warn); }
 .tile.live .st.hot em { color: #ffaaa1; }
-@container (min-width: 180px) and (min-height: 200px) {
+@container (min-width: 146px) and (min-height: 180px) {
   .tile.live.multi .lv { grid-template-columns: 1fr 1fr; gap: 5cqh 4cqw; padding: 0; }
   .tile.live .st { --d: min(38cqw, 34cqh); --w: max(7px, calc(var(--d) * .09)); --band: radial-gradient(closest-side, transparent calc(100% - var(--w) - .5px), #000 calc(100% - var(--w))); grid-template-columns: 1fr; grid-template-rows: var(--d) auto; place-items: center; gap: 4px; }
   .tile.live .st u, .tile.live .st em { grid-area: 1 / 1; margin: 0; }
@@ -703,7 +703,7 @@ body.console #coach, body.console #tip { display: none; }
 .tile.live.net > .trace { position: absolute; left: 14px; bottom: clamp(8px, 11cqh, 18px); width: calc(100% - 28px); height: 30%; }
 @container (max-height: 88px) { .tile.live.net > .trace { display: none; } .tile.live.net .lv { margin: auto 0; } }
 .tile.live .st .trace { display: none; }
-@container (min-width: 180px) and (min-height: 200px) {
+@container (min-width: 146px) and (min-height: 180px) {
   .tile.live .st .trace { display: block; grid-area: 1 / 1; align-self: end; width: calc(var(--d) * 1.1); height: calc(var(--d) * .46); }
   .tile.live .st:has(.trace) em { align-self: start; margin-top: calc(var(--d) * .14); font-size: calc(var(--d) * .22); }
 }
@@ -1107,3 +1107,6 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 #szGrip { transition: opacity .15s; } #szBox.moving #szGrip { opacity: 0; }
 /* the dot sits at the corner with room to pull */
 #szGrip.l { right: auto; left: -22px; } #szGrip.t { bottom: auto; top: -22px; }
+/* the trend needs room for its line */
+.tile.live .st.trend { display: none; }
+@container (min-width: 146px) and (min-height: 180px) { .tile.live .st.trend { display: grid; } .tile.live .st i { font-size: 14px; } }

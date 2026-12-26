@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=69">
+<link rel="stylesheet" href="/style.css?v=70">
 </head>
 <body>
 <section id="pair" hidden>
@@ -123,6 +123,7 @@
           <option value="timer">Countdown timer</option>
           <option value="pomodoro">Pomodoro (focus and breaks)</option>
           <option value="stats">PC stats (tap: open Task Manager)</option>
+          <option value="temp">Temperatures</option>
           <option value="awake">Keep the PC awake (tap: on/off)</option>
           <option value="nowplaying">What's playing (tap: play/pause)</option>
           <option value="mic">Microphone (tap: mute)</option>
@@ -132,6 +133,9 @@
       <label id="restRow" hidden>Break, minutes <input id="edRest" type="number" min="1" max="60" inputmode="numeric" value="5"></label>
       <label id="awakeRow" hidden>For how long
         <select id="edAwake"><option value="0">Until I turn it off</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option><option value="480">8 hours</option></select>
+      </label>
+      <label id="heatRow" hidden>Shows
+        <select id="edHeat"><option value="all">Everything</option><option value="cpu">Processor</option><option value="gpu">Graphics</option><option value="ssd">SSD</option><option value="pc">The hottest part</option></select>
       </label>
       <label id="showRow" hidden>Shows
         <select id="edShow"><option value="all">Everything</option><option value="cpu">Processor</option><option value="mem">Memory</option><option value="net">Network speed</option><option value="batt">Battery</option></select>
@@ -269,6 +273,6 @@
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=85"></script>
+<script src="/app.js?v=86"></script>
 </body>
 </html>

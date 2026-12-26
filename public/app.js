@@ -1098,6 +1098,18 @@ function statusText(b) {
     if (!a) return { big: 'Off', small: 'Keep awake', name: 'Keep awake' };
     return { big: a.end ? mins2(Math.max(1, Math.ceil((a.end - Date.now()) / 60000))) : 'Awake', small: a.end ? 'Awake for' : 'Until you tap', name: a.end ? mins2(Math.max(1, Math.ceil((a.end - Date.now()) / 60000))) + ' left' : 'Awake', on: true };
   }
+  if (b.source === 'temp') {
+    if (!heat) return { big: '…', small: 'Temperature', idle: true };
+    const all = HEAT.filter(k => heat[k.id]);
+    if (!all.length) return { big: '–', small: 'No sensor', idle: true };
+    // without its own sensor, a part shows the PC's overall temperature, and says so
+    const top = all.reduce((a, k) => heat[k.id] > heat[a.id] ? k : a);
+    const one = (b.show === 'pc' && top) || all.find(k => k.id === b.show) || (b.show && all.find(k => k.id === 'pc')) || (all.length === 1 && all[0]);
+    if (one) return { big: heat[one.id] + '°', small: one.name, hot: heat[one.id] >= one.hot, pct: heatPct(heat[one.id]) };
+    if (b.show) return { big: '–', small: 'No sensor', idle: true };
+    const t = heatTrace[all[0].id] || [];
+    return { rows: [...all.map(k => [k.short, heat[k.id] + '°', heatPct(heat[k.id]), heat[k.id] >= k.hot]), ['Trend', t.length > 1 ? `${Math.min(...t)}–${Math.max(...t)}°` : '', undefined, false, t]] };
+  }
   if (b.source === 'stats') {
     const s = stats;
     if (!s) return { big: '…', small: 'PC stats', idle: true };
@@ -1123,13 +1135,32 @@ const mins2 = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) :
 const gb = n => (n / 2 ** 30).toFixed(n >= 100 * 2 ** 30 ? 0 : 1);
 const rate = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + ' MB/s' : Math.round(n / 1e3) + ' KB/s';
 
+// Temperatures: like the stats, read only while they are on screen. A gauge runs from 30 to 100 degrees.
+const HEAT = [{ id: 'cpu', name: 'Processor', short: 'CPU', hot: 90 }, { id: 'gpu', name: 'Graphics', short: 'GPU', hot: 88 }, { id: 'ssd', name: 'SSD', short: 'SSD', hot: 70 }, { id: 'pc', name: 'PC', short: 'PC', hot: 90 }];
+const heatPct = t => Math.max(2, Math.min(100, (t - 30) / 70 * 100));
+let heat = null, heatBusy = false;
+const heatTrace = {};   // the last 40 readings of each: about three minutes
+async function readHeat() {
+  if (heatBusy || document.hidden || !token || conn.online === false || !document.querySelector('.tile.live[data-src=temp]')) return;
+  heatBusy = true;
+  try {
+    heat = await api('/api/temps');
+    for (const k of HEAT) if (heat[k.id]) { const t = heatTrace[k.id] = heatTrace[k.id] || []; t.push(heat[k.id]); if (t.length > 40) t.shift(); }
+    document.querySelectorAll('.tile.live[data-src=temp]').forEach(paintStatus);
+  } catch {} finally { heatBusy = false; }
+}
+setInterval(readHeat, 4000);
+
 // PC stats: asked for only while a tile with them is on screen
 let stats = null, statsBusy = false;
 // the last 80 seconds of downloads, as a line; the scale is a square root, so quiet traffic still shows
 const netTrace = Array(40).fill(0);
-function traceSvg() {
-  const top = Math.sqrt(Math.max(1e5, ...netTrace)), n = 40;
-  const pts = netTrace.map((v, i) => `${((n - netTrace.length + i) / (n - 1) * 100).toFixed(1)} ${(38 - Math.sqrt(v) / top * 34).toFixed(1)}`);
+const netLine = () => { const top = Math.sqrt(Math.max(1e5, ...netTrace)); return netTrace.map(v => Math.sqrt(v) / top); };
+// temperatures fill the height with at least 12 degrees, so a steady one stays a calm line
+const heatLine = t => { const lo = Math.min(...t), hi = Math.max(...t), span = Math.max(12, hi - lo), from = (lo + hi - span) / 2; return t.map(v => (v - from) / span); };
+function traceSvg(vals = netLine()) {   // values from 0 to 1, newest last
+  const n = 40, pts = vals.map((v, i) => `${((n - vals.length + i) / (n - 1) * 100).toFixed(1)} ${(38 - v * 34).toFixed(1)}`);
+  if (pts.length === 1) pts.push(pts[0]);
 
   const line = 'M' + pts.join('L');
   return `<svg class="trace" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="fill" d="${line}L100 40L${pts[0].split(' ')[0]} 40Z"/><path class="line" d="${line}"/></svg>`;
@@ -1184,7 +1215,7 @@ setInterval(() => {
 // Large numbers are drawn as dots, 5 by 7 per digit. The dots stay; only the ones that differ switch, so digits turn into each other.
 const DOTS = { 0: '01110 10001 10001 10001 10001 10001 01110', 1: '00100 01100 00100 00100 00100 00100 01110', 2: '01110 10001 00001 00110 01000 10000 11111', 3: '11110 00001 00001 01110 00001 00001 11110',
   4: '00010 00110 01010 10010 11111 00010 00010', 5: '11111 10000 11110 00001 00001 10001 01110', 6: '01110 10000 10000 11110 10001 10001 01110', 7: '11111 00001 00010 00100 01000 01000 01000',
-  8: '01110 10001 10001 01110 10001 10001 01110', 9: '01110 10001 10001 01111 00001 00001 01110', ':': '0 0 1 0 1 0 0', '%': '11001 11001 00010 00100 01000 10011 10011' };
+  8: '01110 10001 10001 01110 10001 10001 01110', 9: '01110 10001 10001 01111 00001 00001 01110', ':': '0 0 1 0 1 0 0', '%': '11001 11001 00010 00100 01000 10011 10011', '°': '010 101 010 000 000 000 000' };
 for (const k in DOTS) DOTS[k] = DOTS[k].split(' ');
 function dotText(box, text) {
   if (box._text === text) return;
@@ -1214,6 +1245,7 @@ function statusTile(b) {
   t.innerHTML = '<span class="ic"></span><span class="lv"><span class="ring"><b></b></span><small></small></span>';
   setIcon(t.querySelector('.ic'), b.icon, { clock: 'clock', timer: 'timer', pomodoro: 'brain', nowplaying: 'music', mic: 'mic', awake: 'coffee', stats: { mem: 'memory-stick', net: 'arrow-down-up', batt: 'battery-medium' }[b.show] || 'cpu' }[b.source] || 'circle');
   if (b.source === 'stats' && (!b.show || b.show === 'all')) t.classList.add('multi');
+  if (b.source === 'temp') setIcon(t.querySelector('.ic'), b.icon, 'thermometer');
   if (b.id === 'call-mic') t.classList.add('callmic');
   if (b.source === 'nowplaying') t.insertAdjacentHTML('afterbegin', DISC);
   t.setAttribute('aria-label', b.label);
@@ -1223,14 +1255,16 @@ function statusTile(b) {
 }
 function paintStatus(t) {
   const v = statusText(t._b);
+  if (t._b.source === 'temp') t.classList.toggle('multi', !!v.rows);
   if (v.rows) {
     const lv = t.querySelector('.lv');
     lv.innerHTML = '';
-    for (const [name, text, pct, hot] of v.rows) {
-      const row = document.createElement('span'); row.className = 'st' + (hot ? ' hot' : '') + (pct >= 100 ? ' full' : '');
+    for (const [name, text, pct, hot, line] of v.rows) {
+      const row = document.createElement('span'); row.className = 'st' + (hot ? ' hot' : '') + (pct >= 100 ? ' full' : '') + (line ? ' trend' : '');
       row.append(Object.assign(document.createElement('i'), { textContent: name }), Object.assign(document.createElement('em'), { textContent: text }));
       if (pct !== undefined) { const bar = document.createElement('u'); bar.style.setProperty('--p', pct); row.append(bar); }
       if (name === 'Net') row.insertAdjacentHTML('beforeend', traceSvg());
+      if (line && line.length) row.insertAdjacentHTML('beforeend', traceSvg(heatLine(line)));
       lv.append(row);
     }
     t.classList.remove('idle');
@@ -1284,6 +1318,10 @@ async function pressStatus(t, b) {
     if (timers[b.label]) delete timers[b.label]; else timers[b.label] = Date.now() + (Number(b.minutes) || 5) * 60000;
     localStorage.setItem('pdTimers', JSON.stringify(timers));
   } else if (b.source === 'pomodoro') pressPomo(b);
+  else if (b.source === 'temp') {
+    const all = HEAT.filter(k => heat && heat[k.id] && (heatTrace[k.id] || []).length);
+    toast(all.length ? all.map(k => `${k.name} ${heat[k.id]}°, up to ${Math.max(...heatTrace[k.id])}°`).join(' · ') : 'This PC doesn’t share its temperatures.');
+  }
   else if (b.source === 'stats') {
     toast('Open Task Manager on the PC?', () => api('/api/monitor', {}).catch(e => toast(e.message)), 'Open');
   } else if (b.source === 'awake') {
@@ -1476,6 +1514,7 @@ function showKind() {
   $('#restRow').hidden = k !== 'status' || src !== 'pomodoro';
   $('#awakeRow').hidden = k !== 'status' || src !== 'awake';
   $('#showRow').hidden = k !== 'status' || src !== 'stats';
+  $('#heatRow').hidden = k !== 'status' || src !== 'temp';
   $('#dialBox').hidden = k !== 'dial';
   $('#sizeBox').hidden = k === 'slider' || k === 'dial';
   $('#edDo').required = k === 'button' || k === 'toggle';
@@ -1501,7 +1540,7 @@ $('#edTarget').onchange = showTarget;
 $('#edSource').onchange = () => {
   showKind();
   // a sensible label and icon when they are still empty
-  const d = { clock: ['Time', 'clock'], timer: ['Timer', 'timer'], pomodoro: ['Focus', 'brain'], nowplaying: ['Now playing', 'music'], mic: ['Mic', ''], stats: ['PC stats', ''], awake: ['Keep awake', 'coffee'] }[$('#edSource').value];
+  const d = { clock: ['Time', 'clock'], timer: ['Timer', 'timer'], pomodoro: ['Focus', 'brain'], nowplaying: ['Now playing', 'music'], mic: ['Mic', ''], stats: ['PC stats', ''], temp: ['Temperatures', ''], awake: ['Keep awake', 'coffee'] }[$('#edSource').value];
   if ($('#edSource').value === 'pomodoro') $('#edMinutes').value = 25; else if ($('#edSource').value === 'timer') $('#edMinutes').value = 5;
   if (!$('#edLabel').value.trim()) $('#edLabel').value = d[0];
   if (!$('#edIcon').value.trim()) { $('#edIcon').value = d[1]; $('#edIcon').dispatchEvent(new Event('input')); }
@@ -1535,7 +1574,7 @@ function openEditor(list, index) {
   $('#edApp').value = tg.startsWith('app:') ? tg.slice(4) : '';
   $('#edLeft').value = b.left || ''; $('#edRight').value = b.right || '';
   $('#edSource').value = b.source || 'clock'; $('#edMinutes').value = b.minutes || (b.source === 'pomodoro' ? 25 : 5);
-  $('#edRest').value = b.rest || 5; $('#edAwake').value = b.source === 'awake' ? String(b.minutes || 0) : '0'; $('#edShow').value = b.show || 'all';
+  $('#edRest').value = b.rest || 5; $('#edAwake').value = b.source === 'awake' ? String(b.minutes || 0) : '0'; $('#edShow').value = b.source === 'stats' && b.show || 'all'; $('#edHeat').value = b.source === 'temp' && b.show || 'all';
   // a folder with things in it can't turn into a button
   document.querySelectorAll('input[name=kind]').forEach(r => { r.disabled = !!(b.folder && b.buttons && b.buttons.length); });
   // a size dragged by hand may not be one of the four: then none is marked, and it is kept unless one is picked
@@ -1652,6 +1691,7 @@ $('#editForm').onsubmit = async e => {
     if (b.source === 'pomodoro') { b.minutes = Math.max(1, Math.min(240, Number($('#edMinutes').value) || 25)); b.rest = Math.max(1, Math.min(60, Number($('#edRest').value) || 5)); }
     if (b.source === 'awake' && Number($('#edAwake').value)) b.minutes = Number($('#edAwake').value);
     if (b.source === 'stats' && $('#edShow').value !== 'all') b.show = $('#edShow').value;
+    if (b.source === 'temp' && $('#edHeat').value !== 'all') b.show = $('#edHeat').value;
   } else if (k === 'dial') {
     b.kind = 'dial';
     b.left = $('#edLeft').value.trim(); b.right = $('#edRight').value.trim();

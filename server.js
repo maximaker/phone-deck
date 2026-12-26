@@ -240,7 +240,7 @@ function checkButtons(list, depth = 0) {
     let e;
     if (b.folder) { e = checkButtons(b.buttons, depth + 1); if (e) return e; continue; }
     if (b.kind === 'slider') e = TARGET.test(b.target || '') ? null : 'unknown slider target';
-    else if (b.kind === 'status') e = /^(clock|timer|pomodoro|nowplaying|mic|stats|awake)$/.test(b.source || '') ? null : 'unknown status';
+    else if (b.kind === 'status') e = /^(clock|timer|pomodoro|nowplaying|mic|stats|temp|awake)$/.test(b.source || '') ? null : 'unknown status';
     else if (b.kind === 'dial') e = check(b.left || '') || check(b.right || '') || (!b.left || !b.right ? 'needs both directions' : null);
     else if (b.kind === 'toggle') e = check(b.do || '') || (b.off ? check(b.off) : null) || (!b.id ? 'missing id' : null);
     else e = check(b.do || '');
@@ -632,6 +632,34 @@ async function pcStats() {
   })().finally(() => { statsBusy = null; });
   return statsBusy;
 }
+// ---------- temperatures: read only while a phone is showing them ----------
+// The real sensors need administrator rights, so they come from a file another program keeps up to date:
+// { "time", "cpu_temp", "gpu_temp", "ssd_temp" }. Without it, Windows still gives one temperature for the whole PC.
+const SENSORS = process.env.PHONE_DECK_SENSORS || path.join(process.env.ProgramFiles || 'C:\\Program Files', 'FanMonitor', 'data', 'sensors.json');
+let zone = null, zoneProc = null, zoneIdle = null;
+const degrees = v => { const n = Number(v); return v != null && Number.isFinite(n) && n > 0 && n < 130 ? Math.round(n) : null; };
+function readZone() {   // a small process of its own while someone is looking: asking Windows takes a moment
+  clearTimeout(zoneIdle); zoneIdle = setTimeout(() => { if (zoneProc) zoneProc.kill(); }, 20000);
+  if (zoneProc) return;
+  zoneProc = spawn('powershell', ['-NoProfile', '-Command', 'while ($true) { $t = (Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue | Measure-Object HighPrecisionTemperature -Maximum).Maximum; [Console]::Out.WriteLine([int]$t); [Console]::Out.Flush(); Start-Sleep 4 }'],
+    { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  zoneProc.stdout.on('data', d => { const k = Number(String(d).trim().split(/\s+/).pop()); zone = k > 0 ? { at: Date.now(), t: degrees(k / 10 - 273.15) } : null; });
+  zoneProc.on('error', () => { zoneProc = null; }); zoneProc.on('close', () => { zoneProc = null; });
+}
+async function temps() {
+  if (MAC) return {};
+  try {
+    const f = await fs.promises.stat(SENSORS);
+    if (Date.now() - f.mtimeMs < 30000) {
+      const s = JSON.parse((await fs.promises.readFile(SENSORS, 'utf8')).replace(/^\uFEFF/, ''));
+      const out = { cpu: degrees(s.cpu_temp), gpu: degrees(s.gpu_temp), ssd: degrees(s.ssd_temp) };
+      if (out.cpu || out.gpu || out.ssd) return out;
+    }
+  } catch {}
+  readZone();
+  return zone && Date.now() - zone.at < 15000 ? { pc: zone.t } : {};
+}
+process.on('exit', () => { if (zoneProc) zoneProc.kill(); });
 function usesSource(src) {
   const walk = list => (list || []).some(b => (b.kind === 'status' && b.source === src) || (b.folder && walk(b.buttons)));
   return config.pages.some(p => walk(p.buttons));
@@ -908,6 +936,7 @@ const server = http.createServer(async (req, res) => {
         await launchApp(String(body.app || ''));
         return json(res, 200, { ok: true });
       }
+      if (p === '/api/temps') return json(res, 200, await temps());
       if (p === '/api/stats') return json(res, 200, await pcStats());
       if (p === '/api/unlock' && req.method === 'POST') { if (!MAC) await ask('ul'); return json(res, 200, { ok: true }); }
       if (p === '/api/monitor' && req.method === 'POST') { await run(PC_TOOLS.find(t => t.icon === 'activity').do); return json(res, 200, { ok: true }); }
