@@ -915,4 +915,8 @@ body.idle #dots { opacity: .5; }
 @container (min-height: 73px) and (max-height: 96px) { #grid .tile.live:not(.callmic):not(.src-nowplaying) > .ic.lu { width: 26px; height: 26px; } .tile.live.src-mic .lv b, .tile.live.src-awake .lv b { font-size: clamp(14px, 19cqw, 20px); line-height: 1.15; } }
 /* an open top bar stays solid until it closes */
 body.bar.idle header, body.bar.idle #tabs { opacity: 1; }
-.tile .rz::after { right: 11px; bottom: 11px; width: 9px; height: 9px; border-width: 0 1.5px 1.5px 0; opacity: .8; }
+.tile .rz::after { right: 7px; bottom: 7px; width: 8px; height: 8px; border-width: 0 1.5px 1.5px 0; opacity: .8; }
+/* the bar: icons centred in their buttons, no gap between its two rows */
+header .btn.icon { display: grid; place-items: center; }
+header .btn.icon[hidden] { display: none; }
+header, body:not(.bar) header { padding-bottom: 8px; }
