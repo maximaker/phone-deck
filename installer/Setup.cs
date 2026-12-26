@@ -182,7 +182,8 @@ class Setup : Window {
     title.Text = "Phone Deck";
     sub.Text = !update ? "Your phone, as buttons for this PC." : was != null && was != Installer.Version ? "Version " + was + " \u2192 " + Installer.Version : "Version " + Installer.Version + " is already here. Put it back as new?";
     go.Content = !update ? "Install" : was != Installer.Version ? "Update" : "Reinstall";
-    Loaded += (s, e) => go.Focus();
+    // the tray opens this for an update, and Windows would leave it behind whatever is in front
+    ContentRendered += (s, e) => { Topmost = true; Activate(); Topmost = false; go.Focus(); };
   }
 
   // a rounded button without the usual Windows chrome; brighter under the pointer, ringed when reached by keyboard

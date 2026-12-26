@@ -95,4 +95,5 @@ Check "updates from 1.8.0 to $ver, phone still paired" ($i.version -eq $ver -and
 Check 'leaves "Start with Windows" off' (-not (Test-Path $startup))
 Check 'leaves nothing behind' (-not (Test-Path "$app.new") -and -not (Test-Path "$app.old") -and -not (Test-Path "$app\install.ps1"))
 Stop-Process $in.Id -ErrorAction SilentlyContinue
-$q = Start-Process $setup '/quiet' -PassThru -Wait; Check 'installs quietly' ($q.ExitCode -eq 0 -and (Invoke-RestMethod "$u/api/pcinfo").version -eq $ver)
+# (not -Wait: that also waits for the app it starts, which stays)
+$q = Start-Process $setup '/quiet' -PassThru; $null = $q.Handle; $null = $q.WaitForExit(90000); Check 'installs quietly' ($q.ExitCode -eq 0 -and (Invoke-RestMethod "$u/api/pcinfo").version -eq $ver)
