@@ -706,6 +706,15 @@ function render() {
     grid.classList.remove('enter'); void grid.offsetWidth; grid.classList.add('enter'); enterAt = Date.now();
   } else if (Date.now() - enterAt > 1000) grid.classList.remove('enter');
   fitGrid();
+  // in and out of a folder: the buttons spread from (or gather around) the one that was tapped
+  if (grid.classList.contains('enter') && /^(in|out)$/.test(grid.dataset.dir) && tapAt && Date.now() - tapAt.t < 900) {
+    const g = grid.getBoundingClientRect(), k = grid.dataset.dir === 'in' ? .55 : -.12;
+    for (const el of grid.children) {
+      const dx = tapAt.x - g.left - (el.offsetLeft - grid.offsetLeft + el.offsetWidth / 2), dy = tapAt.y - g.top - (el.offsetTop - grid.offsetTop + el.offsetHeight / 2);
+      el.style.setProperty('--fx', (dx * k).toFixed(0) + 'px'); el.style.setProperty('--fy', (dy * k).toFixed(0) + 'px');
+      el.style.setProperty('--i', (Math.hypot(dx, dy) / 110).toFixed(2));
+    }
+  }
   $('#pageName').textContent = path.length ? folderNames(page, path).at(-1) : page.name;
   const dots = $('#dots');
   dots.hidden = screenCount < 2;
@@ -754,7 +763,10 @@ function sliderTile(b, list, i) {
   ic.setAttribute('aria-label', b.target === 'brightness' ? b.label : 'Mute ' + b.label);
   t.querySelector('.lb').textContent = b.label;
   range.setAttribute('aria-label', b.label);
-  const paint = v => range.style.setProperty('--p', v + '%');
+  const paint = v => { // snapped to the marks, which are 7px apart, so the bright one is always whole
+    const n = Math.floor(range.clientWidth / 7);
+    range.style.setProperty('--p', n ? Math.max(1, Math.round(v / 100 * n)) * 7 + 'px' : v + '%');
+  };
   const show = r => {
     const na = r.value < 0;
     t.classList.toggle('na', na);
@@ -980,6 +992,32 @@ setInterval(() => {
   }
 }, 1000);
 
+// Large numbers are drawn as dots, 5 by 7 per digit. The dots stay; only the ones that differ switch, so digits turn into each other.
+const DOTS = { 0: '01110 10001 10001 10001 10001 10001 01110', 1: '00100 01100 00100 00100 00100 00100 01110', 2: '01110 10001 00001 00110 01000 10000 11111', 3: '11110 00001 00001 01110 00001 00001 11110',
+  4: '00010 00110 01010 10010 11111 00010 00010', 5: '11111 10000 11110 00001 00001 10001 01110', 6: '01110 10000 10000 11110 10001 10001 01110', 7: '11111 00001 00010 00100 01000 01000 01000',
+  8: '01110 10001 10001 01110 10001 10001 01110', 9: '01110 10001 10001 01111 00001 00001 01110', ':': '0 0 1 0 1 0 0', '%': '11001 11001 00010 00100 01000 10011 10011' };
+for (const k in DOTS) DOTS[k] = DOTS[k].split(' ');
+function dotText(box, text) {
+  if (box._text === text) return;
+  box._text = text;
+  const glyphs = [...text].map(ch => DOTS[ch]), shape = text.replace(/\d/g, '0');
+  if (box._shape !== shape) {
+    box._shape = shape;
+    let x = 0, dots = '';
+    glyphs.forEach(g => { g.forEach((row, y) => { for (let i = 0; i < row.length; i++) dots += `<circle cx="${x + i + .5}" cy="${y + .5}" r=".41"/>`; }); x += g[0].length + 1; });
+    box.innerHTML = `<svg viewBox="0 0 ${x - 1} 7" aria-hidden="true">${dots}</svg>`;
+    box.style.setProperty('--cols', x - 1);
+    box._dots = [...box.querySelectorAll('circle')];
+  }
+  const on = glyphs.map(g => g.join('')).join('');
+  box._dots.forEach((d, i) => d.classList.toggle('on', on[i] === '1'));
+}
+// what's playing without a cover: rings of dots that breathe with the music
+const DISC = '<svg class="disc" viewBox="0 0 100 100" aria-hidden="true">' + [0, 1, 2, 3, 4, 5].map(i => {
+  const n = 12 + i * 7, r = 13 + i * 6.6;
+  return `<g style="--k:${i}">` + Array.from({ length: n }, (_, j) => `<circle cx="${(50 + r * Math.sin(j / n * 2 * Math.PI)).toFixed(1)}" cy="${(50 - r * Math.cos(j / n * 2 * Math.PI)).toFixed(1)}" r="1.15"/>`).join('') + '</g>';
+}).join('') + '<circle class="eye" cx="50" cy="50" r="3.2"/></svg>';
+
 function statusTile(b) {
   const t = document.createElement('button');
   t.className = 'tile live ' + (b.color || 'slate') + ' src-' + b.source;
@@ -988,6 +1026,7 @@ function statusTile(b) {
   setIcon(t.querySelector('.ic'), b.icon, { clock: 'clock', timer: 'timer', pomodoro: 'brain', nowplaying: 'music', mic: 'mic', awake: 'coffee', stats: { mem: 'memory-stick', net: 'arrow-down-up', batt: 'battery-medium' }[b.show] || 'cpu' }[b.source] || 'circle');
   if (b.source === 'stats' && (!b.show || b.show === 'all')) t.classList.add('multi');
   if (b.id === 'call-mic') t.classList.add('callmic');
+  if (b.source === 'nowplaying') t.insertAdjacentHTML('afterbegin', DISC);
   t.setAttribute('aria-label', b.label);
   t._b = b;
   paintStatus(t);
@@ -1014,15 +1053,20 @@ function paintStatus(t) {
   t.classList.toggle('ringed', v.pct !== undefined);
   if (v.pct !== undefined) t.style.setProperty('--v', v.pct.toFixed(1));
   t.classList.toggle('run', !!v.run);
+  if (t._b.source === 'clock' || v.pct !== undefined) {
+    const ok = [...v.big].every(ch => DOTS[ch]);
+    t.classList.toggle('dotted', ok);
+    if (ok) { let m = t.querySelector('.dm'); if (!m) { m = document.createElement('span'); m.className = 'dm'; t.querySelector('.ring').append(m); } dotText(m, v.big); }
+  }
   if (t._b.source === 'nowplaying') {
     paintCover(t);
     const np = (live.status && live.status.np) || {}, len = np.title && np.len;
-    t.classList.toggle('timed', !!len);
+    t.classList.toggle('timed', !!len); t.classList.toggle('playing', !!(np.title && np.playing));
     if (len) { let u = t.querySelector('.npp'); if (!u) { u = document.createElement('u'); u.className = 'npp'; t.append(u); } u.style.setProperty('--v', (npNow(np) / len * 100).toFixed(2)); }
   }
   if (t._b.source === 'clock') {
     let u = t.querySelector('.secs'); if (!u) { u = document.createElement('u'); u.className = 'secs'; t.append(u); }
-    u.style.setProperty('--v', (new Date().getSeconds() / 60 * 100).toFixed(2));
+    u.style.setProperty('--v', new Date().getSeconds() + 1);
   }
   if (t._b.source === 'stats' && t._b.show === 'net') { const old = t.querySelector('.trace'); if (old) old.remove(); t.classList.add('net'); t.insertAdjacentHTML('afterbegin', traceSvg()); }
   t.classList.toggle('idle', !!v.idle);
@@ -1101,12 +1145,16 @@ async function pressToggle(t, b) {
 }
 
 // ---------- touch: tap, long press, drag to reorder ----------
+let tapAt = null;   // where the last touch landed: buttons light up there, and folders open from there
 function bindPress(el, { onTap, onLong, drag }) {
   let sx, sy, timer, moved, long, dragging, target, mode;
   const clear = () => { clearTimeout(timer); el.classList.remove('down'); };
   el.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
     sx = e.clientX; sy = e.clientY; moved = long = dragging = false; target = null;
+    const box = el.getBoundingClientRect();
+    el.style.setProperty('--mx', sx - box.left + 'px'); el.style.setProperty('--my', sy - box.top + 'px');
+    tapAt = { x: sx, y: sy, t: Date.now() };
     el.classList.add('down');
     if (onLong) timer = setTimeout(() => { long = true; clear(); haptic(25); onLong(); }, 480);
     if (drag) el.setPointerCapture(e.pointerId);
@@ -1867,7 +1915,11 @@ function paintClock() {
   const parts = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }).formatToParts(d);
   const main = parts.filter(x => x.type !== 'dayPeriod').map(x => x.value).join('').trim();
   const ampm = parts.find(x => x.type === 'dayPeriod');
-  $('#clTime').innerHTML = ''; $('#clTime').append(main);
+  const ct = $('#clTime');
+  if (/^[\d:]+$/.test(main)) {   // the same dots as the clock button; they stay in place, so only what changes switches
+    let m = ct.querySelector('.dm'); if (!m) { ct.innerHTML = '<span class="dm"></span>'; m = ct.firstChild; }
+    dotText(m, main); ct.setAttribute('aria-label', main); ct.querySelector('small')?.remove();
+  } else { ct.innerHTML = ''; ct.append(main); }
   if (ampm) $('#clTime').append(Object.assign(document.createElement('small'), { textContent: ampm.value }));
   $('#clDate').textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
   const np = live.status && live.status.np;
