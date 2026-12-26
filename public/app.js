@@ -480,8 +480,16 @@ function homePage() {
   ] });
   if (homeApps && homeTools.length) buttons.push({ id: 'pc-tools', label: 'PC', icon: 'power', color: 'slate', folder: true, buttons: [
     { id: 'pc-stats', label: 'PC stats', kind: 'status', source: 'stats', color: 'slate' }, { id: 'pc-awake', label: 'Keep awake', kind: 'status', source: 'awake', color: 'slate' },
-    ...(homeTools.some(t => /^pc:/.test(t.do)) ? [['dark', 'Dark mode'], ['quiet', 'Do not disturb'], ['sound', 'Sound output']].map(([source, label]) => ({ id: 'pc-' + source, label, kind: 'status', source, color: 'slate' })) : [])].concat(homeTools.map((t, i) => ({ id: 'tool' + i, ...t }))) });
+    ...(homeTools.some(t => /^pc:/.test(t.do)) ? [['dark', 'Dark mode'], ['quiet', 'Do not disturb'], ['sound', 'Sound output']].map(([source, label]) => ({ id: 'pc-' + source, label, kind: 'status', source, color: 'slate' })) : [])].concat(homeTools.map(t => ({ id: 'tool:' + t.label, ...t }))) });
+  for (const f of buttons) if (f.folder) f.buttons = arranged(f.id, f.buttons);
   return { id: HOME, name: 'Home', buttons };
+}
+// The deck makes Home's folders itself, so what is yours is kept beside them: the order and the sizes, by button.
+// Buttons a later version adds go last, and ones it drops are skipped.
+function arranged(id, list) {
+  const mine = cfg && cfg.arrange && cfg.arrange[id]; if (!Array.isArray(mine)) return list;
+  const at = new Map(mine.map(([key, size], n) => [key, { n, size }])), place = b => at.has(b.id) ? at.get(b.id).n : 1e6;
+  return list.map(b => { const a = at.get(b.id); return a && a.size ? { ...b, size: a.size } : b; }).sort((a, b) => place(a) - place(b));
 }
 async function loadHome(force) {
   if (!force && homeApps && Date.now() - homeAt < 30000) return;
@@ -520,13 +528,14 @@ function followCall() {
   const c = live.call;
   if (c && c.at !== callSeen) {
     callSeen = c.at;
-    if (!settings.meet || editing || anyDialogOpen() || $('#console')) return;
+    if (!settings.meet || editing || sizing || anyDialogOpen() || $('#console')) return;
     if (pinned !== CALL) callFrom = pinned;
     pinned = CALL; path = []; enterDir = 'in';
     $('#clock').hidden = true; wake();
   } else if (!c && pinned === CALL) { pinned = callFrom; path = []; enterDir = 'out'; }
 }
 function currentPage() {
+  if (sizing && sizing.page) return sizing.page;   // Home is made afresh each time; while something moves on it, it has to stay the same
   if (pinned === CALL) { if (live.call) return callPage(); pinned = callFrom; }
   if (pinned === HOME) { loadHome(); return homePage(); }
   const id = pinned || live.page;
@@ -657,6 +666,8 @@ function render() {
   const { cols, rows } = dims();
   const items = list.map((b, i) => ({ b, i, wide: b.kind === 'slider' || b.kind === 'dial' }));
   const isHome = page.id === HOME, isFixed = isHome || page.id === CALL;   // pages the deck makes itself can't be edited
+  const inHomeFolder = isHome && path.length > 0;   // but the buttons in Home's folders can be moved and resized
+  const hold = i => (isFixed ? inHomeFolder : !editing) ? () => startSizing(list, i, tapAt, inHomeFolder ? page : null) : null;
   if (editing && !isFixed) items.push({ add: true });
   const screens = pack(items, cols, rows, path.length > 0);
   // a hole at the end of a row goes to the button before it (not while editing, where the holes are places to drop)
@@ -697,8 +708,8 @@ function render() {
       grid.append(t); continue;
     }
     if (b.fn) {
-      const t = tile(b);
-      bindPress(t, { onTap: () => { haptic(10); CLIENT[b.fn](t); } });
+      const t = tile(b); t.dataset.i = i;
+      bindPress(t, { onTap: () => { haptic(10); CLIENT[b.fn](t); }, onLong: hold(i) });
       grid.append(t); continue;
     }
     if (b.launch) {
@@ -725,7 +736,7 @@ function render() {
         if (b.kind === 'status') return pressStatus(t, b);
         press(t, b, page);
       },
-      onLong: editing || isFixed ? null : () => startSizing(list, i, tapAt),
+      onLong: hold(i),
       drag: editing && !isFixed ? { list, i } : null,
     });
     grid.append(t);
@@ -778,19 +789,24 @@ const isWide = b => b.kind === 'slider' || b.kind === 'dial';
 const slotOf = t => { const g = $('#grid'), r = g.getBoundingClientRect(); return { x: r.left + t.offsetLeft - g.offsetLeft, y: r.top + t.offsetTop - g.offsetTop, w: t.offsetWidth, h: t.offsetHeight }; };
 const tilesNow = () => [...document.querySelectorAll('#grid > .tile[data-i]')];
 // from: the finger that is still down after the hold, so one movement can hold and move
-function startSizing(list, i, from) {
+// page: for a folder on Home, the page it is on
+function startSizing(list, i, from, page) {
   if (sizing) return;
-  sizing = { list, i, before: list.slice(), was: list[i].size };
+  sizing = { list, i, before: list.slice(), was: list[i].size, page, folder: page ? listAt(page, path.slice(0, -1))[path.at(-1)].id : null };
+  $('#szEdit').textContent = page ? 'Reset' : 'Edit'; $('#szEdit').hidden = !!page && !(cfg.arrange || {})[sizing.folder];
   $('#sizer').hidden = false; $('#szGrip').hidden = $('#szNow').hidden = isWide(list[i]); document.body.classList.add('sizing');
   enterDir = 'fade'; wake(); render();
   if (from && sizing) { try { $('#sizer').setPointerCapture(from.id); grab(from.x, from.y); } catch {} }   // already lifted: nothing to follow
 }
 function stopSizing() {
   if (!sizing) return;
-  const { list, before, was, i } = sizing;
+  const { list, before, was, i, folder } = sizing;
   szEnd();
   sizing = null; $('#sizer').hidden = true; document.body.classList.remove('sizing');
-  if (list[i] && (list[i].size !== was || list.some((b, k) => b !== before[k]))) saveCfg(); else render();
+  if (list[i] && (list[i].size !== was || list.some((b, k) => b !== before[k]))) {
+    if (folder) cfg.arrange = { ...cfg.arrange, [folder]: list.map(b => b.size ? [b.id, b.size] : [b.id]) };
+    saveCfg();
+  } else render();
 }
 function placeSizer() {
   const t = $(`#grid > .tile[data-i="${sizing.i}"]`);
@@ -922,7 +938,13 @@ function szEnd() {
 $('#sizer').addEventListener('pointerup', szEnd); $('#sizer').addEventListener('pointercancel', szEnd);
 $('#sizer').addEventListener('contextmenu', e => e.preventDefault());
 $('#szDone').onclick = () => { haptic(8); stopSizing(); };
-$('#szEdit').onclick = () => { const { list, i } = sizing; stopSizing(); openEditor(list, i); };
+$('#szEdit').onclick = () => {
+  const { list, i, folder } = sizing;
+  if (!folder) { stopSizing(); openEditor(list, i); return; }
+  const old = cfg.arrange; szEnd(); sizing = null; $('#sizer').hidden = true; document.body.classList.remove('sizing');
+  cfg.arrange = { ...old }; delete cfg.arrange[folder]; haptic(8); saveCfg();
+  toast('Back to the original order', () => { cfg.arrange = old; saveCfg(); });
+};
 
 // ---------- sliders ----------
 let levelViews = [];      // { target, show } for sliders on screen
