@@ -86,7 +86,7 @@ function lanAddress() {
 }
 
 // ---------- helper: sends keys, reads levels (helper.ps1 on Windows, helper-mac.js on macOS) ----------
-let fgApp = '';
+let fgApp = '', locked = false;   // locked: the window in front has administrator rights, so Windows ignores what we send
 const MAC = process.platform === 'darwin';
 const helper = MAC
   ? spawn(process.execPath, [path.join(DIR, 'helper-mac.js')], { stdio: ['pipe', 'pipe', 'inherit'] })
@@ -102,13 +102,15 @@ helper.stdout.on('data', d => {
     if (line.startsWith('fg ')) {
       const name = line.slice(3);
       if (name && name !== fgApp) { fgApp = name; broadcast(); }
+    } else if (line.startsWith('lk ')) {
+      const v = line === 'lk 1'; if (v !== locked) { locked = v; broadcast(); }
     } else if (line.startsWith('np ')) {
       let v = {}; try { v = JSON.parse(Buffer.from(line.slice(3), 'base64').toString('utf8') || '{}'); } catch {}
       if (npWaiter) { const w = npWaiter; npWaiter = null; w(v); }
     } else if (line.startsWith('sc ')) {
       const p = line.slice(3).split(' '), b64 = p.pop(), [x, y, W, H, ax, ay, SW, SH] = p.map(Number);
       const w = scWaiters.shift(); if (w) w({ x, y, W, H, ax, ay, SW, SH, jpg: b64 ? Buffer.from(b64, 'base64') : null });
-    } else if (/^(st|ca|fw) ?/.test(line)) {
+    } else if (/^(st|ca|fw|ul) ?/.test(line)) {
       const w = askWaiters[line.slice(0, 2)].shift(); if (w) w(line.slice(3).trim());
     } else if (line.startsWith('fx ')) {
       const w = fxWaiters.shift(); if (w) w(line.slice(3).trim() === '1');
@@ -129,7 +131,7 @@ helper.stdout.on('data', d => {
 let recordWaiter = null;
 const resWaiters = [];
 // other questions: each answer starts with the same two letters as the question
-const askWaiters = { st: [], ca: [], fw: [] };
+const askWaiters = { st: [], ca: [], fw: [], ul: [] };
 function ask(line, fallback = null) {
   const list = askWaiters[line.slice(0, 2)];
   return new Promise(ok => {
@@ -485,7 +487,7 @@ const PC_TOOLS = MAC ? [
   { label: 'Sleep', icon: 'moon', color: 'purple', do: 'run:rundll32.exe powrprof.dll,SetSuspendState 0,1,0' },
   { label: 'Show desktop', icon: 'monitor', color: 'slate', do: 'win+d' },
   { label: 'Screenshot', icon: 'scissors', color: 'slate', do: 'win+shift+s' },
-  { label: 'Task Manager', icon: 'activity', color: 'slate', do: 'ctrl+shift+esc' },
+  { label: 'Task Manager', icon: 'activity', color: 'slate', do: 'ctrl+shift+esc', ask: 'Open Task Manager? Windows won\'t let the phone control the PC while it is in front.' },
   { label: 'Settings', icon: 'settings', color: 'slate', do: 'open:ms-settings:' },
   { label: 'Restart', icon: 'rotate-ccw', color: 'red', ask: 'Restart the PC now?', do: 'run:shutdown /r /t 0' },
   { label: 'Shut down', icon: 'power', color: 'red', ask: 'Shut down the PC now?', do: 'run:shutdown /s /t 0' },
@@ -505,7 +507,7 @@ async function launchApp(app) {
 }
 let status = {}; // { np: { title, artist, playing }, mic: { level, muted } }
 let note = null;   // the latest note for the phone (see /api/notify)
-function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles, status, note, call: callState(), awake: awakeState() }); }
+function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles, status, note, call: callState(), awake: awakeState(), locked: locked || undefined }); }
 
 // ---------- calls: a page of its own while a meeting app uses the microphone ----------
 const calls = require('./calls');
@@ -877,6 +879,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true });
       }
       if (p === '/api/stats') return json(res, 200, await pcStats());
+      if (p === '/api/unlock' && req.method === 'POST') { if (!MAC) await ask('ul'); return json(res, 200, { ok: true }); }
       if (p === '/api/monitor' && req.method === 'POST') { await run(PC_TOOLS.find(t => t.icon === 'activity').do); return json(res, 200, { ok: true }); }
       if (p === '/api/awake' && req.method === 'POST') { const b = await readBody(req); setAwake(!!b.on, b.minutes); return json(res, 200, { awake: awakeState() }); }
       if (p === '/api/press' && req.method === 'POST') {

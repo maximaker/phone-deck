@@ -196,6 +196,46 @@ public static class PC {
     }, IntPtr.Zero);
     return s.ToString();
   }
+  // Windows ignores keys, clicks and pointer moves from a normal program while a window with administrator
+  // rights (Task Manager, for one) is in front. 1 = that is the case now.
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr token);
+  [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int what, out int val, int len, out int got);
+  static uint lockPid; static bool lockWas; static int mine = -1;
+  static int Elevated(IntPtr process) {
+    IntPtr t; int v, n;
+    if (process == IntPtr.Zero || !OpenProcessToken(process, 8, out t)) return -1;
+    try { return GetTokenInformation(t, 20, out v, 4, out n) ? v : -1; } finally { CloseHandle(t); }
+  }
+  static bool Above(uint pid) {
+    if (mine < 0) mine = Elevated(GetCurrentProcess()) == 1 ? 1 : 0;
+    if (mine == 1) return false;
+    var p = OpenProcess(0x1000, false, pid);
+    if (p == IntPtr.Zero) return false;
+    try { return Elevated(p) == 1; } finally { CloseHandle(p); }
+  }
+  public static int Locked() {
+    uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+    if (pid == 0) return 0;
+    if (pid != lockPid) { lockWas = Above(pid); lockPid = pid; }
+    return lockWas ? 1 : 0;
+  }
+  // the nearest window behind it that can be controlled
+  public static bool Unlock() {
+    long to = 0;
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h) || IsIconic(h)) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      var t = new StringBuilder(300); GetWindowText(h, t, 300);
+      if (t.Length == 0 || t.ToString() == "Program Manager" || t.ToString() == "Windows Input Experience") return true;
+      string name; try { using (var p = Process.GetProcessById((int)pid)) name = p.ProcessName.ToLowerInvariant(); } catch { return true; }
+      if (name == "textinputhost" || name == "shellexperiencehost" || name == "startmenuexperiencehost" || name == "searchhost" || Above(pid)) return true;
+      to = h.ToInt64(); return false;
+    }, IntPtr.Zero);
+    return to != 0 && Front(to);
+  }
   public static bool Front(long handle) {
     var h = new IntPtr(handle);
     if (GetForegroundWindow() == h) return true;
@@ -460,7 +500,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       Reply $out
     }
     elseif ($line -eq 'r') { [Console]::Out.WriteLine('rec ' + [PD]::Record(8000)); [Console]::Out.Flush() }
-    elseif ($line -eq 'f') { [Console]::Out.WriteLine('fg ' + [PD]::Fg()); [Console]::Out.Flush() }
+    elseif ($line -eq 'f') { [Console]::Out.WriteLine('fg ' + [PD]::Fg()); [Console]::Out.WriteLine('lk ' + [PC]::Locked()); [Console]::Out.Flush() }
     elseif ($line.StartsWith('k ')) { [PD]::Combo([int[]]($line.Substring(2).Split(',') | ForEach-Object { [int]$_ })) }
     elseif ($line.StartsWith('w ')) { [void][PD]::Focus([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
     elseif ($line -match '^m (-?\d+) (-?\d+)$') { [PD]::Move([int]$Matches[1], [int]$Matches[2]) }
@@ -489,6 +529,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($line -eq 'st') { $o = '-1 1'; try { $o = [PC]::Stats() } finally { [Console]::Out.WriteLine("st $o"); [Console]::Out.Flush() } }
     elseif ($line -match '^aw ([01])$') { [PC]::Awake($Matches[1] -eq '1') }
     elseif ($line -match '^ca ([\w., -]+)$') { $o = ''; try { $o = [PC]::Calls($Matches[1]) } finally { [Console]::Out.WriteLine('ca ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($o))); [Console]::Out.Flush() } }
+    elseif ($line -eq 'ul') { $o = $false; try { $o = [PC]::Unlock(); if (-not $o) { (New-Object -ComObject Shell.Application).MinimizeAll(); $o = $true } } finally { [Console]::Out.WriteLine('ul ' + [int]$o); [Console]::Out.Flush() } }
     elseif ($line -match '^fw (\d+)$') { $o = $false; try { $o = [PC]::Front([long]$Matches[1]) } finally { [Console]::Out.WriteLine('fw ' + [int]$o); [Console]::Out.Flush() } }
     elseif ($line.StartsWith('x ')) { Reply-AppInfo ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
     elseif ($line.StartsWith('t ')) { [PD]::Text([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }

@@ -56,7 +56,7 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Folders** hold more buttons (and other folders). Tap to open, **Back** or the path at the top to leave. A folder can go back by itself after a button inside is pressed.
 - **Macros**: in the button editor, add steps (**Keys**, **Text**, **Open**, **Pause**, **Switch to**, **Command**, **Web call**, **OBS**), reorder or delete them, or switch to *As text* to type them.
 - **Live buttons**: pick *Live* in the button editor: time and date, a countdown (tap to start or stop; the phone vibrates at zero), what's playing (tap: play/pause), the microphone (tap: mute; red while live in a call, grey when muted), or one of these:
-  - **PC stats**: processor, memory, network and battery, together or one per button. Tap to open Task Manager. They are read only while a phone shows them.
+  - **PC stats**: processor, memory, network and battery, together or one per button. Tap to open Task Manager (it asks first). They are read only while a phone shows them.
   - **Keep awake** (tap: on/off): the PC doesn't sleep and its screen stays on, until you turn it off or for 30 minutes to 8 hours. Restarting Phone Deck turns it off.
   - **Pomodoro**: four rounds of focus and a break (25 and 5 minutes unless you change them; the last break is three times as long). Tap to start or pause; *Reset* shows after a pause. The phone buzzes when a round ends, if its screen is on.
   PC stats and Keep awake are also in the **PC** folder on Home.
@@ -114,7 +114,7 @@ Key names: letters, digits, `f1`–`f24`, `enter esc tab space backspace delete 
 ## Notes
 - Icons are [Lucide](https://lucide.dev) (ISC licence), served from node_modules/lucide-static. In a button, `"icon"` is a Lucide name (`heart`) or an emoji. The typeface is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License, in `public/fonts`).
 - Only phones on your home network (private IP addresses) are answered, unless you turn on *Use away from home*. Each phone needs the PIN once. Five wrong PINs and the PIN changes.
-- Keys can't reach apps running as administrator unless Phone Deck runs as administrator too.
+- Windows ignores Phone Deck's keys, clicks and pointer while a window running as administrator (Task Manager, for one) is in front, unless Phone Deck runs as administrator too. The phone says so and offers **Go to my last window**.
 - Port: 8777 (set `PORT` to change).
 - `/api/hello` answers without pairing (home network only) with the PC's id, name and address, so a phone can find it again.
 - **Command** steps run whatever you write, with your user's rights. Only paired phones can save buttons, but treat the PIN like a password.

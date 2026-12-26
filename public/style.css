@@ -1084,3 +1084,11 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 
 /* the page tabs scroll sideways (the floating bar's "overflow: visible" had switched that off) */
 #tabs { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; -webkit-overflow-scrolling: touch; }
+
+/* a window that blocks the phone */
+#locked .ic { flex: none; width: 26px; height: 26px; color: var(--hot); }
+#locked .ol-head { align-items: flex-start; } #locked .ol-head small { margin-top: 3px; line-height: 1.45; }
+#pad #locked { bottom: calc(96px + env(safe-area-inset-bottom)); }
+#padCursor { box-shadow: 0 0 0 2px var(--hot), 0 0 0 6px rgba(255,190,46,.28); }
+#pad .sheet .btn { border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.06); padding: 0 14px; font-size: 15px; } #pad .sheet .btn.primary { background: var(--hot); border-color: transparent; color: #191204; }
+#locked .btn { padding: 0 14px; font-size: 15px; } #locked .btn.primary { flex: 1.7; }

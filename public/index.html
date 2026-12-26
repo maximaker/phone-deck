@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=64">
+<link rel="stylesheet" href="/style.css?v=65">
 </head>
 <body>
 <section id="pair" hidden>
@@ -33,6 +33,7 @@
   </div>
 </div>
 <div id="coach" class="sheet" hidden role="status"><p id="coachStep"></p><p id="coachText"></p><div class="ol-actions"><button id="coachNext" class="btn ghost">Next</button><button id="coachSkip" class="btn ghost">Skip the tour</button></div></div>
+<div id="locked" class="sheet" hidden role="alert"><div class="ol-head"><span class="ic lu" style="--i:url(/icons/shield-alert.svg)" aria-hidden="true"></span><div><b id="lockTitle"></b><small>It runs as administrator, so Windows ignores the phone while it’s in front.</small></div></div><div class="ol-actions"><button id="lockGo" class="btn primary">Go to my last window</button><button id="lockLater" class="btn ghost">Not now</button></div></div>
 <div id="tip" class="sheet" hidden role="status"><p id="tipText"></p><div class="ol-actions"><button id="tipGo" class="btn primary">Switch</button><button id="tipClose" class="btn ghost">Not now</button></div></div>
 
 <section id="deck" hidden>
@@ -267,6 +268,6 @@
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=80"></script>
+<script src="/app.js?v=81"></script>
 </body>
 </html>

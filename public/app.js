@@ -108,6 +108,23 @@ async function start() {
   listen();
   sayHello();
 }
+// A window with administrator rights is in front: nothing the phone sends arrives. Say so, with the way out.
+let lockSkip = '';
+function showLocked() {
+  const el = $('#locked'), on = !!live.locked && lockSkip !== live.app, pad = $('#pad');
+  if (!live.locked) lockSkip = '';
+  const home = pad.open ? pad : document.body;
+  if (el.parentNode !== home) home.append(el);
+  $('#lockTitle').textContent = `${/^taskmgr$/i.test(live.app || '') ? 'Task Manager' : live.app || 'A window'} is blocking the phone`;
+  if (on && el.hidden) haptic([30, 60, 30]);
+  el.hidden = !on;
+}
+$('#lockLater').onclick = () => { lockSkip = live.app; showLocked(); };
+$('#lockGo').onclick = async () => {
+  haptic(12);
+  try { await api('/api/unlock', {}); } catch (e) { toast(e.message); }
+  setTimeout(() => { if (live.locked) toast('Windows kept it in front. Close it on the PC.'); }, 2500);
+};
 function listen() {
   if (es) es.close();
   es = new EventSource('/api/events?token=' + encodeURIComponent(token));
@@ -123,6 +140,7 @@ function listen() {
     live = JSON.parse(ev.data);
     if (live.awake) live.awake.end = live.awake.left ? Date.now() + live.awake.left * 1000 : 0;
     followCall();
+    showLocked();
     showNote(live.note);
     if (was && live.app && was !== live.app) tourSaw('switch');
     if (!editing && !anyDialogOpen()) { try { cfg = await api('/api/config'); } catch {} }
@@ -1109,7 +1127,7 @@ async function pressStatus(t, b) {
     localStorage.setItem('pdTimers', JSON.stringify(timers));
   } else if (b.source === 'pomodoro') pressPomo(b);
   else if (b.source === 'stats') {
-    try { await api('/api/monitor', {}); } catch (e) { toast(e.message); }
+    toast('Open Task Manager on the PC?', () => api('/api/monitor', {}).catch(e => toast(e.message)), 'Open');
   } else if (b.source === 'awake') {
     try {
       const r = await api('/api/awake', { on: !live.awake, minutes: b.minutes || 0 });
@@ -2034,7 +2052,7 @@ if (token) start(); else showPair();
 //   pad.pic   where the pointer really was when the picture on show was taken
 // so the picture's place is always (pic - view), and a picture that arrives mid-drag lands exactly right.
 const pad = { zoom: Number(localStorage.getItem('pdZoom')) || 1, picZoom: 1, pinch: null, trail: [], fling: 0, at: null, view: null, pic: null, size: null, sent: null, edge: false, acc: [0, 0], wheel: [0, 0], busy: false, touches: new Map(), lastTap: 0, dragging: false, k: 0, cur: null, tapAt: null };
-function openPad() { $('#pad').showModal(); haptic(8); showScreen(localStorage.getItem('pdPadScreen') === '1'); }
+function openPad() { $('#pad').showModal(); haptic(8); showLocked(); showScreen(localStorage.getItem('pdPadScreen') === '1'); }
 // Screen view: pictures of the PC's screen under the pad, fetched one after another while it's on
 let shotOn = false, shotUrl = null, shotLoop = 0;
 { const im = new Image(); im.id = 'padShot'; im.alt = ''; im.hidden = true; $('#padArea').prepend(im); } // filled once the screen view starts
@@ -2119,6 +2137,7 @@ function clampView(v) {
 // and the pointer dot carries on to the very edge, with a small bump there
 function panBy(dx, dy) {
   if (!pad.at) return;
+  if (live.locked) { lockSkip = ''; showLocked(); return; }   // the pointer won't follow, so the picture stays too
   const want = [pad.at[0] - dx / ke(), pad.at[1] - dy / ke()], got = clampPt(want);
   const hit = got[0] !== want[0] || got[1] !== want[1];
   if (hit && !pad.edge) haptic(6);
@@ -2145,7 +2164,7 @@ $('#padSel').onclick = () => {
   haptic(8); setSelect(!pad.selecting);
   if (pad.selecting) toast(shotOn ? 'Drag across the text to select it' : 'Put the pointer at the start of the text, then drag');
 };
-$('#pad').addEventListener('close', () => setSelect(false));
+$('#pad').addEventListener('close', () => { setSelect(false); showLocked(); });
 // with the phone's keyboard up, the pad and its tools move into the space above it
 if (window.visualViewport) {
   const fit = () => {
