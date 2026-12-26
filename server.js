@@ -108,6 +108,8 @@ helper.stdout.on('data', d => {
     } else if (line.startsWith('sc ')) {
       const p = line.slice(3).split(' '), b64 = p.pop(), [x, y, W, H, ax, ay, SW, SH] = p.map(Number);
       const w = scWaiters.shift(); if (w) w({ x, y, W, H, ax, ay, SW, SH, jpg: b64 ? Buffer.from(b64, 'base64') : null });
+    } else if (/^(st|ca|fw) ?/.test(line)) {
+      const w = askWaiters[line.slice(0, 2)].shift(); if (w) w(line.slice(3).trim());
     } else if (line.startsWith('fx ')) {
       const w = fxWaiters.shift(); if (w) w(line.slice(3).trim() === '1');
     } else if (line.startsWith('xi ')) {
@@ -126,6 +128,16 @@ helper.stdout.on('data', d => {
 });
 let recordWaiter = null;
 const resWaiters = [];
+// other questions: each answer starts with the same two letters as the question
+const askWaiters = { st: [], ca: [], fw: [] };
+function ask(line, fallback = null) {
+  const list = askWaiters[line.slice(0, 2)];
+  return new Promise(ok => {
+    list.push(ok); toHelper(line);
+    // a late answer still takes its own place in the line, so the next one isn't mixed up
+    setTimeout(() => ok(fallback), 4000);
+  });
+}
 function query(line) { return new Promise(ok => { resWaiters.push(ok); toHelper(line); }); }
 
 // ---------- levels (sliders) ----------
@@ -226,7 +238,7 @@ function checkButtons(list, depth = 0) {
     let e;
     if (b.folder) { e = checkButtons(b.buttons, depth + 1); if (e) return e; continue; }
     if (b.kind === 'slider') e = TARGET.test(b.target || '') ? null : 'unknown slider target';
-    else if (b.kind === 'status') e = /^(clock|timer|nowplaying|mic)$/.test(b.source || '') ? null : 'unknown status';
+    else if (b.kind === 'status') e = /^(clock|timer|pomodoro|nowplaying|mic|stats|awake)$/.test(b.source || '') ? null : 'unknown status';
     else if (b.kind === 'dial') e = check(b.left || '') || check(b.right || '') || (!b.left || !b.right ? 'needs both directions' : null);
     else if (b.kind === 'toggle') e = check(b.do || '') || (b.off ? check(b.off) : null) || (!b.id ? 'missing id' : null);
     else e = check(b.do || '');
@@ -493,7 +505,101 @@ async function launchApp(app) {
 }
 let status = {}; // { np: { title, artist, playing }, mic: { level, muted } }
 let note = null;   // the latest note for the phone (see /api/notify)
-function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles, status, note }); }
+function state() { return JSON.stringify({ app: fgApp, page: pageFor(fgApp), toggles, status, note, call: callState(), awake: awakeState() }); }
+
+// ---------- calls: a page of its own while a meeting app uses the microphone ----------
+const calls = require('./calls');
+let call = null, callGone = 0;   // { name, page, h, at }
+async function pollCall() {
+  if (MAC) return;               // not on Mac yet
+  const raw = await ask('ca ' + calls.NAMES.join(','));
+  if (raw === null) return;
+  const c = calls.detect(Buffer.from(raw, 'base64').toString('utf8'), call);
+  // apps let go of the mic for a moment when you change devices: the call ends after three empty looks
+  if (!c) { if (call && ++callGone >= 3) { call = null; broadcast(); } return; }
+  callGone = 0;
+  const same = call && call.name === c.name;
+  call = { ...c, at: same ? call.at : Date.now() };
+  if (!same) broadcast();
+}
+function libraryPages() {
+  const fix = v => String(v).replace(/\bmod\+/g, MAC ? 'cmd+' : 'ctrl+');
+  const lib = JSON.parse(fs.readFileSync(path.join(DIR, 'library.json'), 'utf8'));
+  return lib.pages.map(pg => ({ name: pg.name, apps: pg.apps, buttons: pg.buttons.map(({ mac, ...b }) => ({ ...b, do: fix(MAC && mac ? mac : b.do) })) }));
+}
+let ready = null;
+function callState() {
+  if (!call) return null;
+  // your own page for the app wins over the ready-made one
+  const key = call.page || call.name;
+  const mine = config.pages.find(p => p.name === key || (p.apps || []).some(a => a.toLowerCase() === key.toLowerCase()));
+  const pg = mine || (ready || (ready = libraryPages())).find(p => p.name === key);
+  const buttons = ((pg && pg.buttons) || []).filter(b => !b.kind && !b.folder && b.do).map(({ label, icon, color, do: d }) => ({ label, icon, color, do: d }));
+  return { name: call.name, at: call.at, buttons };
+}
+// a call's keys only make sense in its own window: bring that forward first, and send nothing if it can't be
+async function pressInCall(action) {
+  const err = check(action); if (err) throw new Error(err);
+  await pollCall();
+  if (!call) throw new Error('The call has ended');
+  if (!call.h || await ask('fw ' + call.h, '0') !== '1') throw new Error(call.via ? `Open the ${call.name} tab on the PC first` : `Couldn't bring ${call.name} to the front`);
+  await run(action);
+}
+
+// ---------- keep awake ----------
+let awake = null, awakeTimer = null, coffee = null;   // { until } (0 = until turned off)
+function awakeState() { return awake ? { left: awake.until ? Math.max(0, Math.round((awake.until - Date.now()) / 1000)) : 0 } : null; }
+function setAwake(on, minutes) {
+  clearTimeout(awakeTimer);
+  const m = Math.max(0, Math.min(1440, Math.round(Number(minutes) || 0)));
+  awake = on ? { until: m ? Date.now() + m * 60000 : 0 } : null;
+  if (MAC) { if (coffee) { coffee.kill(); coffee = null; } if (on) { coffee = spawn('caffeinate', ['-di', '-w', String(process.pid)]); coffee.on('error', () => {}); } }
+  else toHelper('aw ' + (on ? 1 : 0));
+  if (on && m) awakeTimer = setTimeout(() => setAwake(false), m * 60000);
+  broadcast();
+}
+
+// ---------- PC stats: read only while a phone is showing them ----------
+let statsWas = null, statsNow = null, statsBusy = null;
+async function statsRead() {
+  const cpus = os.cpus().map(c => c.times);
+  const s = { at: Date.now(), idle: cpus.reduce((n, t) => n + t.idle, 0), all: cpus.reduce((n, t) => n + t.user + t.nice + t.sys + t.idle + t.irq, 0), batt: -1, ac: true, net: {} };
+  let free = os.freemem();
+  if (MAC) {
+    // "free" on a Mac leaves out memory it can hand over at once
+    const vm = await sh('vm_stat', []).catch(() => ''), pg = Number((vm.match(/page size of (\d+)/) || [])[1]) || 4096;
+    const n = k => Number((vm.match(new RegExp(k + ':\\s+(\\d+)')) || [])[1]) || 0;
+    if (vm) free = Math.max(free, os.totalmem() - pg * (n('Pages active') + n('Pages wired down') + n('Pages occupied by compressor')));
+    const b = await sh('pmset', ['-g', 'batt']).catch(() => ''), pc = b.match(/(\d+)%/);
+    if (pc) { s.batt = Number(pc[1]); s.ac = /AC Power/.test(b); }
+    for (const l of (await sh('netstat', ['-ibn']).catch(() => '')).split('\n')) { const f = l.trim().split(/\s+/); if (/^<Link#/.test(f[2] || '') && !/^lo/.test(f[0]) && f.length >= 10) s.net[f[0]] = [Number(f.at(-5)), Number(f.at(-2))]; }
+  } else {
+    const [batt, ac, ...nets] = (await ask('st', '-1 1')).split(' ');
+    s.batt = Number(batt); s.ac = ac !== '0';
+    for (const n of nets) { const [id, i, o] = n.split(':'); s.net[id] = [Number(i), Number(o)]; }
+  }
+  s.mem = Math.round(100 * (1 - free / os.totalmem())); s.memUsed = os.totalmem() - free; s.memAll = os.totalmem();
+  return s;
+}
+async function pcStats() {
+  if (statsNow && Date.now() - statsNow.at < 1500) return statsNow.out;
+  if (statsBusy) return statsBusy;
+  statsBusy = (async () => {
+    if (!statsWas || Date.now() - statsWas.at > 15000) { statsWas = await statsRead(); await sleep(600); }
+    const a = statsWas, b = await statsRead(), secs = Math.max(.2, (b.at - a.at) / 1000);
+    // the busiest adapter, not the sum: a VPN or a virtual switch counts the same traffic again
+    let down = 0, up = 0;
+    for (const [id, [i, o]] of Object.entries(b.net)) if (a.net[id]) {
+      const d = Math.max(0, i - a.net[id][0]) / secs, u = Math.max(0, o - a.net[id][1]) / secs;
+      if (d + u > down + up) { down = d; up = u; }
+    }
+    statsWas = b;
+    const out = { cpu: Math.max(0, Math.min(100, Math.round(100 * (1 - (b.idle - a.idle) / Math.max(1, b.all - a.all))))), mem: b.mem, memUsed: b.memUsed, memAll: b.memAll, down: Math.round(down), up: Math.round(up), batt: b.batt, ac: b.ac };
+    statsNow = { at: Date.now(), out };
+    return out;
+  })().finally(() => { statsBusy = null; });
+  return statsBusy;
+}
 function usesSource(src) {
   const walk = list => (list || []).some(b => (b.kind === 'status' && b.source === src) || (b.folder && walk(b.buttons)));
   return config.pages.some(p => walk(p.buttons));
@@ -505,10 +611,11 @@ async function pollStatus() {
   if (!MAC || usesSource('nowplaying')) {   // always on Windows: the Now playing card and the quiet clock use it
     next.np = await new Promise(ok => { npWaiter = ok; toHelper('np'); setTimeout(() => { if (npWaiter === ok) { npWaiter = null; ok(status.np || {}); } }, 4000); });
   }
-  if (usesSource('mic')) { const r = await query('lg mic'); next.mic = { level: r.value, muted: r.muted }; }
+  if (call || usesSource('mic')) { const r = await query('lg mic'); next.mic = { level: r.value, muted: r.muted }; }
   if (JSON.stringify(next) !== JSON.stringify(status)) { status = next; broadcast(); }
 }
 setInterval(() => { pollStatus().catch(() => {}); }, 2000);
+setInterval(() => { if (clients.size) pollCall().catch(() => {}); }, 2000);
 function broadcast() { const s = 'data: ' + state() + '\n\n'; for (const res of clients) res.write(s); }
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000);
 
@@ -654,9 +761,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/library') {
       if (!isLocalhost(ip) && !authed(req, url)) return json(res, 401, { error: 'Not paired' });
-      const lib = JSON.parse(fs.readFileSync(path.join(DIR, 'library.json'), 'utf8'));
-      const fix = v => String(v).replace(/\bmod\+/g, MAC ? 'cmd+' : 'ctrl+');
-      return json(res, 200, lib.pages.map(pg => ({ name: pg.name, apps: pg.apps, buttons: pg.buttons.map(({ mac, ...b }) => ({ ...b, do: fix(MAC && mac ? mac : b.do) })) })));
+      return json(res, 200, libraryPages());
     }
     if (p === '/api/backup') {
       if (!isLocalhost(ip) && !authed(req, url)) return json(res, 401, { error: 'Not paired' });
@@ -771,9 +876,12 @@ const server = http.createServer(async (req, res) => {
         await launchApp(String(body.app || ''));
         return json(res, 200, { ok: true });
       }
+      if (p === '/api/stats') return json(res, 200, await pcStats());
+      if (p === '/api/monitor' && req.method === 'POST') { await run(PC_TOOLS.find(t => t.icon === 'activity').do); return json(res, 200, { ok: true }); }
+      if (p === '/api/awake' && req.method === 'POST') { const b = await readBody(req); setAwake(!!b.on, b.minutes); return json(res, 200, { awake: awakeState() }); }
       if (p === '/api/press' && req.method === 'POST') {
         const body = await readBody(req);
-        await run(body.do || '');
+        if (body.call) await pressInCall(body.do || ''); else await run(body.do || '');
         if (body.toggle) { setToggle(body.toggle, body.on); broadcast(); }
         return json(res, 200, { ok: true });
       }

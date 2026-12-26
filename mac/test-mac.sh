@@ -37,6 +37,8 @@ TOK=$(curl -s -XPOST http://127.0.0.1:8777/api/pair -H 'content-type: applicatio
 curl -s http://127.0.0.1:8777/api/apps -H "x-token: $TOK" > "$T/apps.json"; cut -c1-90 "$T/apps.json"
 grep -q '"app":"Finder".*"icon":"data:' "$T/apps.json" && ok "Home starts with the open apps" || no "Home is empty"
 curl -s http://127.0.0.1:8777/api/config -H "x-token: $TOK" | grep -q '"Everywhere"' && ok "pages after pairing" || no "pages"
+curl -s http://127.0.0.1:8777/api/stats -H "x-token: $TOK" | tee "$T/stats.json"; echo; grep -Eq '"cpu":[0-9]+,"mem":[1-9]' "$T/stats.json" && ok "PC stats" || no "PC stats"
+curl -s -XPOST http://127.0.0.1:8777/api/awake -H "x-token: $TOK" -H 'content-type: application/json' -d '{"on":true}' >/dev/null; pgrep -x caffeinate >/dev/null && ok "keeps awake" || no "keep awake"
 killall -9 "Phone Deck"; sleep 3
 pgrep -fl "Phone Deck.app" && no "leftover processes after a crash" || ok "nothing left after a crash"
 open "$A"; sleep 6; screencapture -x "$T/permission.png"

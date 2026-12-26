@@ -472,14 +472,31 @@ dialog[open] form > :nth-child(n+6) { animation-delay: .16s; }
 .tile.live { justify-content: center; gap: 2px; container-type: size; }
 .tile.live .lv { display: grid; justify-items: center; gap: 1px; width: 100%; padding: 0 6px; text-align: center; }
 .tile.live .lv b { font-size: clamp(12px, 16cqw, 22px); font-weight: 700; line-height: 1.15; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.tile.live.src-clock .lv b, .tile.live.src-timer .lv b { font-size: clamp(16px, 26cqw, 40px); font-variant-numeric: tabular-nums; letter-spacing: -.02em; -webkit-line-clamp: 1; }
+.tile.live.src-clock .lv b, .tile.live.src-timer .lv b, .tile.live.src-pomodoro .lv b { font-size: clamp(16px, 26cqw, 40px); font-variant-numeric: tabular-nums; letter-spacing: -.02em; -webkit-line-clamp: 1; }
 .tile.live .lv small { font-size: clamp(9px, 10cqw, 12px); opacity: .8; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile.live .ic { width: 20px; height: 20px; opacity: .85; }
 @container (max-height: 90px) { .tile.live .ic { display: none; } }
 .tile.live.idle { filter: saturate(.4) brightness(.85); }
 .tile.live.done { animation: timerDone 1s ease-in-out infinite; }
 @keyframes timerDone { 50% { filter: brightness(1.5); } }
-.tile.live.src-mic.muted { background: #b8383a; }
+.tile.live.src-mic.hearing { background: #b8383a; }
+.tile.live.src-mic.muted { background: #33373e; }
+.tile.live.src-mic.muted .ic, .tile.live.src-mic.muted .lv { opacity: .75; }
+.tile.live.hot { background: #a8472a; }
+.tile.live.rest { background: #2c6e4f; }
+.tile.live.src-awake.on { background: #96641a; }
+/* several numbers in one tile */
+.tile.live.multi .ic { display: none; }
+.tile.live.multi .lv { gap: clamp(1px, 3cqh, 8px); padding: 0 8%; justify-items: stretch; }
+.tile.live .st { display: grid; grid-template-columns: auto 1fr; align-items: baseline; font-size: clamp(9px, 10.5cqw, 17px); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile.live .st i { font-style: normal; opacity: .75; text-align: left; }
+.tile.live .st em { font-style: normal; font-weight: 700; text-align: right; }
+.tile.live .st u { grid-column: 1 / -1; height: 3px; margin-top: 1px; border-radius: 2px; background: linear-gradient(to right, #e8e9ec var(--p), rgba(0,0,0,.35) var(--p)); }
+.tile.live .st.hot em { color: #ffb08a; }
+/* the one key that matters in a call */
+.tile.live.callmic .ic { display: block; width: 44px; height: 44px; }
+.tile.live.callmic .lv b { font-size: clamp(26px, 13cqw, 48px); }
+.tile.live.callmic .lv small { font-size: 14px; }
 .step.st-focus .stype { color: #9fd1ff; } .step.st-run .stype { color: #ffb38a; } .step.st-web .stype { color: #8ee3d0; } .step.st-obs .stype { color: #d8a6ff; }
 
 /* ---------- several PCs ---------- */

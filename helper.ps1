@@ -2,6 +2,10 @@
 #   f            -> prints "fg <processName>"
 #   k 17,16,84   -> presses the virtual keys together (down in order, up in reverse)
 #   t <base64>   -> types UTF-8 text
+#   st           -> prints "st <battery 0-100 or -1> <plugged in 0|1> <adapter>:<bytes in>:<bytes out> ..."
+#   aw 1 / aw 0  -> keeps Windows awake, or lets it sleep again
+#   ca <a,b,c>   -> which apps use the microphone right now, and the windows of the named apps
+#   fw <handle>  -> brings that window forward, prints "fw 1" once it really is in front
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
@@ -114,6 +118,92 @@ public static class PD {
   public static string Fg() {
     uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
     try { return Process.GetProcessById((int)pid).ProcessName; } catch { return ""; }
+  }
+}
+'@
+
+# PC stats, staying awake, and calls
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32;
+
+public static class PC {
+  [StructLayout(LayoutKind.Sequential)] struct PWR { public byte ac, flag, pct, saver; public int left, full; }
+  [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out PWR p);
+  [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
+  delegate bool EnumCb(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumCb cb, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+
+  public static string Stats() {
+    PWR p; int pct = -1, ac = 1;
+    if (GetSystemPowerStatus(out p) && (p.flag & 128) == 0 && p.pct <= 100) { pct = p.pct; ac = p.ac == 0 ? 0 : 1; }
+    var s = new StringBuilder(pct + " " + ac);
+    foreach (var n in NetworkInterface.GetAllNetworkInterfaces()) {
+      try {
+        if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+        var t = n.GetIPStatistics();
+        s.Append(" " + n.Id + ":" + t.BytesReceived + ":" + t.BytesSent);
+      } catch { }
+    }
+    return s.ToString();
+  }
+  // holds for the thread that asked, so for as long as this helper runs: system on, screen on
+  public static void Awake(bool on) { SetThreadExecutionState(on ? 0x80000003u : 0x80000000u); }
+
+  // Windows notes for each app when it last let go of the microphone; 0 = it's using it now
+  static void MicKeys(RegistryKey k, List<string> found) {
+    if (k == null) return;
+    using (k) foreach (var name in k.GetSubKeyNames()) {
+      if (name == "NonPackaged") { MicKeys(k.OpenSubKey(name), found); continue; }
+      using (var a = k.OpenSubKey(name)) {
+        if (a == null) continue;
+        object start = a.GetValue("LastUsedTimeStart"), stop = a.GetValue("LastUsedTimeStop");
+        if (start is long && stop is long && (long)start != 0 && (long)stop == 0) found.Add(name);
+      }
+    }
+  }
+  // lines: "M <key>" app using the mic, "P <process>" a named app that runs, "W <handle> <process> <title>" its windows, front first
+  public static string Calls(string names) {
+    var mic = new List<string>();
+    MicKeys(Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"), mic);
+    if (mic.Count == 0) return "";
+    var s = new StringBuilder();
+    foreach (var m in mic) s.Append("M " + m + "\n");
+    var pids = new Dictionary<uint, string>(); var said = new HashSet<string>();
+    foreach (var n in names.Split(',')) foreach (var p in Process.GetProcessesByName(n)) {
+      pids[(uint)p.Id] = n; if (said.Add(n)) s.Append("P " + n + "\n"); p.Dispose();
+    }
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid); string n;
+      if (!pids.TryGetValue(pid, out n)) return true;
+      var t = new StringBuilder(300); GetWindowText(h, t, 300);
+      if (t.Length > 0) s.Append("W " + h.ToInt64() + " " + n + " " + t.ToString().Replace("\r", " ").Replace("\n", " ") + "\n");
+      return true;
+    }, IntPtr.Zero);
+    return s.ToString();
+  }
+  public static bool Front(long handle) {
+    var h = new IntPtr(handle);
+    if (GetForegroundWindow() == h) return true;
+    if (IsIconic(h)) ShowWindow(h, 9);
+    keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);   // see PD.Focus
+    SetForegroundWindow(h);
+    for (int i = 0; i < 20; i++) { if (GetForegroundWindow() == h) { System.Threading.Thread.Sleep(80); return true; } System.Threading.Thread.Sleep(25); }
+    return false;
   }
 }
 '@
@@ -396,6 +486,10 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     }
     elseif ($line -match '^sc (\d+)(?: (\d+) (\d+))?$') { try { Reply-Screen ([int]$Matches[1]) ([int]$Matches[2]) ([int]$Matches[3]) } catch { [Console]::Out.WriteLine('sc 0 0 0 0 '); [Console]::Out.Flush(); throw } }
     elseif ($line -eq 'np') { Reply-NowPlaying }
+    elseif ($line -eq 'st') { $o = '-1 1'; try { $o = [PC]::Stats() } finally { [Console]::Out.WriteLine("st $o"); [Console]::Out.Flush() } }
+    elseif ($line -match '^aw ([01])$') { [PC]::Awake($Matches[1] -eq '1') }
+    elseif ($line -match '^ca ([\w., -]+)$') { $o = ''; try { $o = [PC]::Calls($Matches[1]) } finally { [Console]::Out.WriteLine('ca ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($o))); [Console]::Out.Flush() } }
+    elseif ($line -match '^fw (\d+)$') { $o = $false; try { $o = [PC]::Front([long]$Matches[1]) } finally { [Console]::Out.WriteLine('fw ' + [int]$o); [Console]::Out.Flush() } }
     elseif ($line.StartsWith('x ')) { Reply-AppInfo ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
     elseif ($line.StartsWith('t ')) { [PD]::Text([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }
   } catch { [Console]::Error.WriteLine("helper: $_") }
