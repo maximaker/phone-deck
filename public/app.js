@@ -1084,12 +1084,14 @@ function sliderTile(b, list, i) {
   ic.setAttribute('aria-label', b.target === 'brightness' ? b.label : 'Mute ' + b.label);
   t.querySelector('.lb').textContent = b.label;
   range.setAttribute('aria-label', b.label);
+  const mark = x => t.style.setProperty('--px', x);
   const paint = v => { // whole marks only: about 7px apart, spaced so the last one ends at the right edge
     const w = range.clientWidth, n = Math.round(w / 7);
-    if (!n) { range.style.setProperty('--p', v + '%'); return; }
+    if (!n) { range.style.setProperty('--p', v + '%'); mark('-20px'); return; }
     const pitch = w / (n - 4 / 7);
     range.style.setProperty('--pitch', pitch + 'px');
     range.style.setProperty('--p', Math.max(1, Math.round(v / 100 * n)) * pitch + 'px');
+    mark((Math.max(1, Math.round(v / 100 * n)) - 1) * pitch + 1 + 'px');
   };
   const show = r => {
     if (b.target === 'song') return showSong(r);
@@ -1359,7 +1361,7 @@ function paintWeather(t) {
   setIcon(t.querySelector('.ic'), t._b.icon || (w.day ? day : night || day));
   let d = t.querySelector('.wx'); if (!d) { d = document.createElement('span'); d.className = 'wx'; t.append(d); }
   t.classList.add('seen');
-  d.innerHTML = '<span class="ic"></span><em></em><span class="d"><b></b><i></i><i></i></span>' + traceSvg(heatLine(w.hours.flatMap((v, i) => i < w.hours.length - 1 ? [0, 1, 2].map(k => v + (w.hours[i + 1] - v) * k / 3) : [v])), w.hours.length * 3 - 2);
+  d.innerHTML = '<span class="ic"></span><em></em><span class="d"><b></b><i></i><i></i></span>' + traceSvg(heatLine(w.hours.flatMap((v, i) => i < w.hours.length - 1 ? [0, 1, 2].map(k => v + (w.hours[i + 1] - v) * k / 3) : [v])), w.hours.length * 3 - 2, [0, 9]);
   setIcon(d.querySelector('.ic'), t._b.icon || (w.day ? day : night || day)); d.querySelector('em').textContent = w.t + '°'; d.querySelector('b').textContent = text;
   [t._b.place.name, `${w.today.hi}° / ${w.today.lo}°`].forEach((x, i) => { d.querySelectorAll('i')[i].textContent = x; });
   t.setAttribute('aria-label', `${t._b.place.name}: ${w.t}°, ${text}, ${w.today.hi}° to ${w.today.lo}°`);
@@ -1402,12 +1404,16 @@ const netTrace = Array(40).fill(0);
 const netLine = () => { const top = Math.sqrt(Math.max(1e5, ...netTrace)); return netTrace.map(v => Math.sqrt(v) / top); };
 // temperatures fill the height with at least 12 degrees, so a steady one stays a calm line
 const heatLine = t => { const lo = Math.min(...t), hi = Math.max(...t), span = Math.max(12, hi - lo), from = (lo + hi - span) / 2; return t.map(v => (v - from) / span); };
-function traceSvg(vals = netLine(), n = 40) {   // values from 0 to 1, newest last, on a line with room for n
+function traceSvg(vals = netLine(), n = 40, mark) {   // values from 0 to 1, newest last, on a line with room for n; mark: the stretch that matters now, [from, to]
   const pts = vals.map((v, i) => `${((n - vals.length + i) / (n - 1) * 100).toFixed(1)} ${(38 - v * 34).toFixed(1)}`);
   if (pts.length === 1) pts.push(pts[0]);
-
-  const line = 'M' + pts.join('L');
-  return `<svg class="trace" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="fill" d="${line}L100 40L${pts[0].split(' ')[0]} 40Z"/><path class="line" d="${line}"/></svg>`;
+  const line = 'M' + pts.join('L'), x = p => +p.split(' ')[0];
+  let now = '';
+  if (mark && pts.length > mark[1] - mark[0]) {
+    const part = pts.slice(mark[0], mark[1] + 1), a = x(part[0]), b = x(part.at(-1)), beam = v => `M${v} 0V40M${v - 1.4} 0H${v + 1.4}M${v - 1.4} 40H${v + 1.4}`;
+    now = `<path class="nowf" d="M${part.join('L')}L${b} 40L${a} 40Z"/><path class="nowl" d="M${part.join('L')}"/><path class="beam" d="${beam(a)}${beam(b)}"/>`;
+  }
+  return `<svg class="trace" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="fill" d="${line}L100 40L${pts[0].split(' ')[0]} 40Z"/><path class="line" d="${line}"/>${now}</svg>`;
 }
 async function readStats() {
   if (statsBusy || document.hidden || !token || conn.online === false || !document.querySelector('.tile.live[data-src=stats]')) return;
@@ -1541,7 +1547,7 @@ function paintStatus(t) {
     let u = t.querySelector('.secs'); if (!u) { u = document.createElement('u'); u.className = 'secs'; t.append(u); }
     u.style.setProperty('--v', new Date().getSeconds() + 1);
   }
-  if (t._b.source === 'stats' && t._b.show === 'net') { const old = t.querySelector('.trace'); if (old) old.remove(); t.classList.add('net'); t.insertAdjacentHTML('beforeend', traceSvg()); }
+  if (t._b.source === 'stats' && t._b.show === 'net') { const old = t.querySelector('.trace'); if (old) old.remove(); t.classList.add('net'); t.insertAdjacentHTML('beforeend', traceSvg(netLine(), 40, [29, 39])); }
   t.classList.toggle('idle', !!v.idle);
   t.classList.toggle('done', !!v.done);
   t.classList.toggle('on', !!v.on);
