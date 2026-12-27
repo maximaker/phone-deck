@@ -765,7 +765,7 @@ function render() {
   screen = Math.min(screen, screenCount - 1);
   if (sizing) { const k = screens.findIndex(sc => sc.some(it => it.i === sizing.i && !it.back && !it.add)); if (k >= 0) { screen = k; const { r, c, w, h } = screens[k].find(it => it.i === sizing.i && !it.back && !it.add); sizing.at = { s: k, r, c, w, h }; } }   // it can move to another screen as it grows
 
-  const place = (el, it) => { el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); if (it.w > 2 && it.h === 1 && !/ (live|wide) /.test(el.className + ' ')) el.classList.add('across'); el.style.setProperty('--i', it.r + it.c); return el; };
+  const place = (el, it) => { it.el = el; el.style.gridColumn = `${it.c + 1} / span ${it.w}`; el.style.gridRow = `${it.r + 1} / span ${it.h}`; if (it.w > 1 || it.h > 1) el.classList.add('big'); if (it.w > 2 && it.h === 1 && !/ (live|wide) /.test(el.className + ' ')) el.classList.add('across'); el.style.setProperty('--i', it.r + it.c); return el; };
   // while laying out this screen, everything appended to the grid goes onto its packed cells
   let curIt;
   grid.append = el => Element.prototype.append.call(grid, place(el, curIt));
@@ -823,6 +823,7 @@ function render() {
   }
 
   delete grid.append;
+  joinKeys(screens[screen], cols, gridRows);
   if (isHome && !list.length) {
     const note = document.createElement('p');
     note.className = 'homeEmpty';
@@ -859,6 +860,24 @@ function render() {
   }
   refreshLevels();
   if (sizing) placeSizer();
+}
+
+// For the light look: keys next to each other form one keypad, round only where nothing adjoins; screens keep a little distance.
+function joinKeys(items, cols, rows) {
+  const at = new Map(), isKey = it => it && !it.wide && !it.add && !(it.b && it.b.kind === 'status' && (!/^(awake|dark|quiet|sound|mic)$/.test(it.b.source) || it.b.id === 'call-mic'));
+  for (const it of items) for (let r = it.r; r < it.r + it.h; r++) for (let c = it.c; c < it.c + it.w; c++) at.set(r + ',' + c, it);
+  const key = (r, c) => isKey(at.get(r + ',' + c));
+  for (const it of items) {
+    if (!it.el) continue;
+    const { r, c } = it, b = r + it.h - 1, e = c + it.w - 1;
+    if (isKey(it)) {
+      const corner = (y, x, dy, dx) => key(y + dy, x) || key(y, x + dx) ? '4px' : '16px';
+      it.el.style.setProperty('--kr', [corner(r, c, -1, -1), corner(r, e, -1, 1), corner(b, e, 1, 1), corner(b, c, 1, -1)].join(' '));
+    } else {
+      const span = (n, k) => Array.from({ length: k }, (_, i) => n + i), cs = span(c, it.w), rs = span(r, it.h);
+      it.el.style.setProperty('--mg', [[r > 0, cs.some(x => key(r - 1, x))], [e < cols - 1, rs.some(y => key(y, e + 1))], [b < rows - 1, cs.some(x => key(b + 1, x))], [c > 0, rs.some(y => key(y, c - 1))]].map(([inside, k]) => !inside ? '0' : k ? '9px' : '5px').join(' '));
+    }
+  }
 }
 
 // ---------- arrange: hold a button, then drag it to move it, or its corner to resize it. The others make room. ----------
@@ -936,7 +955,7 @@ $('#sizer').addEventListener('pointerdown', e => {
   $('#sizer').setPointerCapture(e.pointerId);
   if (!e.target.closest('#szGrip')) { grab(e.clientX, e.clientY); return; }
   const cs = getComputedStyle($('#grid')), px = n => parseFloat(cs.getPropertyValue(n)) || 100;
-  sizing.drag = { corner: true, x: e.clientX, y: e.clientY, at: sizing.at, base: sizing.list.slice(), i: sizing.i, cw: px('--colw') + 10, ch: px('--rowh') + 10 };
+  sizing.drag = { corner: true, x: e.clientX, y: e.clientY, at: sizing.at, base: sizing.list.slice(), i: sizing.i, cw: px('--colw') + gridGap(), ch: px('--rowh') + gridGap() };
   $('#szBox').classList.add('held'); haptic(8);
 });
 $('#sizer').addEventListener('pointermove', e => {
@@ -2571,17 +2590,20 @@ wake();
 
 // Buttons grow into the room there is, up to 1.4 times as tall as they are wide (or as wide as they are tall, sideways).
 let gridRows = 1;
+const gridGap = () => parseFloat(getComputedStyle($('#grid')).rowGap) || 0;   // the light look sets its keys closer together
+addEventListener('look', () => { if (cfg) render(); });
 function fitGrid() {
   const g = $('#grid'), cs = getComputedStyle(g);
   const w = g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const h = g.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   if (w <= 0 || h <= 0) return;
-  const { cols } = dims(), rows = gridRows, GAP = 10, STRETCH = 1.4;
+  const { cols } = dims(), rows = gridRows, GAP = gridGap(), STRETCH = 1.4;
   // The gap is the same both ways, and sizes are whole pixels of the screen, so every edge is sharp.
   const px = v => Math.floor(v * devicePixelRatio) / devicePixelRatio;
   const colW = (w - (cols - 1) * GAP) / cols;
   const rowH = px(Math.max(44, Math.min((h - (rows - 1) * GAP) / rows, colW * STRETCH)));
   g.style.setProperty('--rowh', rowH + 'px');
+  const free = h - rows * rowH - (rows - 1) * GAP; g.style.setProperty('--free', free + 'px'); g.classList.toggle('airy', free > 84 && !sizing);
   // sideways, rows are the short side: columns stay in proportion and the grid sits in the middle
   g.style.setProperty('--colw', px(Math.min(colW, Math.max(rowH * STRETCH, 44))) + 'px');
   if (sizing) placeSizer();   // also when the page dots come or go and the rows change height

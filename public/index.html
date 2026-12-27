@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=77">
+<link rel="stylesheet" href="/style.css?v=78">
 <script>
 // the look, before anything is drawn: dark, light, or whatever the phone uses
 (() => {
@@ -18,7 +18,8 @@
   window.setLook = () => {
     const look = localStorage.getItem('pdLook') || 'dark', light = look === 'light' || (look === 'auto' && m.matches);
     document.documentElement.classList.toggle('light', light);
-    document.querySelector('meta[name=theme-color]').content = light ? '#ebebed' : '#111111';
+    document.querySelector('meta[name=theme-color]').content = light ? '#ededed' : '#111111';
+    dispatchEvent(new Event('look'));
   };
   setLook(); m.addEventListener('change', setLook);
 })();
@@ -324,6 +325,6 @@
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=96"></script>
+<script src="/app.js?v=97"></script>
 </body>
 </html>
