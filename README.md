@@ -189,13 +189,25 @@ pointer and scrolling and takes the screen view; `helper-mac.js` does the volume
 **Build:** GitHub Actions builds and checks it on a real Mac at each change (**Actions → Mac app → PhoneDeck-macos-15**).
 On your own Mac with Node and the Xcode Command Line Tools: `bash mac/build-mac.sh` → `dist-mac/PhoneDeck.dmg`.
 
-**Install:** download `PhoneDeck.dmg` from the [Mac beta](https://github.com/maximaker/phone-deck/releases/tag/mac-beta), open it and drag Phone Deck to Applications. It's not notarized by Apple, so the first start is blocked:
-go to **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** (on macOS 14 or older, right-click the app → **Open**).
+**Install or update:** paste this in **Terminal** on the Mac:
+
+```bash
+curl -fsSL https://maximaker.github.io/phone-deck/mac.sh | bash
+```
+
+[The script](docs/mac.sh) downloads the [Mac beta](https://github.com/maximaker/phone-deck/releases/tag/mac-beta), checks that it's signed with Phone Deck's own certificate, puts it in Applications
+and opens it. Your buttons and paired phones are kept. Apple has not checked (notarized) the app, and an app installed this way skips Apple's warning about that.
+
+By hand instead: open `PhoneDeck.dmg` from the same page and drag Phone Deck to Applications. macOS blocks the disk image and then the app the first time: each time go to
+**System Settings → Privacy & Security**, scroll down and choose **Open Anyway** (on macOS 14 or older, right-click → **Open**).
+
+On the first start the Phone Deck page opens with a short checklist: permissions, pairing, a first button.
 
 **Permissions** (System Settings → Privacy & Security): **Accessibility** so it can press keys and move the pointer, and
-**Screen Recording** for the trackpad's screen view. After an update macOS may ask again: remove Phone Deck from the list and add it back.
+**Screen Recording** for the trackpad's screen view. Every build is signed with the same certificate, so macOS should keep them after an update.
+Only the step from the first beta (or from a build of your own) asks again.
 
-Your data is in `~/Library/Application Support/Phone Deck`. The menu bar icon has Pair, Stop/Start, Restart, Start at login, log and Quit.
+Your data is in `~/Library/Application Support/Phone Deck`. The menu bar icon has Set up and pair, Stop/Start, Restart, Start at login, log and Quit.
 
 **Not on Mac yet:** meeting mode, brightness, microphone and per-app volume sliders (they show "not available"), the Now playing card, and recording a
 shortcut by pressing it (type it instead, e.g. `cmd+shift+t`).
