@@ -797,6 +797,7 @@ body.idle #crumb { opacity: .75; }
 .disc circle { fill: #fff; } .disc g { opacity: calc(.75 - var(--k) * .1); } .disc .eye { fill: var(--muted); transition: fill .4s; }
 .playing .disc .eye { fill: var(--hot); }
 .playing .disc g { animation: disc 2.6s ease-in-out infinite; animation-delay: calc(var(--k) * .22s - 2.6s); }
+@keyframes panelIn { from { opacity: 0; transform: translateX(var(--px, 0)) scale(var(--ps, .985)); } }
 @keyframes disc { 50% { opacity: .95; } 0%, 100% { opacity: .18; } }
 @container (min-width: 200px) and (min-height: 200px) { .tile.live:not(.hascover) > .disc { display: block; } .tile.live.src-nowplaying > .ic { display: none; } }
 
@@ -1196,6 +1197,17 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 .ol-actions { flex-wrap: wrap; } .ol-actions .btn { flex: 1 1 40%; padding-inline: 12px; } #olAway { flex-basis: 100%; } #olAway.primary { order: -1; }
 #olNote:empty { display: none; }
 
+/* ---------- movement: quick, and out of the way ---------- */
+:root { --ease-out: cubic-bezier(.22,1,.36,1); }
+#grid.enter > * { animation-duration: .32s; animation-timing-function: var(--ease-out); animation-delay: calc(var(--i, 0) * 16ms); }
+#grid[data-dir="r"].enter > *, #grid[data-dir="l"].enter > * { animation-delay: 0s; }
+#grid.ghost { z-index: 1; } #grid.ghost > *, #grid.ghost *::before { animation: none !important; }
+.tile.down { transition-duration: .06s; } .tile.down > .ic { transform: scale(.94); transition-duration: .06s; }
+#toast { transition: opacity .18s ease, translate .18s ease, display .18s allow-discrete; } #toast[hidden] { opacity: 0; translate: 0 10px; pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .26s; }
+dialog:not(#pad) h2 { touch-action: none; cursor: grab; }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
+
 /* =====================================================================
    The light look: a silver case with pale keys, and dark little screens for whatever is live. Orange is the only accent.
    Everything sits under html.light, so the dark look above never changes.
@@ -1217,7 +1229,9 @@ html.light {
   #dots { position: relative; margin-top: 4px; padding: 20px 0 calc(9px + env(safe-area-inset-bottom)); gap: 5px; background: linear-gradient(180deg, #bbbbbb, #9a9a9a); }
   body.idle #dots { opacity: 1; }
   #dots::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 20px; border-radius: 0 0 20px 20px; background: #d2d2d2; border-bottom: 1.5px solid #fff; }
-  #dots button { width: auto; height: 20px; } #dots button::before, #dots button.on::before { width: 26px; height: 7px; border-radius: 4px; background: linear-gradient(180deg, #151515, #3d3d3d); box-shadow: 0 .5px 0 rgba(255,255,255,.5); } #dots button.on::before { background: linear-gradient(180deg, #ff8a3c, #fc6a00); }
+  #dots button { width: auto; height: 20px; } #dots button::before, #dots button.on::before { width: 26px; height: 7px; border-radius: 4px; background: linear-gradient(180deg, #151515, #3d3d3d); box-shadow: 0 .5px 0 rgba(255,255,255,.5); }
+  /* one orange knob that slides from slot to slot */
+  #dots::after { content: ""; position: absolute; z-index: 1; pointer-events: none; left: calc(50% - (var(--n, 1) * 31px - 5px) / 2); top: 26.5px; width: 26px; height: 7px; border-radius: 4px; background: linear-gradient(180deg, #ff8a3c, #fc6a00); transform: translateX(calc(var(--at, 0) * 31px)); transition: transform .3s var(--ease-out); }
 
   /* keys: one keypad. A thin dark line runs around and between them; corners are tight inside and round outside (--kr, from the script) */
   --gap: 2px; --frame: #434343;
@@ -1232,6 +1246,12 @@ html.light {
   .tile.fail { background: #f3b9b3; }
   .tile .badge { background: none; color: #6b6b6b; top: 6px; right: 9px; }
   .tile.drop { outline-color: var(--hot); } .tile.merge { outline-color: #2b2b2b; }
+  /* a press goes in by a hair: the key darkens, its dimple and symbol sink with it */
+  .tile { transition: box-shadow .22s ease, opacity .25s, --gl .4s ease-out; } .tile > .ic, .tile::after { transition: transform .22s var(--ease-out); }
+  .tile.down { transition-duration: .05s; } .tile.down > .ic, .tile.down::after { transform: translateY(1px) scale(.96); transition-duration: .05s; }
+  /* the keypad is one piece, so it comes in as one */
+  #grid.enter > * { animation: none; }
+  #grid.enter { animation: panelIn .26s var(--ease-out); } #grid.enter[data-dir="in"] { --ps: .95; } #grid.enter[data-dir="out"] { --ps: 1.04; } #grid.enter[data-dir="r"] { --px: 40px; --ps: 1; } #grid.enter[data-dir="l"] { --px: -40px; --ps: 1; }
   /* the dimple: no edge, only light. Darker at the top, lighter at the bottom */
   .tile:not(.wide):not(.across):not(.appicon):not(.add):not(.live)::after, .tile.live.plain::after {
     content: ""; position: absolute; z-index: 0; pointer-events: none; left: 50%; top: calc((100% - var(--name, 20px)) / 2); width: clamp(36px, 66cqmin, 120px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
@@ -1257,6 +1277,8 @@ html.light {
     background: repeating-linear-gradient(180deg, rgba(255,255,255,.07) 0 1px, rgba(255,255,255,.03) 1px 2px, transparent 2px 4px), linear-gradient(180deg, #282828, #0d0d0d);
   }
   .tile.live:not(.plain), .tile.wide { margin: var(--mg, 0); }
+  /* the same 16px inside every screen */
+  .tile.live.multi .lv, .tile.live.src-level .lv { padding: 0 11px; } .wx { padding: 14px 16px !important; }
   .tile.live:not(.plain) .lv b { font-weight: 300; } .tile.live.multi:not(.plain) em { font-weight: 400; }
   .tile.live:not(.plain).down { box-shadow: 0 0 0 1px #8a8a8a, inset 0 3px 10px #000; }
   .tile.live.src-mic.hearing:not(.plain) { background: linear-gradient(180deg, #ee5b3a, #b92f22); }

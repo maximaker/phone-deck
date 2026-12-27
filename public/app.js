@@ -54,7 +54,7 @@ function isPale(im) {
 }
 const haptic = p => { if (settings.haptic && navigator.vibrate) navigator.vibrate(p); };
 const uid = () => 'p' + Math.random().toString(36).slice(2, 8);
-const anyDialogOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open);
+const anyDialogOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open && !d._leaving);
 
 async function api(p, body) {
   const r = await fetch(p, {
@@ -174,8 +174,8 @@ function listen() {
     showLocked();
     showNote(live.note);
     if (was && live.app && was !== live.app) tourSaw('switch');
-    if (!editing && !sizing && !anyDialogOpen()) { try { cfg = await api('/api/config'); } catch {} }
-    if (!anyDialogOpen()) render(); else renderStatus();
+    if (!editing && !sizing && !swiping() && !anyDialogOpen()) { try { cfg = await api('/api/config'); } catch {} }
+    if (!anyDialogOpen() && !swiping()) render(); else renderStatus();
   };
 }
 
@@ -575,7 +575,7 @@ async function loadHome(force) {
   if (!force && homeApps && Date.now() - homeAt < 30000) return;
   homeAt = Date.now();
   try { const r = await api('/api/apps'); homeApps = r.apps; homeTools = r.tools || []; } catch { homeApps = homeApps || []; }
-  if (pinned === HOME && !anyDialogOpen()) render();
+  if (pinned === HOME && !anyDialogOpen() && !swiping()) render();
 }
 async function launch(t, b) {
   haptic(12); t.classList.add('sent'); setTimeout(() => t.classList.remove('sent'), 250);
@@ -608,7 +608,7 @@ function followCall() {
   const c = live.call;
   if (c && c.at !== callSeen) {
     callSeen = c.at;
-    if (!settings.meet || editing || sizing || anyDialogOpen() || $('#console')) return;
+    if (!settings.meet || editing || sizing || swiping() || anyDialogOpen() || $('#console')) return;
     if (pinned !== CALL) callFrom = pinned;
     pinned = CALL; path = []; enterDir = 'in';
     $('#clock').hidden = true; wake();
@@ -841,6 +841,7 @@ function render() {
   // in and out of a folder: the buttons spread from (or gather around) the one that was tapped
   if (grid.classList.contains('enter') && /^(in|out)$/.test(grid.dataset.dir) && tapAt && Date.now() - tapAt.t < 900) {
     const g = grid.getBoundingClientRect(), k = grid.dataset.dir === 'in' ? .55 : -.12;
+    grid.style.transformOrigin = `${tapAt.x - g.left}px ${tapAt.y - g.top}px`;
     for (const el of grid.children) {
       const dx = tapAt.x - g.left - (el.offsetLeft - grid.offsetLeft + el.offsetWidth / 2), dy = tapAt.y - g.top - (el.offsetTop - grid.offsetTop + el.offsetHeight / 2);
       el.style.setProperty('--fx', (dx * k).toFixed(0) + 'px'); el.style.setProperty('--fy', (dy * k).toFixed(0) + 'px');
@@ -850,14 +851,11 @@ function render() {
   $('#pageName').textContent = path.length ? folderNames(page, path).at(-1) : page.name;
   const dots = $('#dots');
   dots.hidden = screenCount < 2;
-  dots.innerHTML = '';
-  for (let k = 0; k < screenCount; k++) {
-    const d = document.createElement('button');
-    d.className = k === screen ? 'on' : '';
-    d.setAttribute('aria-label', `Screen ${k + 1} of ${screenCount}`);
-    d.onclick = () => { screen = k; render(); };
-    dots.append(d);
-  }
+  // kept from one drawing to the next, so the mark can slide from the old place to the new one
+  while (dots.children.length > screenCount) dots.lastChild.remove();
+  while (dots.children.length < screenCount) { const d = document.createElement('button'), k = dots.children.length; d.onclick = () => { if (k === screen) return; enterDir = k > screen ? 'r' : 'l'; screen = k; haptic(6); render(); }; dots.append(d); }
+  [...dots.children].forEach((d, k) => { d.className = k === screen ? 'on' : ''; d.setAttribute('aria-label', `Screen ${k + 1} of ${screenCount}`); });
+  dots.style.setProperty('--at', screen); dots.style.setProperty('--n', screenCount);
   refreshLevels();
   if (sizing) placeSizer();
 }
@@ -866,7 +864,12 @@ function render() {
 function joinKeys(items, cols, rows) {
   const at = new Map(), isKey = it => it && !it.wide && !it.add && !(it.b && it.b.kind === 'status' && (!/^(awake|dark|quiet|sound|mic)$/.test(it.b.source) || it.b.id === 'call-mic'));
   for (const it of items) for (let r = it.r; r < it.r + it.h; r++) for (let c = it.c; c < it.c + it.w; c++) at.set(r + ',' + c, it);
-  const key = (r, c) => isKey(at.get(r + ',' + c));
+  const key = (r, c) => isKey(at.get(r + ',' + c)), near = new Set();
+  for (const it of items) if (it.el && !isKey(it)) {   // the lines where a screen meets a key
+    const { r, c, w, h } = it;
+    for (let x = c; x < c + w; x++) { if (key(r - 1, x)) near.add('t' + r); if (key(r + h, x)) near.add('b' + (r + h - 1)); }
+    for (let y = r; y < r + h; y++) { if (key(y, c - 1)) near.add('l' + c); if (key(y, c + w)) near.add('r' + (c + w - 1)); }
+  }
   for (const it of items) {
     if (!it.el) continue;
     const { r, c } = it, b = r + it.h - 1, e = c + it.w - 1;
@@ -874,8 +877,9 @@ function joinKeys(items, cols, rows) {
       const corner = (y, x, dy, dx) => key(y + dy, x) || key(y, x + dx) ? '4px' : '16px';
       it.el.style.setProperty('--kr', [corner(r, c, -1, -1), corner(r, e, -1, 1), corner(b, e, 1, 1), corner(b, c, 1, -1)].join(' '));
     } else {
-      const span = (n, k) => Array.from({ length: k }, (_, i) => n + i), cs = span(c, it.w), rs = span(r, it.h);
-      it.el.style.setProperty('--mg', [[r > 0, cs.some(x => key(r - 1, x))], [e < cols - 1, rs.some(y => key(y, e + 1))], [b < rows - 1, cs.some(x => key(b + 1, x))], [c > 0, rs.some(y => key(y, c - 1))]].map(([inside, k]) => !inside ? '0' : k ? '9px' : '5px').join(' '));
+      // everything along one line keeps the same distance, so neighbouring screens stay level
+      const gap = (side, line, inside) => !inside ? '-1px' : near.has(side + line) ? '8px' : '5px';
+      it.el.style.setProperty('--mg', [gap('t', r, r > 0), gap('r', e, e < cols - 1), gap('b', b, b < rows - 1), gap('l', c, c > 0)].join(' '));
     }
   }
 }
@@ -1642,17 +1646,19 @@ async function pressToggle(t, b) {
 }
 
 // ---------- touch: tap, long press, drag to reorder ----------
+let swiping = () => false;   // a page is on its way under the finger
 let tapAt = null;   // where the last touch landed: buttons light up there, and folders open from there
 function bindPress(el, { onTap, onLong, drag }) {
   let sx, sy, timer, moved, long, dragging, target, mode;
-  const clear = () => { clearTimeout(timer); el.classList.remove('down'); };
+  let downAt = 0;
+  const clear = () => { clearTimeout(timer); const left = 90 - (performance.now() - downAt); if (left > 0) setTimeout(() => el.classList.remove('down'), left); else el.classList.remove('down'); };   // even the quickest tap is seen
   el.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
     sx = e.clientX; sy = e.clientY; moved = long = dragging = false; target = null;
     const box = el.getBoundingClientRect();
     el.style.setProperty('--mx', sx - box.left + 'px'); el.style.setProperty('--my', sy - box.top + 'px');
     tapAt = { x: sx, y: sy, t: Date.now(), id: e.pointerId };
-    el.classList.add('down');
+    el.classList.add('down'); downAt = performance.now();
     if (onLong) timer = setTimeout(() => { long = true; clear(); haptic(25); onLong(); }, 480);
     if (drag) el.setPointerCapture(e.pointerId);
   });
@@ -1721,32 +1727,82 @@ function mergeInto(list, from, to) {
   saveCfg();
 }
 
-// swipe left/right on the grid to change page
+// Swipe sideways: the page moves with the finger and the next one comes along beside it. Let go past a third, or with a flick, to go there.
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 (() => {
   const grid = $('#grid');
-  let sx, sy;
+  let sx, sy, id, drag = null, flying = null;
+  // where a swipe leads: first between this page's screens, then to the next page; from Home to the first page and back
+  const next = dir => {
+    const to = screen + dir;
+    if (to >= 0 && to < screenCount) return () => { screen = to; };
+    const i = cfg.pages.indexOf(currentPage()), go = p => () => { pinned = p; path = []; };
+    if (i < 0) return dir > 0 && cfg.pages[0] ? go(cfg.pages[0].id) : null;
+    if (i === 0 && dir < 0) return go(HOME);
+    return go(cfg.pages[(i + dir + cfg.pages.length) % cfg.pages.length].id);
+  };
+  const start = dir => {
+    const to = next(dir), back = { pinned, path: path.slice(), screen, where: screenOf };
+    drag = { dir, w: grid.clientWidth, back };
+    if (!to) return;   // nothing that way: the page gives a little and comes back
+    const r = grid.getBoundingClientRect(), g = grid.cloneNode(true);   // the page being left, drawn as it was
+    [...grid.children].forEach((t, k) => { g.children[k]._b = t._b; });
+    g.classList.remove('enter'); g.classList.add('ghost'); g.setAttribute('aria-hidden', 'true');
+    g.style.cssText += `;position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none`;
+    grid.after(g); drag.ghost = g;
+    to(); screenOf = null; const keep = screen; render(); screen = Math.min(keep, screenCount - 1);
+    if (dir < 0 && back.pinned !== pinned) screen = screenCount - 1;   // going back lands on that page's last screen
+    if (back.pinned === pinned) screen = back.screen + dir; else if (dir > 0) screen = 0;
+    render(); grid.classList.remove('enter');
+  };
+  const place = dx => {
+    if (!drag.ghost) { grid.style.transform = `translateX(${dx * .22}px)`; return; }
+    drag.ghost.style.transform = `translateX(${dx}px)`; grid.style.transform = `translateX(${dx + drag.dir * drag.w}px)`;
+  };
+  const undo = d => { ({ pinned, path, screen } = d.back); screenOf = null; const keep = screen; render(); screen = keep; render(); grid.classList.remove('enter'); };
+  const settle = (d, dx, go, v) => {
+    const left = Math.abs((go ? -d.dir * d.w : 0) - dx), ms = calm() ? 1 : Math.max(150, Math.min(300, left / Math.max(Math.abs(v), .9) * 1.6)), o = { duration: ms, easing: 'cubic-bezier(.22,1,.36,1)' };
+    const at = grid.style.transform, a = grid.animate([{ transform: at }, { transform: d.ghost && !go ? `translateX(${d.dir * d.w}px)` : 'none' }], { ...o, fill: 'forwards' });
+    const b = d.ghost && d.ghost.animate([{ transform: d.ghost.style.transform }, { transform: go ? `translateX(${-d.dir * d.w}px)` : 'none' }], { ...o, fill: 'forwards' });
+    let done = false;
+    const finish = () => {
+      if (done) return; done = true; flying = null;
+      if (d.ghost && !go) undo(d);
+      grid.style.transform = ''; a.cancel(); if (b) b.cancel(); if (d.ghost) d.ghost.remove();
+      if (d.ghost && go && pinned !== d.back.pinned) { localStorage.setItem('pdPinned', pinned); if (pinned === HOME) loadHome(true); }
+    };
+    flying = finish; a.onfinish = finish; setTimeout(finish, ms + 120);
+  };
+  let trail = [];
   grid.addEventListener('pointerdown', e => {
-    if (e.target.closest('.wide')) { sx = undefined; return; } // sliders and dials use sideways moves themselves
-    sx = e.clientX; sy = e.clientY;
+    if (flying) flying();
+    if (drag || !e.isPrimary || e.target.closest('.wide')) { if (!drag) sx = undefined; return; } // sliders and dials use sideways moves themselves
+    sx = e.clientX; sy = e.clientY; id = e.pointerId; trail = [];
   });
-  grid.addEventListener('pointerup', e => {
-    if (sx === undefined || editing) return;
+  grid.addEventListener('pointermove', e => {
+    if (sx === undefined || e.pointerId !== id || editing || sizing) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
-    sx = undefined;
-    if (Math.abs(dy) > 70 && Math.abs(dx) < 50) { showBar(dy > 0); return; }
-    if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
-    haptic(8);
-    enterDir = dx < 0 ? 'r' : 'l';
-    // first move between this page's screens, then on to the next page
-    const to = screen + (dx < 0 ? 1 : -1);
-    if (to >= 0 && to < screenCount) { screen = to; render(); return; }
-    const page = currentPage();
-    const i = cfg.pages.indexOf(page);
-    if (i < 0) { if (dx < 0 && cfg.pages[0]) pin(cfg.pages[0].id); return; } // from Home, left goes to the first page
-    if (i === 0 && dx > 0) { pin(HOME); loadHome(true); return; } // right from the first page: back to Home
-    const next = cfg.pages[(i + (dx < 0 ? 1 : -1) + cfg.pages.length) % cfg.pages.length];
-    pin(next.id);
+    if (!drag) {
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      try { grid.setPointerCapture(id); } catch {}
+      sx += Math.sign(dx) * 12; start(dx < 0 ? 1 : -1);   // off without a jump
+    }
+    trail.push([performance.now(), e.clientX]); while (trail.length > 2 && performance.now() - trail[0][0] > 90) trail.shift();
+    const now = e.clientX - sx;
+    place(Math.sign(now) === -drag.dir || !drag.ghost ? now : now * .22);
   });
+  const end = e => {
+    if (sx === undefined || e.pointerId !== id) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy; sx = undefined;
+    if (!drag) { if (e.type === 'pointerup' && !editing && !sizing && Math.abs(dy) > 70 && Math.abs(dx) < 50) showBar(dy > 0); return; }
+    const d = drag; drag = null;
+    const f = trail[0], l = trail.at(-1), v = trail.length > 1 && performance.now() - l[0] < 80 ? (l[1] - f[1]) / Math.max(8, l[0] - f[0]) : 0;
+    const along = -d.dir * dx, go = !!d.ghost && e.type === 'pointerup' && along > 0 && (along > d.w * .33 || (-d.dir * v > .35 && along > 18));
+    if (go) haptic(8);
+    settle(d, dx, go, v);
+  };
+  grid.addEventListener('pointerup', end); grid.addEventListener('pointercancel', end);
+  swiping = () => !!(drag || flying);
 })();
 
 // ---------- header ----------
@@ -2280,7 +2336,8 @@ document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
   haptic(8); showGrid(); render();
 });
 $('#setHaptic').onchange = e => { settings.haptic = e.target.checked; localStorage.setItem('pdHaptic', e.target.checked ? '1' : '0'); haptic(15); };
-document.querySelectorAll('input[name=look]').forEach(r => r.onchange = () => { localStorage.setItem('pdLook', r.value); setLook(); haptic(8); });
+document.querySelectorAll('input[name=look]').forEach(r => r.onchange = () => { localStorage.setItem('pdLook', r.value); haptic(8);
+  if (document.startViewTransition && !calm()) document.startViewTransition(setLook); else setLook(); });
 $('#setNatural').onchange = e => { settings.natural = e.target.checked; localStorage.setItem('pdNatural', e.target.checked ? '1' : '0'); };
 $('#setSpeed').onchange = e => { settings.speed = Number(e.target.value); localStorage.setItem('pdSpeed', e.target.value); };
 $('#setMeet').onchange = e => { settings.meet = e.target.checked; localStorage.setItem('pdMeet', e.target.checked ? '1' : '0'); };
@@ -2634,6 +2691,46 @@ const landscape = () => innerWidth > innerHeight;
 function dims() { return landscape() ? { cols: settings.rows, rows: settings.cols } : { cols: settings.cols, rows: settings.rows }; }
 let wasLandscape = landscape();
 addEventListener('resize', () => { if (landscape() !== wasLandscape) { wasLandscape = landscape(); render(); } });
+
+// ---------- windows: they leave the way they came, and follow the finger down by their top edge ----------
+for (const d of document.querySelectorAll('dialog:not(#pad)')) {
+  const close = d.close.bind(d), open = d.showModal.bind(d);
+  let anim = null, y0, id, dy = 0, trail = [];
+  const low = () => innerWidth <= 600 && innerHeight > innerWidth;   // a sheet at the bottom; otherwise a window in the middle
+  const gone = v => { if (!d._leaving) return; d._leaving = false; if (anim) anim.cancel(); anim = null; d.style.transform = ''; close(v); };
+  d.close = v => {
+    if (!d.open || d._leaving) return;
+    d._leaving = true;
+    if (calm()) return gone(v);
+    const o = { duration: 200, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
+    anim = d.animate([{ transform: d.style.transform || 'none', opacity: 1 }, low() ? { transform: 'translateY(100%)', opacity: 1 } : { transform: 'translateY(10px) scale(.98)', opacity: 0 }], o);
+    d.animate([{ opacity: 1 }, { opacity: 0 }], { ...o, pseudoElement: '::backdrop' });
+    anim.onfinish = () => gone(v); setTimeout(() => gone(v), 320);
+  };
+  d.showModal = () => { gone(); dy = 0; open(); };
+  d.addEventListener('cancel', e => { e.preventDefault(); d.close(); });   // the phone's Back
+  const form = d.querySelector('form'); if (form) form.addEventListener('submit', e => { if (!e.defaultPrevented) { e.preventDefault(); d.close(); } });
+  // a tap beside the ones that hold nothing unsaved closes them too
+  if (/^(settings|macros|choose)$/.test(d.id)) d.addEventListener('click', e => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) d.close(); });
+  d.addEventListener('pointerdown', e => {
+    if (!low() || d._leaving || id !== undefined || d.scrollTop > 0 || e.clientY - d.getBoundingClientRect().top > 60 || e.target.closest('button, input, select, a')) return;
+    y0 = e.clientY; id = e.pointerId; dy = 0; trail = []; d.setPointerCapture(id);
+  });
+  d.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    dy = e.clientY - y0; if (dy < 0) dy *= .15;   // up gives only a little
+    trail.push([performance.now(), e.clientY]); while (trail.length > 2 && performance.now() - trail[0][0] > 90) trail.shift();
+    d.style.animation = 'none'; d.style.transform = `translateY(${dy}px)`;
+  });
+  const up = e => {
+    if (e.pointerId !== id) return; id = undefined;
+    const f = trail[0], l = trail.at(-1), v = trail.length > 1 ? (l[1] - f[1]) / Math.max(8, l[0] - f[0]) : 0;
+    if (e.type === 'pointerup' && (dy > d.offsetHeight * .3 || (v > .5 && dy > 16))) { haptic(6); d.close(); return; }
+    if (dy) { const a = d.animate([{ transform: d.style.transform }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' }); d.style.transform = ''; a.onfinish = null; }
+  };
+  d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up);
+  d.addEventListener('close', () => { d.style.transform = d.style.animation = ''; });
+}
 
 if (token) start(); else showPair();
 
