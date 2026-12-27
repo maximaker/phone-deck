@@ -10,7 +10,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Console">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="console.css?v=8">
+<link rel="stylesheet" href="console.css?v=9">
+<script>
+// the same look as the buttons view
+(() => {
+  const m = matchMedia('(prefers-color-scheme: light)');
+  const set = () => {
+    let look = 'dark'; try { look = localStorage.getItem('pdLook') || 'dark'; } catch {}
+    const light = look === 'light' || (look === 'auto' && m.matches);
+    document.documentElement.classList.toggle('light', light);
+    document.querySelector('meta[name=theme-color]').content = light ? '#eeeef0' : '#1d1e20';
+  };
+  set(); m.addEventListener('change', set); addEventListener('storage', set);
+})();
+</script>
 </head>
 <body>
 <main id="con" aria-label="Editing console">
