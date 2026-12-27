@@ -215,3 +215,23 @@ html.light {
   body.fn .rb .l, body.fn .k .alt { color: #111; } body.fnlock .fnk > * { color: #c2352a; }
   #typer { background: #f3f3f3; color: #222222; box-shadow: 0 20px 60px rgba(0,0,0,.4); } #typer input { background: #fff; color: #222222; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); } #typer button { background: var(--hot); color: #191204; }
 }
+
+/* ---------- the paper look: thin pressed lines on one grained surface (on top of the light look) ---------- */
+html.light.paper {
+  background: #dedcda;
+  body { --hot: #b24113; --hot-ink: #a53a0f; --ink: 28,26,24; --frame: #1c1a18; --press: -1px 1px 0 rgba(255,255,255,.85), inset 1px -1px 0 rgba(255,255,255,.55); --rib: none; color: #1c1a18; }
+  #con { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.55' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='58'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)' opacity='.38'/%3E%3C/svg%3E") 0 0 / 220px 220px, linear-gradient(180deg, #e1dfdd, #d9d6d3); box-shadow: none; } #brand { text-shadow: none; color: #1c1a18; }
+  #lcd { background: #070707; border-radius: 3.6rem; box-shadow: -1px 1px 0 rgba(255,255,255,.85); padding: 1.6rem; } .strip, .lite .strip { background: none; } #scr { background: #070707; }
+  .strip .v.on .bar i, #dots i.on, .pg i.on, #wd i.on { background: #f0692f; }
+  #pages { border-radius: 0; } .page { gap: .6rem; padding: 1px; background: none; }
+  .t, .page > .t:nth-child(n) { border-radius: 2.4rem !important; background: #dedcda; box-shadow: none; } .t .ic { background-image: none; color: #1c1a18; } .t:not(.txt):not(.off):not(.sel):has(> .ic)::before { display: none; }
+  .t.down { background: #bdb8b3; } .t.off { background: #161514; } .t.sel { background: #b24113; color: #fff; box-shadow: none; } .t.sel .ic { color: #fff; }
+  .keys { gap: .8rem; padding: .2rem; background: none; box-shadow: none; } .keys > .k:nth-child(n) { border-radius: 4.4rem !important; padding: 0 1rem; align-items: center; }
+  .c, .k, .k.down, .down > .c { background: transparent; border: 1.2px solid #1c1a18; box-shadow: var(--press); } .k.down, .down > .c { background: rgba(60,48,38,.14); box-shadow: inset 0 1.5px 4px rgba(40,28,20,.35); }
+  .rb.sel .c { background: #b24113; color: #170d08; }
+  .dial .body::before { opacity: .55; } .dial .drop, .dial.down .drop { box-shadow: none; } .dial .knurl { background: transparent; border: 1.2px solid #1c1a18; box-shadow: var(--press); }
+  .dial .cap { inset: 27%; background: transparent; border: 1.2px solid #1c1a18; box-shadow: var(--press); } .dial .lit { display: none; } .dial .halo { background: conic-gradient(from -135deg, #b24113 calc(var(--p, 0) * 270deg), transparent 0); } .dial .halo::before, .dial .halo::after { background: radial-gradient(circle at 50% 3%, #b24113 .15rem, transparent .17rem); filter: none; }
+  .dial .spin::after, #rim { filter: brightness(.2); } .dial.down .knurl { background: rgba(60,48,38,.1); }
+  #wheel { box-shadow: none; } #top2 { background: transparent; border: 1.2px solid #1c1a18; box-shadow: var(--press); } #top2::after { box-shadow: 0 0 0 .3rem #070707, -1px 1px 0 .34rem rgba(255,255,255,.8); }
+  #typer { background: #e4e2e0; border: 1.2px solid #1c1a18; border-radius: 28px; } #typer button { background: #b24113; color: #fff; border-radius: 999px; }
+}

@@ -2671,7 +2671,8 @@ function fitGrid() {
   // The gap is the same both ways, and sizes are whole pixels of the screen, so every edge is sharp.
   const px = v => Math.floor(v * devicePixelRatio) / devicePixelRatio;
   const colW = (w - (cols - 1) * GAP) / cols;
-  const rowH = px(Math.max(44, Math.min((h - (rows - 1) * GAP) / rows, colW * STRETCH)));
+  const paper = document.documentElement.classList.contains('paper');   // its keys are circles with their name underneath
+  const rowH = px(Math.max(44, Math.min((h - (rows - 1) * GAP) / rows, paper ? colW + (settings.labels ? 20 : 0) : colW * STRETCH)));
   g.style.setProperty('--rowh', rowH + 'px');
   const free = h - rows * rowH - (rows - 1) * GAP; g.style.setProperty('--free', free + 'px'); g.classList.toggle('airy', free > 84 && !sizing);
   // sideways, rows are the short side: columns stay in proportion and the grid sits in the middle

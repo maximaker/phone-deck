@@ -1427,4 +1427,97 @@ html.light {
   #pad .btn:active { background: rgba(0,0,0,.1); }
   #pad .btn[aria-pressed="true"], #pad .padTop .btn[aria-pressed="true"], #pad .padBtns .btn[aria-pressed="true"], #pad .btn.hint { background: #2b2b2b; color: #fff; }
   #pad .sheet .btn:not(.primary) { background: #fcfcfc; border-color: rgba(0,0,0,.16); }
+  /* done: a ring on the key instead of the tick, which would take the dimple's place */
+  .tile.ok::after { animation: okRing .7s ease-out; opacity: 1; }
 }
+@keyframes okRing { 0% { outline: 2px solid var(--hot); outline-offset: 0; } 60% { outline: 2px solid var(--hot); outline-offset: 1px; } 100% { outline: 2px solid transparent; outline-offset: 5px; } }
+
+/* =====================================================================
+   The paper look: thin black lines pressed into one warm, grained surface. Circles and pills, one rust-orange key, black strips for
+   what is live, a wooden edge below. It starts from the light look (both classes are set), so windows and forms come along.
+   --u is the size of a key: the largest circle that leaves room for its name underneath.
+   ===================================================================== */
+html.light.paper {
+  --bg-2: #dedcda; --text: #1c1a18; --muted: #625d59; --hot: #b24113; --hot-ink: #a53a0f; --line1: #1c1a18; --frame: #1c1a18; --lit: #1c1a18; --unlit: #b9b4af; --field: #e9e7e5; --warn: #a3281a;
+  --press: -1px 1px 0 rgba(255,255,255,.85), inset 1px -1px 0 rgba(255,255,255,.55); --gap: 8px; --pad: 14px;
+  body { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.55' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='58'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)' opacity='.38'/%3E%3C/svg%3E") 0 0 / 220px 220px, linear-gradient(180deg, #e1dfdd, #d9d6d3); }
+  body:not(.bar)::before { background: #1c1a18; height: 3px; }
+
+  /* the lower edge of the board: wood, with a hole for each screen */
+  #dots { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='60'%3E%3Cfilter id='w' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .7' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .13 0 0 0 0 .09 0 0 0 .75 -.16'/%3E%3C/filter%3E%3Crect width='300' height='60' filter='url(%23w)'/%3E%3C/svg%3E") 0 0 / 300px 60px, linear-gradient(180deg, #a78c81, #8b7469); }
+  #dots::before { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.55' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='58'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)' opacity='.38'/%3E%3C/svg%3E") 0 0 / 220px 220px, #d9d6d3; border-bottom: 1px solid #f4f2f0; box-shadow: 0 1px 1px rgba(40,24,16,.5); }
+  #dots button::before, #dots button.on::before { width: 8px; background: #1b120d; height: 8px; border-radius: 50%; box-shadow: 0 .5px 0 rgba(255,255,255,.35); } #dots button { width: 26px; justify-items: center; }
+  #dots::after { width: 22px; height: 8px; top: 26px; left: calc(50% - (var(--n, 1) * 31px - 5px) / 2 + 2px); background: #e0622b; }
+
+  /* keys */
+  #grid { --name: 20px; --u: min(var(--colw, 80px), calc(var(--rowh, 100px) - var(--name))); } body.no-labels & #grid { --name: 0px; }
+  .tile:not(.live):not(.wide), .tile.live.plain { padding: 0; background: none; box-shadow: none; border-radius: 0; color: var(--text); overflow: visible; }
+  #grid .tile:not(.live):not(.wide)::after, #grid .tile.live.plain::after { content: ""; position: absolute; z-index: 0; left: 50%; top: 0; width: var(--u); height: var(--u); aspect-ratio: auto; translate: -50% 0; border-radius: calc(var(--u) / 2);
+    background: transparent; border: 1.2px solid var(--line1); box-shadow: var(--press); filter: none; transform: none; transition: background .22s ease, box-shadow .22s ease; box-sizing: border-box; pointer-events: none; }
+  #grid .tile.big:not(.live):not(.wide)::after, #grid .tile.live.plain.big::after { width: 100%; height: calc(100% - var(--name)); }
+  #grid .tile:not(.live):not(.wide) > .ic, #grid .tile.live.plain > .ic { position: absolute; margin: 0 !important; left: 50%; top: calc(var(--u) / 2); translate: -50% -50%; }
+  /* on a wide or tall key the sign sits in its top right circle */
+  #grid .tile.big:not(.live):not(.wide) > .ic, #grid .tile.live.plain.big > .ic { left: calc(100% - var(--u) / 2); }
+  #grid .tile:not(.live):not(.wide) > .ic.lu, #grid .tile.live.plain > .ic.lu { width: calc(var(--u) * .36); height: calc(var(--u) * .36); background-image: none; color: var(--ink, var(--text)); }
+  #grid .tile:not(.live):not(.wide) > .ic:not(.lu) { font-size: calc(var(--u) * .34); }
+  #grid[style*="--cols"] .tile.appicon .ic img { width: calc(var(--u) * .48); height: calc(var(--u) * .48); }
+  #grid .tile:not(.live):not(.wide) > .lb, #grid .tile.live.plain .lv small { position: absolute; left: -3px; right: -3px; bottom: 0; height: var(--name); padding: 0; max-width: none; line-height: 20px; font-size: 12px; font-weight: 500; letter-spacing: -.01em; text-align: center; color: var(--text); display: block; -webkit-line-clamp: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; }
+  .red { --ink: #a3281a; }
+  #grid .tile.down::after { background: rgba(60,48,38,.13) !important; box-shadow: inset 0 1.5px 4px rgba(40,28,20,.35) !important; } #grid .tile.down > .ic { transform: scale(.95); }
+  /* orange: the way back, and whatever is switched on */
+  #grid .tile.back:not(.live):not(.wide)::after, #grid .tile.toggle.on:not(.wide)::after, #grid .tile.live.plain.src-awake.on::after, #grid .tile.live.plain.src-quiet.on::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.55' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='58'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)' opacity='.38'/%3E%3C/svg%3E") 0 0 / 220px 220px, var(--hot); background-blend-mode: multiply; box-shadow: -1px 1px 0 rgba(255,255,255,.85), inset 1px -1px 0 rgba(255,190,150,.55); }
+  #grid .tile.back > .ic, #grid .tile.toggle.on > .ic, #grid .tile.live.plain.on > .ic { color: #170d08; }
+  /* a folder is drawn with a double line */
+  #grid .tile.folder:not(.live):not(.wide)::before { content: ""; position: absolute; order: 0; z-index: 0; left: 50%; top: 5px; width: calc(var(--u) - 10px); height: calc(var(--u) - 10px); translate: -50% 0; border: 1px solid rgba(28,26,24,.45); border-radius: 999px; }
+  #grid .tile.folder.big::before { width: calc(100% - 10px); height: calc(100% - var(--name) - 10px); border-radius: calc(var(--u) / 2 - 5px); }
+  .tile .badge { top: 0; right: calc(50% - var(--u) / 2 - 2px); min-width: 20px; padding: 0 5px; line-height: 20px; border-radius: 10px; background: #dedcda; color: var(--text); box-shadow: 0 0 0 1px var(--line1); font-size: 11px; text-align: center; } .tile.big .badge { right: 2px; }
+  .tile .led, .tile.live.plain:not(.src-sound) .ring { display: none; }
+  .tile.add { margin: 0; border: 0; } #grid .tile.add::after { display: block; border-style: dashed; box-shadow: none; }
+  .tile.live.src-mic.hearing.plain::after { background: #c9361f; } .tile.live.plain.src-mic.hearing .ic { color: #fff; } .tile.live.plain.src-mic.hearing .lv small { color: var(--text); }
+
+  /* black strips and discs for what is live */
+  .tile.live:not(.plain), .tile.wide, #np { --hot: #f0692f; --lit: #f4f2f0; --unlit: #6d6864; --muted: #a8a29d; --ink: #f4f2f0; --text: #f6f4f2; background: #070707; border-radius: 28px; box-shadow: -1px 1px 0 rgba(255,255,255,.85); margin: 0; }
+  .tile.live:not(.plain).down { box-shadow: -1px 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px #4a4542; }
+  .tile.wide { border-radius: 46px; } .tile.wide.slider, .tile.wide.dial { padding-right: 34px; }
+  .tile.live.src-temp.warm, .tile.live.src-temp.hot, .tile.live.run:not(.idle) { box-shadow: -1px 1px 0 rgba(255,255,255,.85); }
+  #grid.airy { background: none; }
+  .wx { padding: 16px 18px !important; } @container (min-width: 146px) and (max-width: 200px) { #grid .wx .ic.lu { width: 30px; height: 30px; } .wx em { font-size: 30px; } .wx { column-gap: 8px; } } #np { padding: 13px 18px 13px 13px; } #npArt { border-radius: 16px; }
+  /* one small reading: a black disc with its name underneath, like the keys */
+  #grid .tile.live:not(.plain):not(.multi):not(.big):not(.src-level):not(.src-photos):not(.src-nowplaying):not(.callmic) { padding: 0; background: none; box-shadow: none; border-radius: 0; overflow: visible;
+    > .ic, > .trace, > .wx, > .secs { display: none !important; }
+    .lv { position: absolute; inset: 0; display: block; padding: 0; }
+    .ring { position: absolute; left: 50%; top: 0; width: var(--u); height: var(--u); max-width: none; translate: -50% 0; display: grid; place-items: center; border-radius: 50%; background: #070707; box-shadow: -1px 1px 0 rgba(255,255,255,.85); --d: var(--u); }
+    .ring::before { inset: 4px; } .ring b { font-size: calc(var(--u) * .25); line-height: 1.1; font-weight: 400; letter-spacing: -.03em; max-width: calc(var(--u) - 14px); }
+    .lv small { position: absolute; left: -3px; right: -3px; bottom: 0; max-width: none; height: var(--name); line-height: 20px; font-size: 12px; font-weight: 500; letter-spacing: -.01em; color: #1c1a18; text-align: center; display: block; }
+    .lv small::after { display: none; }
+  }
+  #grid .tile.live.net:not(.big) .ring b { font-size: calc(var(--u) * .17) !important; white-space: normal; text-align: center; }
+  .trace { box-shadow: 0 0 0 1px rgba(255,255,255,.16); }
+  #szBox { border-radius: 30px; }
+  .tile .rz { right: calc(50% - var(--u) / 2 - 6px); bottom: calc(var(--name) - 8px); } .tile.big .rz { right: -2px; } .tile.big.live:not(.plain) .rz { right: 6px; bottom: 6px; }
+  .tile.live.multi:not(.big) .lv { padding: 0 5px; } .tile.live.multi:not(.big) .st { font-size: 10.5px; }
+  #tabs button { border-radius: 999px; } header .btn { border-radius: 999px; }
+
+  /* windows: the same lines and pills */
+  dialog:not(#pad) { --tray: transparent; --panel: #dedcda; --rule: rgba(28,26,24,.18); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.55' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='58'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)' opacity='.38'/%3E%3C/svg%3E") 0 0 / 220px 220px, #dedcda; border: 0; } dialog:not(#pad) .row { background: linear-gradient(180deg, transparent, #e0dedc 16px); }
+  .btn, .btn.wide { border-radius: 999px; } .btn.ghost, .btn.calm, #toast .btn { background: transparent; border: 1.2px solid var(--line1); box-shadow: var(--press); color: var(--text); } .btn.ghost:active, .btn.calm:active { background: rgba(60,48,38,.13); }
+  .btn.primary { background: var(--hot); border: 1.2px solid var(--line1); box-shadow: var(--press); color: #fff; } .btn.danger { background: none; border: 0; box-shadow: none; }
+  header .btn.icon { background: transparent; border: 1.2px solid var(--line1); box-shadow: var(--press); } header, #tabs { background: rgba(222,220,218,.97); }
+  #tabs button, #tabs button:not(.on) { background: transparent; border: 1.2px solid var(--line1); box-shadow: var(--press); } #tabs button.on, #editBtn.active { background: var(--line1); color: #f6f4f2; }
+  .seg:not(.sizes), .gridpick .stepper { background: transparent; border: 1.2px solid var(--line1); border-radius: 999px; padding: 3px; gap: 2px; box-shadow: var(--press); }
+  .seg:not(.sizes) label span, .seg:not(.sizes) label:first-child span, .seg:not(.sizes) label:last-child span { background: transparent; border-radius: 999px; color: var(--muted); } .seg:not(.sizes) input:checked + span { background: var(--line1) !important; color: #f6f4f2 !important; }
+  .gridpick .stepper span { background: transparent; } .gridpick .stepper button, .gridpick .stepper button:last-child { width: 42px; height: 42px; border-radius: 50%; border: 1.2px solid var(--line1); background: transparent; }
+  .size3, .ipick, .pick, .stepadd .chip, #sizeBox .sizes label { background: transparent; border: 1.2px solid var(--line1); box-shadow: var(--press); } .size3, .stepadd .chip { border-radius: 999px; } .pick { border-radius: 26px; } .ipick { border-radius: 50%; aspect-ratio: 1; height: auto; }
+  .size3.on { background: var(--hot); color: #fff; box-shadow: var(--press); } .ipick.on, #sizeBox .sizes label:has(input:checked) { background: var(--line1); color: #f6f4f2; }
+  .ranger output { background: transparent; box-shadow: none; border: 1.2px solid var(--line1); border-radius: 999px; }
+  dialog input:not([type=radio]):not([type=checkbox]):not([type=range]), dialog select, #sayText, #pair input { border-radius: 24px; border-color: var(--line1); background-color: var(--field); }
+  dialog label.check input, dialog label.check input:checked { width: 48px; height: 28px; border-radius: 14px; background: transparent; border: 1.2px solid var(--line1); box-shadow: var(--press); } dialog label.check input:checked { background: var(--hot); }
+  dialog label.check input::after { top: 3.8px; left: 4px; width: 18px; height: 18px; background: var(--line1); } dialog label.check input:checked::after { background: #f6f4f2; transform: translateX(19px); }
+  #settings .pclist li { background: transparent; box-shadow: inset 0 0 0 1.2px var(--line1), -1px 1px 0 rgba(255,255,255,.85); border-radius: 32px; } #settings .pclist li .os { background: #070707; color: #f6f4f2; }
+  #toast, #note, #szBar, .sheet { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.55' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='58'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)' opacity='.38'/%3E%3C/svg%3E") 0 0 / 220px 220px, #e4e2e0; border: 1.2px solid var(--line1); border-radius: 28px; }
+  .iconpick .pv { border-radius: 50%; background-color: transparent; box-shadow: inset 0 0 0 1.2px var(--line1); }
+
+  /* trackpad: a blank sheet with one pressed line around it */
+  #pad, #pad::backdrop { background: #dedcda; } #padArea:not(.screen) { margin: 0 12px; border: 1.2px solid var(--line1); border-radius: 36px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.55' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='58'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)' opacity='.38'/%3E%3C/svg%3E") 0 0 / 220px 220px, #dedcda; box-shadow: var(--press); } #padArea p { background: none; }
+}
+

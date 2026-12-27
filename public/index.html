@@ -10,15 +10,16 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=81">
+<link rel="stylesheet" href="/style.css?v=82">
 <script>
 // the look, before anything is drawn: dark, light, or whatever the phone uses
 (() => {
   const m = matchMedia('(prefers-color-scheme: light)');
   window.setLook = () => {
-    const look = localStorage.getItem('pdLook') || 'dark', light = look === 'light' || (look === 'auto' && m.matches);
+    const look = localStorage.getItem('pdLook') || 'dark', paper = look === 'paper', light = look === 'light' || paper || (look === 'auto' && m.matches);
     document.documentElement.classList.toggle('light', light);
-    document.querySelector('meta[name=theme-color]').content = light ? '#ededed' : '#111111';
+    document.documentElement.classList.toggle('paper', paper);
+    document.querySelector('meta[name=theme-color]').content = paper ? '#dedcda' : light ? '#ededed' : '#111111';
     dispatchEvent(new Event('look'));
   };
   setLook(); m.addEventListener('change', setLook);
@@ -253,6 +254,7 @@
     <div class="seg" role="radiogroup" aria-label="Look">
       <label><input type="radio" name="look" value="dark"><span>Dark</span></label>
       <label><input type="radio" name="look" value="light"><span>Light</span></label>
+      <label><input type="radio" name="look" value="paper"><span>Paper</span></label>
       <label><input type="radio" name="look" value="auto" aria-label="Auto, same as the phone"><span>Auto</span></label>
     </div>
     <h3 class="sec"><span class="ic lu" style="--i:url(/icons/layout-grid.svg)"></span>Grid <small id="gridHint"></small></h3>
@@ -322,6 +324,6 @@
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=100"></script>
+<script src="/app.js?v=101"></script>
 </body>
 </html>

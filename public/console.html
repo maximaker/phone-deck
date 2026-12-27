@@ -10,16 +10,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Console">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="console.css?v=12">
+<link rel="stylesheet" href="console.css?v=13">
 <script>
 // the same look as the buttons view
 (() => {
   const m = matchMedia('(prefers-color-scheme: light)');
   const set = () => {
     let look = 'dark'; try { look = localStorage.getItem('pdLook') || 'dark'; } catch {}
-    const light = look === 'light' || (look === 'auto' && m.matches);
+    const paper = look === 'paper', light = look === 'light' || paper || (look === 'auto' && m.matches);
     document.documentElement.classList.toggle('light', light);
-    document.querySelector('meta[name=theme-color]').content = light ? '#eeeef0' : '#1d1e20';
+    document.documentElement.classList.toggle('paper', paper);
+    document.querySelector('meta[name=theme-color]').content = paper ? '#dedcda' : light ? '#eeeeee' : '#1d1e20';
   };
   set(); m.addEventListener('change', set); addEventListener('storage', set);
 })();
