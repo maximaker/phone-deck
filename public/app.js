@@ -872,6 +872,7 @@ function joinKeys(items, cols, rows) {
   }
   for (const it of items) {
     if (!it.el) continue;
+    if (!isKey(it)) it.el.classList.toggle('level', it.h === 1 && items.some(o => o !== it && o.r <= it.r && o.r + o.h > it.r && isKey(o)));
     const { r, c } = it, b = r + it.h - 1, e = c + it.w - 1;
     if (isKey(it)) {
       const corner = (y, x, dy, dx) => key(y + dy, x) || key(y, x + dx) ? '4px' : '16px';
@@ -2317,7 +2318,7 @@ $('#setBtn').onclick = () => {
   showGrid();
   $('#setWake').checked = settings.wake;
   $('#setHaptic').checked = settings.haptic;
-  document.querySelector(`input[name=look][value=${localStorage.getItem('pdLook') || 'dark'}]`).checked = true;
+  document.querySelector(`input[name=look][value=${localStorage.getItem('pdLook') || 'dark'}]`).checked = document.querySelector(`input[name=style][value=${localStorage.getItem('pdStyle') || 'classic'}]`).checked = true;
   $('#setNatural').checked = settings.natural; $('#setSpeed').value = settings.speed; showSpeed();
   $('#setFade').checked = settings.fade;
   $('#setMeet').checked = settings.meet;
@@ -2348,7 +2349,7 @@ document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
   haptic(8); showGrid(); render();
 });
 $('#setHaptic').onchange = e => { settings.haptic = e.target.checked; localStorage.setItem('pdHaptic', e.target.checked ? '1' : '0'); haptic(15); };
-document.querySelectorAll('input[name=look]').forEach(r => r.onchange = () => { localStorage.setItem('pdLook', r.value); haptic(8);
+document.querySelectorAll('input[name=look], input[name=style]').forEach(r => r.onchange = () => { localStorage.setItem(r.name === 'style' ? 'pdStyle' : 'pdLook', r.value); haptic(8);
   if (document.startViewTransition && !calm()) document.startViewTransition(setLook); else setLook(); });
 $('#setNatural').onchange = e => { settings.natural = e.target.checked; localStorage.setItem('pdNatural', e.target.checked ? '1' : '0'); };
 const showSpeed = () => { const r = $('#setSpeed'); $('#speedNow').textContent = Number(r.value).toFixed(1) + '×'; r.style.setProperty('--f', (r.value - r.min) / (r.max - r.min)); };
@@ -2672,7 +2673,9 @@ function fitGrid() {
   const px = v => Math.floor(v * devicePixelRatio) / devicePixelRatio;
   const colW = (w - (cols - 1) * GAP) / cols;
   const paper = document.documentElement.classList.contains('paper');   // its keys are circles with their name underneath
-  const rowH = px(Math.max(44, Math.min((h - (rows - 1) * GAP) / rows, paper ? colW + (settings.labels ? 20 : 0) : colW * STRETCH)));
+  const room = (h - (rows - 1) * GAP) / rows, name = !settings.labels ? 0 : room >= colW + 34 ? 34 : 20;   // tall rows: names may take two lines
+  const rowH = px(Math.max(44, Math.min(room, paper ? colW + name : colW * STRETCH)));
+  g.style.setProperty('--nameh', name + 'px'); g.classList.toggle('names2', name === 34);
   g.style.setProperty('--rowh', rowH + 'px');
   const free = h - rows * rowH - (rows - 1) * GAP; g.style.setProperty('--free', free + 'px'); g.classList.toggle('airy', free > 84 && !sizing);
   // sideways, rows are the short side: columns stay in proportion and the grid sits in the middle

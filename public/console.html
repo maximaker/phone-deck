@@ -10,17 +10,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Console">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="console.css?v=13">
+<link rel="stylesheet" href="console.css?v=14">
 <script>
 // the same look as the buttons view
 (() => {
-  const m = matchMedia('(prefers-color-scheme: light)');
+  const m = matchMedia('(prefers-color-scheme: light)'), get = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  // two choices: the style (classic or paper) and its shade (dark, light, or whatever the phone uses)
   const set = () => {
-    let look = 'dark'; try { look = localStorage.getItem('pdLook') || 'dark'; } catch {}
-    const paper = look === 'paper', light = look === 'light' || paper || (look === 'auto' && m.matches);
-    document.documentElement.classList.toggle('light', light);
-    document.documentElement.classList.toggle('paper', paper);
-    document.querySelector('meta[name=theme-color]').content = paper ? '#dedcda' : light ? '#eeeeee' : '#1d1e20';
+    if (get('pdLook') === 'paper') { localStorage.setItem('pdStyle', 'paper'); localStorage.setItem('pdLook', 'light'); }   // from when paper was one of the looks
+    const paper = get('pdStyle') === 'paper', shade = get('pdLook') || 'dark', light = shade === 'light' || (shade === 'auto' && m.matches), on = document.documentElement.classList;
+    on.toggle('light', light || paper); on.toggle('paper', paper); on.toggle('night', paper && !light);   // paper is drawn on top of the light look, at night too
+    document.querySelector('meta[name=theme-color]').content = paper ? (light ? '#dedcda' : '#211f1d') : light ? '#eeeeee' : '#1d1e20';
   };
   set(); m.addEventListener('change', set); addEventListener('storage', set);
 })();
