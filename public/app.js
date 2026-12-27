@@ -38,6 +38,20 @@ function setIcon(el, v, fallback) {
   else { el.textContent = v; el.style.removeProperty("--i"); }
 }
 document.querySelectorAll('.ic.lu[style*="/icons/"]').forEach(el => { const n = el.getAttribute('style').match(/icons\/([a-z0-9-]+)\.svg/); if (n) setIcon(el, n[1]); });
+// a logo that is white with nothing behind it (checked once per picture; the light look turns it black)
+const pale = new Map();
+function isPale(im) {
+  if (pale.has(im.src)) return pale.get(im.src);
+  let yes = false;
+  try {
+    const c = Object.assign(document.createElement('canvas'), { width: 24, height: 24 }), x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(im, 0, 0, 24, 24);
+    const d = x.getImageData(0, 0, 24, 24).data; let ink = 0, white = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 100) { ink++; if (Math.min(d[i], d[i + 1], d[i + 2]) > 215) white++; }
+    yes = ink > 0 && ink < 460 && white > ink * .92;
+  } catch {}
+  pale.set(im.src, yes); return yes;
+}
 const haptic = p => { if (settings.haptic && navigator.vibrate) navigator.vibrate(p); };
 const uid = () => 'p' + Math.random().toString(36).slice(2, 8);
 const anyDialogOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open);
@@ -1178,7 +1192,7 @@ function tile(b) {
     t.setAttribute('aria-pressed', on);
     t.insertAdjacentHTML('beforeend', '<span class="led" aria-hidden="true"></span>');
   }
-  if (b.img) { t.classList.add('appicon'); const im = new Image(); im.onerror = () => { im.remove(); t.classList.remove('appicon'); setIcon(t.querySelector('.ic'), b.icon, 'circle'); }; im.src = b.img; im.alt = ''; t.querySelector('.ic').append(im); }
+  if (b.img) { t.classList.add('appicon'); const im = new Image(); im.onerror = () => { im.remove(); t.classList.remove('appicon'); setIcon(t.querySelector('.ic'), b.icon, 'circle'); }; im.onload = () => im.classList.toggle('pale', isPale(im)); im.src = b.img; im.alt = ''; t.querySelector('.ic').append(im); }
   else setIcon(t.querySelector('.ic'), b.icon, b.folder ? 'folder' : 'circle');
   t.setAttribute('aria-label', b.label); // keeps its name when labels are hidden
   t.querySelector('.lb').textContent = b.label;
@@ -2222,6 +2236,7 @@ $('#setBtn').onclick = () => {
   showGrid();
   $('#setWake').checked = settings.wake;
   $('#setHaptic').checked = settings.haptic;
+  document.querySelector(`input[name=look][value=${localStorage.getItem('pdLook') || 'dark'}]`).checked = true;
   $('#setNatural').checked = settings.natural; $('#setSpeed').value = settings.speed;
   $('#setFade').checked = settings.fade;
   $('#setMeet').checked = settings.meet;
@@ -2246,6 +2261,7 @@ document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
   haptic(8); showGrid(); render();
 });
 $('#setHaptic').onchange = e => { settings.haptic = e.target.checked; localStorage.setItem('pdHaptic', e.target.checked ? '1' : '0'); haptic(15); };
+document.querySelectorAll('input[name=look]').forEach(r => r.onchange = () => { localStorage.setItem('pdLook', r.value); setLook(); haptic(8); });
 $('#setNatural').onchange = e => { settings.natural = e.target.checked; localStorage.setItem('pdNatural', e.target.checked ? '1' : '0'); };
 $('#setSpeed').onchange = e => { settings.speed = Number(e.target.value); localStorage.setItem('pdSpeed', e.target.value); };
 $('#setMeet').onchange = e => { settings.meet = e.target.checked; localStorage.setItem('pdMeet', e.target.checked ? '1' : '0'); };

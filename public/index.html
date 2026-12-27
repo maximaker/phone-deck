@@ -10,7 +10,19 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=76">
+<link rel="stylesheet" href="/style.css?v=77">
+<script>
+// the look, before anything is drawn: dark, light, or whatever the phone uses
+(() => {
+  const m = matchMedia('(prefers-color-scheme: light)');
+  window.setLook = () => {
+    const look = localStorage.getItem('pdLook') || 'dark', light = look === 'light' || (look === 'auto' && m.matches);
+    document.documentElement.classList.toggle('light', light);
+    document.querySelector('meta[name=theme-color]').content = light ? '#ebebed' : '#111111';
+  };
+  setLook(); m.addEventListener('change', setLook);
+})();
+</script>
 </head>
 <body>
 <section id="pair" hidden>
@@ -237,6 +249,11 @@
 <dialog id="settings">
   <form method="dialog">
     <h2>Settings</h2>
+    <div class="seg" role="radiogroup" aria-label="Look">
+      <label><input type="radio" name="look" value="dark"><span>Dark</span></label>
+      <label><input type="radio" name="look" value="light"><span>Light</span></label>
+      <label><input type="radio" name="look" value="auto" aria-label="Auto, same as the phone"><span>Auto</span></label>
+    </div>
     <div class="gridpick">
       <span class="glabel">Grid</span>
       <div class="stepper" aria-label="Columns">
@@ -307,6 +324,6 @@
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=95"></script>
+<script src="/app.js?v=96"></script>
 </body>
 </html>
