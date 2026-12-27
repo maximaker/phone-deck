@@ -2318,7 +2318,7 @@ $('#setBtn').onclick = () => {
   $('#setWake').checked = settings.wake;
   $('#setHaptic').checked = settings.haptic;
   document.querySelector(`input[name=look][value=${localStorage.getItem('pdLook') || 'dark'}]`).checked = true;
-  $('#setNatural').checked = settings.natural; $('#setSpeed').value = settings.speed;
+  $('#setNatural').checked = settings.natural; $('#setSpeed').value = settings.speed; showSpeed();
   $('#setFade').checked = settings.fade;
   $('#setMeet').checked = settings.meet;
   $('#setLabels').checked = settings.labels;
@@ -2329,7 +2329,13 @@ const shortSide = () => Math.min(innerWidth, innerHeight);
 const GRID_LIMITS = { get cols() { return [2, Math.max(6, Math.min(12, Math.floor((shortSide() - 14) / 62)))]; }, get rows() { return [2, 10]; } };
 function showGrid() {
   $('#gCols').textContent = settings.cols; $('#gRows').textContent = settings.rows;
-  $('#gridHint').textContent = `${settings.cols} across, ${settings.rows} down: ${settings.cols * settings.rows} buttons per screen`;
+  // a few good sizes, one tap away; the one in use is outlined
+  $('#gridSizes').replaceChildren(...(shortSide() >= 600 ? [[4, 5], [5, 7], [6, 8], [8, 6], [10, 8], [12, 10]] : [[3, 4], [3, 5], [4, 5], [4, 6], [4, 8], [5, 8]]).filter(([c]) => c <= GRID_LIMITS.cols[1]).map(([c, r]) => {
+    const b = document.createElement('button'), on = c === settings.cols && r === settings.rows; b.type = 'button'; b.className = 'size3' + (on ? ' on' : ''); b.textContent = `${c} × ${r}`; b.setAttribute('aria-pressed', on);
+    b.onclick = () => { settings.cols = c; settings.rows = r; localStorage.setItem('pdCols', c); localStorage.setItem('pdRows', r); haptic(8); showGrid(); render(); };
+    return b;
+  }));
+  $('#gridHint').textContent = `${settings.cols * settings.rows} buttons per screen`;
   document.querySelectorAll('.stepper button').forEach(b => {
     const [lo, hi] = GRID_LIMITS[b.dataset.k], v = settings[b.dataset.k] + Number(b.dataset.d);
     b.disabled = v < lo || v > hi;
@@ -2345,7 +2351,8 @@ $('#setHaptic').onchange = e => { settings.haptic = e.target.checked; localStora
 document.querySelectorAll('input[name=look]').forEach(r => r.onchange = () => { localStorage.setItem('pdLook', r.value); haptic(8);
   if (document.startViewTransition && !calm()) document.startViewTransition(setLook); else setLook(); });
 $('#setNatural').onchange = e => { settings.natural = e.target.checked; localStorage.setItem('pdNatural', e.target.checked ? '1' : '0'); };
-$('#setSpeed').onchange = e => { settings.speed = Number(e.target.value); localStorage.setItem('pdSpeed', e.target.value); };
+const showSpeed = () => { const r = $('#setSpeed'); $('#speedNow').textContent = Number(r.value).toFixed(1) + '×'; r.style.setProperty('--f', (r.value - r.min) / (r.max - r.min)); };
+$('#setSpeed').oninput = e => { settings.speed = Number(e.target.value); localStorage.setItem('pdSpeed', e.target.value); showSpeed(); haptic(4); };
 $('#setMeet').onchange = e => { settings.meet = e.target.checked; localStorage.setItem('pdMeet', e.target.checked ? '1' : '0'); };
 $('#setWake').onchange = e => { settings.wake = e.target.checked; localStorage.setItem('pdWake', e.target.checked ? '1' : '0'); keepAwake(settings.wake); };
 $('#pcSwitch').onclick = $('#pairSwitch').onclick = () => { drawPCs(); $('#settings').showModal(); $('#pcList').scrollIntoView({ block: 'center' }); };

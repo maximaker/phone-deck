@@ -175,10 +175,11 @@ html.light {
   .lite .dial .body { width: 12.4rem; height: 12.4rem; } .lite .dial .halo { --rw: .4rem; }
   @media (orientation: landscape) { .lite .dial .body { width: 10.8rem; height: 10.8rem; } }
   @media (orientation: portrait) { body:not(.lite) .dial .body { width: 8.8rem; height: 8.8rem; } }
-  #wheel { box-shadow: 0 0 0 .5rem #c4c4c4, 0 .1rem 0 .62rem #fff, .6rem 1.4rem 2.4rem .3rem rgba(0,0,0,.34); }
-  #rim { background: repeating-conic-gradient(#858585 0 .8deg, #fafafa 1.05deg 1.5deg, #bcbcbc 1.8deg 2deg); }
-  #top2 { background: conic-gradient(from -20deg, #ffffff, #e2e2e2 9%, #cfcfcf 24%, #f3f3f3 40%, #cbcbcb 52%, #dcdcdc 68%, #f7f7f7 82%, #dcdcdc 91%, #ffffff); box-shadow: inset 0 .16rem .15rem #fff, inset 0 -.5rem 1rem rgba(0,0,0,.16), 0 0 .3rem rgba(0,0,0,.5); }
-  #top2::after { box-shadow: 0 0 0 .3rem #1a1a1a, 0 .12rem 0 .42rem #fff; }
+  /* the wheel: the same smooth disc as the dials. The notch travels with your finger, so you can see it turn */
+  #wheel { box-shadow: 0 0 0 1px rgba(0,0,0,.24), 0 .7rem 1.2rem rgba(0,0,0,.22), 0 1.8rem 3rem rgba(0,0,0,.14); }
+  #top2 { inset: 0; background: linear-gradient(180deg, #f2f2f2, #dedede 55%, #c4c4c4); box-shadow: inset 0 .14rem .06rem #fff, inset 0 -.12rem .12rem rgba(0,0,0,.16); }
+  #rim { z-index: 1; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 1.6L8.6 7.6Q5 9 1.4 7.6Z' fill='%238d8d8d' stroke='%238d8d8d' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") 50% 1.7rem / 1.5rem 1.5rem no-repeat; } #scr { z-index: 2; }
+  #top2::after { inset: 5.2rem; box-shadow: 0 0 0 .3rem #0a0a0a, 0 0 0 .36rem rgba(0,0,0,.3), 0 .14rem 0 .4rem #fff, 0 .9rem 1.4rem .3rem rgba(0,0,0,.16); }
   #scr { color: #f3f3f3; background: var(--rib), #101011; } #ring.arc { background: conic-gradient(from -140deg, var(--hot) calc(var(--p, 0) * 280deg), #3a3a3c 0 280deg, transparent 0); }
   #quad .q.sel { background: color-mix(in srgb, var(--hot) 42%, #050505); }
 

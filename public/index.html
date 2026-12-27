@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=80">
+<link rel="stylesheet" href="/style.css?v=81">
 <script>
 // the look, before anything is drawn: dark, light, or whatever the phone uses
 (() => {
@@ -249,40 +249,37 @@
 
 <dialog id="settings">
   <form method="dialog">
-    <h2>Settings</h2>
+    <h2><span class="ic lu" style="--i:url(/icons/settings.svg)"></span>Settings</h2>
     <div class="seg" role="radiogroup" aria-label="Look">
       <label><input type="radio" name="look" value="dark"><span>Dark</span></label>
       <label><input type="radio" name="look" value="light"><span>Light</span></label>
       <label><input type="radio" name="look" value="auto" aria-label="Auto, same as the phone"><span>Auto</span></label>
     </div>
+    <h3 class="sec"><span class="ic lu" style="--i:url(/icons/layout-grid.svg)"></span>Grid <small id="gridHint"></small></h3>
     <div class="gridpick">
-      <span class="glabel">Grid</span>
-      <div class="stepper" aria-label="Columns">
-        <button type="button" data-k="cols" data-d="-1" aria-label="Fewer columns">−</button><b id="gCols"></b><button type="button" data-k="cols" data-d="1" aria-label="More columns">+</button>
-      </div>
-      <span class="times">×</span>
-      <div class="stepper" aria-label="Rows">
-        <button type="button" data-k="rows" data-d="-1" aria-label="Fewer rows">−</button><b id="gRows"></b><button type="button" data-k="rows" data-d="1" aria-label="More rows">+</button>
-      </div>
+      <div class="stepper" role="group" aria-label="Columns"><button type="button" data-k="cols" data-d="-1" aria-label="Fewer columns">−</button><span><b id="gCols"></b> across</span><button type="button" data-k="cols" data-d="1" aria-label="More columns">+</button></div>
+      <div class="stepper" role="group" aria-label="Rows"><button type="button" data-k="rows" data-d="-1" aria-label="Fewer rows">−</button><span><b id="gRows"></b> down</span><button type="button" data-k="rows" data-d="1" aria-label="More rows">+</button></div>
     </div>
-    <p class="hint" id="gridHint"></p>
-    <label class="check"><input type="checkbox" id="setLabels"> Show labels under the icons</label>
-    <label class="check"><input type="checkbox" id="setWake"> Keep the screen on</label>
-    <label class="check"><input type="checkbox" id="setHaptic"> Vibrate on tap</label>
-    <label class="check"><input type="checkbox" id="setMeet"> Show the call page when a call starts</label>
-    <label class="check"><input type="checkbox" id="setFade"> Fade everything but the buttons when idle</label>
-    <h3 class="subhead">Trackpad</h3>
-    <label>Pointer speed <select id="setSpeed"><option value="0.7">Slower</option><option value="1">Normal</option><option value="1.4">Faster</option><option value="1.9">Fastest</option></select></label>
-    <label class="check"><input type="checkbox" id="setNatural"> Scroll like the phone: the page follows your fingers</label>
-    <h3 class="subhead">Your computers</h3>
+    <div class="sizes3" id="gridSizes" role="group" aria-label="Ready-made grids"></div>
+    <h3 class="sec"><span class="ic lu" style="--i:url(/icons/sliders-horizontal.svg)"></span>Buttons</h3>
+    <div class="group">
+      <label class="check"><span>Labels under the icons</span><input type="checkbox" id="setLabels"></label>
+      <label class="check"><span>Vibrate on tap</span><input type="checkbox" id="setHaptic"></label>
+      <label class="check"><span>Keep the screen on</span><input type="checkbox" id="setWake"></label>
+      <label class="check"><span>Quiet when idle<small>Only the buttons stay bright</small></span><input type="checkbox" id="setFade"></label>
+      <label class="check"><span>Call page<small>Opens by itself when a call starts</small></span><input type="checkbox" id="setMeet"></label>
+    </div>
+    <h3 class="sec"><span class="ic lu" style="--i:url(/icons/mouse-pointer-2.svg)"></span>Trackpad</h3>
+    <div class="group">
+      <label class="ranger"><span>Pointer speed</span><output id="speedNow" for="setSpeed"></output><input type="range" id="setSpeed" min="0.4" max="2.4" step="0.1"></label>
+      <label class="check"><span>Scroll like the phone<small>The page follows your fingers</small></span><input type="checkbox" id="setNatural"></label>
+    </div>
+    <h3 class="sec"><span class="ic lu" style="--i:url(/icons/monitor.svg)"></span>Your computers</h3>
     <ul id="pcList" class="pclist"></ul>
     <button type="button" id="pcFind" class="btn ghost wide">Find other computers</button>
     <button type="button" id="awayBtn" class="btn ghost wide" hidden>Connect over the internet</button>
-    <div class="row">
-      <button type="button" id="setUnpair" class="btn danger">Unpair this phone</button>
-      <span class="grow"></span>
-      <button class="btn primary">Done</button>
-    </div>
+    <button type="button" id="setUnpair" class="btn danger wide">Unpair this phone</button>
+    <div class="row"><button class="btn calm">Done</button></div>
   </form>
 </dialog>
 <dialog id="say">
@@ -325,6 +322,6 @@
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=99"></script>
+<script src="/app.js?v=100"></script>
 </body>
 </html>

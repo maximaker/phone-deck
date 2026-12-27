@@ -1200,6 +1200,54 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 /* the stretch of a chart that matters now is marked in the light look only */
 .trace .nowf, .trace .nowl, .trace .beam { display: none; }
 
+/* ---------- windows: a flat panel, grey trays with a darker chip for what is chosen, thin outlines around groups ---------- */
+dialog:not(#pad) { --panel: #181818; --tray: #262626; --rule: #2d2d2d; }
+html:not(.light) dialog:not(#pad) { background: var(--panel); border-color: var(--rule); }
+html:not(.light) dialog:not(#pad) .row { background: linear-gradient(180deg, transparent, var(--panel) 16px); }
+dialog:not(#pad) h2 { font-weight: 500; display: flex; align-items: center; gap: 14px; } dialog:not(#pad) h2 > .ic { width: 22px; height: 22px; color: var(--muted); }
+html:not(.light) dialog .seg { background: var(--tray); box-shadow: none; }
+html:not(.light) dialog .seg input:checked + span { background: var(--panel); color: var(--text); font-weight: 500; }
+html:not(.light) dialog .seg span { color: #9a9a9a; }
+html:not(.light) dialog input:not([type=radio]):not([type=checkbox]), html:not(.light) dialog select, html:not(.light) #sayText { background-color: transparent; border-color: #353535; }
+html:not(.light) dialog select option { background: var(--tray); }
+html:not(.light) dialog .btn.ghost { background: var(--tray); border-color: transparent; }
+html:not(.light) dialog .step { background: var(--tray); border-color: transparent; } html:not(.light) dialog #steps input { background-color: var(--panel); }
+html:not(.light) dialog .pick, html:not(.light) dialog .ipick:not(.on), html:not(.light) dialog .chip { background: var(--tray); }
+dialog .seg { border-radius: 14px; padding: 5px; gap: 2px; } dialog .seg span { border-radius: 10px; padding: 10px 4px; font-size: 15px; line-height: 20px; } dialog .seg.sizes { padding: 0; }
+.btn.calm { flex: 1 1 100% !important; background: #353535; color: var(--text); } .btn.calm:active { background: #404040; }
+#settings .subhead { display: flex; align-items: baseline; justify-content: space-between; margin: 28px 0 10px; color: var(--muted); } #gridHint { font-weight: 400; font-size: 13px; }
+#settings .seg { margin-bottom: 0; } #settings .seg + .group { margin-top: 10px; }
+.gridpick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.gridpick .stepper { justify-content: space-between; padding: 6px; border-radius: 14px; background: var(--tray); box-shadow: none; font-size: 15px; color: var(--muted); white-space: nowrap; }
+.gridpick .stepper b { min-width: 0; font-size: 16px; font-weight: 500; color: var(--text); }
+.gridpick .stepper button { position: relative; width: 38px; height: 38px; border-radius: 10px; background: var(--panel); display: grid; place-items: center; line-height: 1; transition: transform .16s var(--ease-out), opacity .2s; } .gridpick .stepper button::after { content: ""; position: absolute; inset: -6px; } .gridpick .stepper button:active { transform: scale(.94); }
+.group { border: 1px solid var(--rule); border-radius: 16px; padding: 0 16px; }
+dialog .group label.check { gap: 14px; min-height: 58px; padding: 9px 0; } dialog .group label.check + label.check { border-top-color: var(--rule); }
+.group label.check > .ic { flex: none; width: 20px; height: 20px; color: var(--muted); } .group label.check > span:not(.ic) { flex: 1; min-width: 0; line-height: 21px; } .group small { display: block; font-size: 13px; line-height: 18px; color: var(--muted); }
+#settings .pclist li { min-height: 64px; padding: 10px 12px; border-radius: 16px; background: var(--tray); box-shadow: none; } #settings .pclist li .os { box-sizing: border-box; width: 40px; height: 40px; padding: 11px; margin-right: 4px; border-radius: 50%; background: var(--panel); }
+html:not(.light) #settings .pclist .btn.ghost { background: var(--panel); } #settings .pclist + .btn { margin-top: 10px; } #settings .btn.wide { margin-bottom: 0; } #settings .btn.wide + .btn.wide { margin-top: 10px; }
+#settings .btn.danger { border-color: transparent; background: none; box-shadow: none; }
+
+/* sections: an icon and a name, and a hairline from edge to edge */
+#settings .sec { position: relative; display: flex; align-items: center; gap: 12px; margin: 26px 0 14px; padding-top: 24px; font-size: 16px; font-weight: 500; line-height: 22px; color: var(--text); }
+#settings .sec::before { content: ""; position: absolute; top: 0; left: -20px; right: -20px; height: 1px; background: var(--rule); }
+#settings .sec > .ic { width: 20px; height: 20px; color: var(--muted); } #settings .sec small { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--muted); }
+#settings .group { border: 0; border-radius: 0; padding: 0; background: none; } #settings .group label.check:first-child, #settings .group .ranger { min-height: 52px; padding-top: 2px; } #settings .group label.check:last-child { min-height: 50px; padding-bottom: 0; }
+/* ready-made sizes: the one in use gets the accent and a soft ring */
+.sizes3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+.size3 { height: 46px; border: 1px solid #363636; border-radius: 12px; background: var(--tray); color: var(--text); font: inherit; font-size: 15px; font-variant-numeric: tabular-nums; transition: transform .16s var(--ease-out), border-color .2s, box-shadow .2s; } .size3:active { transform: scale(.97); }
+.size3.on { border-color: var(--hot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--hot) 24%, transparent); }
+/* a value in its chip, and the slider that sets it */
+#settings .ranger { display: grid; grid-template-columns: 1fr auto minmax(96px, 36%); align-items: center; gap: 16px; margin: 0; font-size: 16px; color: var(--text); }
+.ranger output { min-width: 58px; padding: 8px 10px; border-radius: 10px; background: var(--tray); font-size: 15px; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+#settings .ranger input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none; touch-action: none;
+  background: linear-gradient(to right, var(--hot) calc(10px + var(--f, .3) * (100% - 20px)), color-mix(in srgb, var(--hot) 32%, var(--panel)) 0) center / 100% 3px no-repeat; }
+.ranger input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--hot); transition: transform .16s var(--ease-out); } .ranger input:active::-webkit-slider-thumb { transform: scale(1.2); }
+.ranger input::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--hot); }
+#settings .ranger + label.check { border-top: 1px solid var(--rule); min-height: 58px; padding-top: 9px; }
+/* the field being typed in */
+dialog input:not([type=radio]):not([type=checkbox]):not([type=range]):focus, dialog select:focus, #sayText:focus, #pair input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--hot) 24%, transparent) !important; }
+
 /* ---------- movement: quick, and out of the way ---------- */
 :root { --ease-out: cubic-bezier(.22,1,.36,1); }
 #grid.enter > * { animation-duration: .32s; animation-timing-function: var(--ease-out); animation-delay: calc(var(--i, 0) * 16ms); }
@@ -1362,6 +1410,12 @@ html.light {
   .stepper b { color: var(--text); } #sizeBox .sizes label { background: var(--field); }
   .ipick, .pick, .stepadd .chip { background: linear-gradient(180deg, #fdfdfd, #f0f0f0); color: var(--text); box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); border-color: transparent; } .ipick.on { background: #2b2b2b; color: #fff; }
   .pick.on { box-shadow: inset 0 0 0 2px var(--hot); } .iconpick .pv { background-color: #fcfcfc; color: #3a3a3a; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+  dialog:not(#pad) { --tray: #dadada; --panel: #f3f3f3; --rule: rgba(0,0,0,.13); } .size3 { background: linear-gradient(180deg, #f6f6f6, #dedede); border-color: #a5a5a5; } .size3.on { border-color: var(--hot); } .ranger output { background: #fcfcfc; box-shadow: inset 0 0 0 1px var(--rule); }
+  .btn.calm { background: linear-gradient(180deg, #f6f6f6, #dedede); box-shadow: 0 0 0 1.5px var(--frame), inset 0 1px 0 #fff; } .btn.calm:active { background: linear-gradient(180deg, #d3d3d3, #e4e4e4); }
+  /* the steppers are little keypads too: a key at each end of the reading */
+  .gridpick .stepper { gap: 2px; padding: 2px; background: var(--frame); box-shadow: none; } .gridpick .stepper span { flex: 1; height: 44px; display: grid; grid-auto-flow: column; gap: 5px; justify-content: center; align-items: center; background: #ececec; border-radius: 3px; }
+  .gridpick .stepper { font-size: 14px; } .gridpick .stepper button { width: 40px; height: 44px; opacity: 1; background: linear-gradient(180deg, #f3f3f3, #dcdcdc); border-radius: 12px 3px 3px 12px; } .gridpick .stepper button:last-child { border-radius: 3px 12px 12px 3px; } .gridpick .stepper button:active { transform: none; background: linear-gradient(180deg, #d0d0d0, #e2e2e2); } .gridpick .stepper button:disabled { color: #b5b5b5; }
+  #settings .pclist li { background: rgba(255,255,255,.4); box-shadow: inset 0 0 0 1px var(--rule); } #settings .pclist li .os { background: linear-gradient(180deg, #d6d6d6, #f6f6f6); }
   .swatches input:checked + span { box-shadow: 0 0 0 3px #f0f0f0, 0 0 0 5px #2b2b2b; }
   .step, .pclist li { background: var(--field); border-color: transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); } #editor #steps input { background-color: #efefef; }
   .hint summary { color: var(--text); } .hint code { background: #dadada; color: var(--text); }
