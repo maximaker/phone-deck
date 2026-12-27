@@ -339,6 +339,7 @@ $('#pcFind').onclick = async () => {
 };
 
 function setOnline(on) {
+  if (on) { way.at = 0; way.net = way.up = null; }
   $('#dot').classList.toggle('on', on);
   if (on) { $('#grid').classList.remove('off'); document.body.dataset.conn = 'ok'; }
   if (on) localStorage.setItem('pdSeen', Date.now());
@@ -368,6 +369,37 @@ function ago(ms) {
   const m = Math.round(s / 60);
   return m < 60 ? m + ' min' : Math.round(m / 60) + ' h';
 }
+// which part of the way works: phone, network, computer. The relay knows whether the computer is on and online,
+// so with "Use away from home" on we can tell "it's off" from "this phone is on another network".
+const way = { at: 0, busy: false, net: null, up: null };   // net: could we reach the relay; up: is the computer connected to it
+async function checkWay() {
+  const m = hello && pcs()[hello.id];
+  if (way.busy || !m || !m.away || Date.now() - way.at < 4000) return;
+  way.busy = true; const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const u = new URL(m.away), r = await (await fetch(u.origin + '/relay/up?id=' + u.pathname.split('/').pop(), { signal: ctl.signal, cache: 'no-store' })).json();
+    way.net = true; way.up = typeof r.up === 'boolean' ? r.up : null;
+  } catch { way.net = false; way.up = null; }
+  finally { clearTimeout(t); way.busy = false; way.at = Date.now(); }
+}
+const WAY_ICON = {
+  phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/>',
+  relay: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9"/>',
+  wifi: '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>',
+};
+const MARK = { ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', bad: '<path d="M7 7l10 10M17 7L7 17"/>', what: '<path d="M7 12h10"/>' };
+function drawWay() {
+  const off = navigator.onLine === false, over = viaRelay();
+  const rows = [
+    ['phone', 'This phone', off ? 'bad' : 'ok', off ? 'Offline' : 'Working'],
+    over ? ['relay', 'Relay', off ? 'what' : way.net === false ? 'bad' : way.net ? 'ok' : 'what', off ? 'Can’t check' : way.net === false ? 'No answer' : way.net ? 'Working' : 'Checking…']
+      : ['wifi', 'Wi‑Fi link', !off && way.up ? 'bad' : 'what', !off && way.up ? 'Not getting through' : 'Can’t tell'],
+    ['pc', hello ? nameOf(hello) : 'Your PC', off ? 'what' : way.up ? 'ok' : over && way.net !== true ? 'what' : 'bad', off || (over && way.net !== true) ? 'Can’t check' : way.up ? 'On and online' : way.up === false ? 'Off or offline' : 'No answer'],
+  ];
+  const key = JSON.stringify(rows), ol = $('#olPath'); if (ol.dataset.key === key) return; ol.dataset.key = key;
+  ol.innerHTML = rows.map(([icon, , state]) => `<li class="${state}"><span class="node">${icon === 'pc' ? osIcon(hello ? osOf(hello) : 'win') : `<svg viewBox="0 0 24 24" aria-hidden="true">${WAY_ICON[icon]}</svg>`}<i><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[state]}</svg></i></span><b></b><small></small></li>`).join('');
+  rows.forEach(([, name, , text], i) => { ol.children[i].querySelector('b').textContent = name; ol.children[i].querySelector('small').textContent = text; });
+}
 function paintOffline(full) {
   const phoneOff = navigator.onLine === false;
   const seen = Number(localStorage.getItem('pdSeen')) || 0;
@@ -377,6 +409,7 @@ function paintOffline(full) {
   $('#olSub').textContent = phoneOff ? 'Turn on Wi‑Fi on the phone.'
     : (seen ? `Last connected ${ago(Date.now() - seen)} ago · ` : '') + 'Trying again by itself';
   if (!full) return;
+  checkWay(); drawWay();
   const pc = hello && hello.pc ? `“${nameOf(hello)}”` : 'your PC', mac = pcKind() === 'Mac';
   $('#olFind').textContent = `Find my ${pcKind()}`;
   if (viaRelay()) {
@@ -385,12 +418,17 @@ function paintOffline(full) {
     if (!conn.finding) $('#olNote').textContent = conn.note || '';
     return;
   }
-  $('#olSteps').innerHTML = [
-    `Is this phone on the same Wi‑Fi as ${pc}? Not mobile data, a guest network or a VPN.`,
-    `Is ${pc} on and awake? A sleeping ${pcKind()} can't hear the phone.`,
+  // the computer is fine and only this network is in the way: say just that
+  const lost = way.up === true && !phoneOff, hasAway = !!(hello && pcs()[hello.id] && pcs()[hello.id].away);
+  $('#olAway').hidden = !hasAway || way.up === false;   // the computer isn't on the relay either: that way is closed too
+  $('#olAway').classList.toggle('primary', lost); $('#olAway').classList.toggle('ghost', !lost);
+  $('#olRetry').classList.toggle('primary', !lost); $('#olRetry').classList.toggle('ghost', lost);
+  $('#olSteps').innerHTML = lost ? `<li>Join the same Wi‑Fi as ${pc}. Mobile data, guest networks and VPNs don't reach it.</li>` : [
+    ...[`Is this phone on the same Wi‑Fi as ${pc}? Not mobile data, a guest network or a VPN.`,
+      `Is ${pc} on and awake? A sleeping ${pcKind()} can't hear the phone.`][way.up === false ? 'reverse' : 'slice'](),
     mac ? 'Is Phone Deck running? Look for its icon in the menu bar, at the top right.' : 'Is Phone Deck running? Look for its icon in the tray by the clock.',
   ].map(t => `<li>${t}</li>`).join('');
-  if (!conn.finding) $('#olNote').textContent = conn.note || (hello && pcs()[hello.id] && pcs()[hello.id].away ? 'On another network? “Connect over the internet” works from anywhere.'
+  if (!conn.finding) $('#olNote').textContent = conn.note || (lost || way.up === false ? '' : hasAway ? 'On another network? “Connect over the internet” works from anywhere.'
     : `If your router gave the ${pcKind()} a new address, “Find my ${pcKind()}” moves this page to it. To connect from any network, turn on “Use away from home” on the ${pcKind()}’s Phone Deck page.`);
 }
 $('#olRetry').onclick = () => {

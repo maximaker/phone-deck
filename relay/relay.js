@@ -25,6 +25,8 @@ const saveClaims = () => fs.writeFile(CLAIMS, JSON.stringify(claims), () => {});
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 const live = new Map(); // id -> { ws, pending: Map(rid -> { res, started }) }
+const gone = new Map(); // id -> when it dropped (kept in memory only)
+const agoText = ms => ms < 90000 ? Math.max(1, Math.round(ms / 1000)) + ' s' : ms < 5400000 ? Math.round(ms / 60000) + ' min' : Math.round(ms / 3600000) + ' h';
 let nextRid = 1;
 
 // the client's public address, as Cloudflare / the proxy saw it; IPv6 compared by its /64 (one home network)
@@ -38,19 +40,36 @@ function cookieId(req) {
 }
 // on the "not connected" page: come back by itself when the PC does, and ways over to the Wi-Fi or the phone's other
 // computers. The list stays on the phone (the app's own storage, same address); this only reads it there.
-const others = id => `<div id=o style="display:grid;gap:8px;margin-top:20px"></div><p id=w role=status style="margin:16px 0 0;color:#8f97a3;font-size:14px">Checking again every few seconds…</p><script>
-const add = (text, main, go) => {
-  const b = document.createElement('button'); b.textContent = text;
-  b.style.cssText = 'font:inherit;border-radius:12px;padding:12px;' + (main ? 'color:#191204;background:#ffbd2e;border:1px solid transparent;font-weight:600' : 'color:inherit;background:#232831;border:1px solid #39404c');
-  b.onclick = go; document.getElementById('o').append(b);
-};
+const svg = p => '<svg viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>';
+const mark = ok => '<i>' + svg(ok ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M7 7l10 10M17 7L7 17"/>') + '</i>';
+const others = (id, ago) => `<style>
+.path { list-style: none; margin: 18px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+.path li { position: relative; display: grid; justify-items: center; align-content: start; min-width: 0; padding: 0 4px; }
+.path li + li::before { content: ''; position: absolute; top: 25px; left: calc(-50% + 32px); right: calc(50% + 32px); height: 2px; border-radius: 1px; background: #4a4a48; }
+.path .node { position: relative; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: #111; box-shadow: inset 0 0 0 1px rgba(255,255,255,.09); margin-bottom: 10px; }
+.path .node > svg { width: 24px; height: 24px; color: #d9d9d6; } .path .node > svg:not(.os) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.path i { position: absolute; right: -6px; bottom: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #8a8a86; color: #111; }
+.path i svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.path .ok i { background: #4ade80; } .path .bad i { background: #ff7a70; }
+.path b { max-width: 100%; font-weight: 500; font-size: 14px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path small { font-size: 13px; line-height: 1.3; color: #b0b0b0; } .path .ok small { color: #6ee7a0; } .path .bad small { color: #ff9a92; }
+.path .fill { fill: currentColor !important; stroke: none !important; }
+button { font: inherit; border-radius: 12px; padding: 12px; color: inherit; background: #232323; border: 1px solid #3b3b39; } button.main { color: #191204; background: #ffbd2e; border-color: transparent; font-weight: 600; }
+</style><ol class=path>
+<li class=ok><span class=node>${svg('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/>')}${mark(1)}</span><b>This phone</b><small>Working</small></li>
+<li class=ok id=r><span class=node>${svg('<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9"/>')}${mark(1)}</span><b>Relay</b><small>Working</small></li>
+<li class=bad><span class=node id=c>${svg('<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>')}${mark(0)}</span><b id=n>Your computer</b><small>Not connected</small></li>
+</ol><p id=t style="margin:20px 0 0;color:#b9b9b5"></p><div id=o style="display:grid;gap:8px;margin-top:20px"></div><p id=w role=status style="margin:16px 0 0;color:#96968f;font-size:14px">Checking again every few seconds…</p><script>
+const $ = s => document.querySelector(s), seen = ${ago == null ? "''" : "'It was last connected " + ago + " ago. '"};
+const add = (text, main, go) => { const b = document.createElement('button'); b.textContent = text; if (main) b.className = 'main'; b.onclick = go; $('#o').append(b); };
+$('#t').textContent = seen + 'Check that it’s on, awake and online, with Phone Deck running and “Use away from home” on. This page opens your deck as soon as it’s back.';
 try {
   const all = Object.entries(JSON.parse(localStorage.getItem('pdPCs') || '{}')), nice = p => String(p.name || 'your computer').replace(/\\.local$/i, '');
   const mine = all.find(([, p]) => p.away && p.away.endsWith('/${id}'));
   if (mine) {
-    const p = mine[1], kind = p.os === 'mac' || /\\.local$/i.test(p.name || '') ? 'Mac' : 'PC';
-    document.querySelector('h1').textContent = nice(p) + ' isn’t connected';
-    document.querySelector('main p').textContent = 'Phone Deck on this ' + kind + ' is off, asleep or offline, or “Use away from home” is off. This page opens your deck as soon as it’s back.';
+    const p = mine[1], mac = p.os === 'mac' || /\\.local$/i.test(p.name || '');
+    $('h1').textContent = nice(p) + ' isn’t connected'; $('#n').textContent = nice(p);
+    const pic = $('#c svg'); pic.innerHTML = '<path d="' + (mac ? 'M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701' : 'M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z') + '"/>'; pic.classList.add('fill');
     if (/^http:\\/\\//.test(p.base || '') && p.token) add('Open over Wi‑Fi', true, () => {
       const keep = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('pd')) keep[k] = localStorage.getItem(k); }
       delete keep.pdHello; delete keep.pdPinned; delete keep.pdNameAsked; keep.pdToken = p.token;
@@ -62,14 +81,15 @@ try {
     add('Switch to ' + nice(p), false, () => { localStorage.setItem('pdToken', p.token); localStorage.setItem('pdHello', JSON.stringify({ id: pid, pc: p.name, os: p.os })); location.href = p.away; });
   }
 } catch {}
-const look = async () => { if (!document.hidden) try { if ((await (await fetch('/relay/near', { cache: 'no-store' })).json()).up) location.reload(); } catch {} };
+const relay = ok => { const r = $('#r'); r.className = ok ? 'ok' : 'bad'; r.querySelector('small').textContent = ok ? 'Working' : 'Not reachable'; r.querySelector('i path').setAttribute('d', ok ? 'M5 12.5l4.5 4.5L19 7.5' : 'M7 7l10 10M17 7L7 17'); };
+const look = async () => { if (!document.hidden) try { const j = await (await fetch('/relay/near', { cache: 'no-store' })).json(); relay(true); if (j.up) location.reload(); } catch { relay(false); } };
 setInterval(look, 3000); document.addEventListener('visibilitychange', look);
 </script>`;
 function page(res, status, title, text, more = '') {
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
   res.end(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>${title}</title>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#101318;color:#eef0f3;font:16px/1.5 system-ui,sans-serif">
-<main style="max-width:34ch;padding:24px"><h1 style="font-size:22px;margin:0 0 8px">${title}</h1><p style="margin:0;color:#b9c0ca">${text}</p>${more}</main>`);
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#141413;color:#f2f2ef;font:16px/1.5 system-ui,sans-serif">
+<main style="width:min(100%,24rem);box-sizing:border-box;padding:24px"><h1 style="font-size:22px;margin:0 0 8px">${title}</h1>${text && `<p style="margin:0;color:#b9b9b5">${text}</p>`}${more}</main>`);
 }
 
 const STATIC = { '/manifest.json': 'application/manifest+json', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png', '/icon.svg': 'image/svg+xml' };
@@ -94,6 +114,12 @@ const server = http.createServer((req, res) => {
     return res.end(fs.readFileSync(path.join(__dirname, 'static', url.pathname.slice(1))));
   }
 
+  // the phone's Wi-Fi page asks whether its computer is on: only a yes/no, and only for someone who has its long secret link
+  if (url.pathname === '/relay/up') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
+    return res.end(JSON.stringify({ up: live.has(url.searchParams.get('id') || '') }));
+  }
+
   const id = cookieId(req);
   if (!id) return page(res, 404, 'Phone Deck relay', 'This passes Phone Deck between your phone and your PC when you are away from home. Open it from your phone’s Phone Deck: Settings, then “Connect over the internet”.');
   const pc = live.get(id);
@@ -107,7 +133,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       return res.end(JSON.stringify({ error: 'Your PC is not connected to the relay' }));
     }
-    return page(res, 503, 'Your PC isn’t connected', 'Phone Deck on your PC is off, asleep, offline, or “Use away from home” is turned off. This page opens your deck as soon as it’s back.', others(id));
+    return page(res, 503, 'Your PC isn’t connected', '', others(id, gone.has(id) ? agoText(Date.now() - gone.get(id)) : null));
   }
   if (pc.pending.size > 64) { res.writeHead(429); return res.end('Too many requests'); }
 
@@ -163,7 +189,7 @@ server.on('upgrade', (req, sock, head) => {
       else if (m.t === 'end') finish(pc, m.rid);
     });
     ws.on('close', () => {
-      if (live.get(id) === pc) live.delete(id);
+      if (live.get(id) === pc) { live.delete(id); gone.set(id, Date.now()); }
       for (const rid of [...pc.pending.keys()]) finish(pc, rid, 502);
     });
   });
