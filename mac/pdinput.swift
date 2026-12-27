@@ -195,6 +195,10 @@ func handle(_ line: String) {
   }
 }
 
+// one answer and out, for the setup checklist: a fresh process sees a permission as soon as it is given
+if CommandLine.arguments.contains("--ask-screen") { CGRequestScreenCaptureAccess(); exit(0) }
+if CommandLine.arguments.contains("--check") { handle("ax"); exit(0) }
+
 Thread.detachNewThread {
   while let line = readLine() { autoreleasepool { handle(line) } }
   exit(0)

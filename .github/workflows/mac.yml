@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['mac/**', 'helper-mac.js', '.github/workflows/mac.yml']
+    paths: ['mac/**', 'helper-mac.js', 'docs/mac.sh', '.github/workflows/mac.yml']
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: bash mac/build-mac.sh
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
       - run: bash mac/test-mac.sh
       - uses: actions/upload-artifact@v4
         if: always()

@@ -82,7 +82,21 @@ function showConsole(on, remember = true) {
 function closeConsole() { showConsole(false); render(); wake(); }
 
 // ---------- pairing ----------
-function showPair() { showConsole(false, false); if (es) es.close(); $('#deck').hidden = true; $('#pair').hidden = false; $('#pairSwitch').hidden = Object.keys(pcs()).filter(id => !hello || id !== hello.id).length < 1; $('#pin').focus(); }
+// what kind of computer: older versions don't say, but a Mac's own name ends in .local
+const osOf = p => p.os || (/\.local$/i.test(p.pc || p.name || '') ? 'mac' : 'win');
+const nameOf = p => String(p.pc || p.name || 'your PC').replace(/\.local$/i, '');
+const osIcon = os => `<svg class="os" viewBox="0 0 24 24" role="img" aria-label="${os === 'mac' ? 'Mac' : 'Windows'}"><path fill="currentColor" d="${os === 'mac'
+  ? 'M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701'
+  : 'M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z'}"/></svg>`;
+const pcKind = () => hello && osOf(hello) === 'mac' ? 'Mac' : 'PC';   // the word for the computer this page is on
+async function paintPair() {
+  try {
+    const h = await (await fetch('/api/hello', { cache: 'no-store' })).json(); if (h.app !== 'phone-deck') return;
+    $('#pairWhat').innerHTML = osIcon(osOf(h)) + '<b></b>'; $('#pairWhat b').textContent = nameOf(h); $('#pairWhat').hidden = false;
+    $('#pairKind').textContent = osOf(h) === 'mac' ? 'Mac' : 'PC';
+  } catch {}
+}
+function showPair() { paintPair(); showConsole(false, false); if (es) es.close(); $('#deck').hidden = true; $('#pair').hidden = false; $('#pairSwitch').hidden = Object.keys(pcs()).filter(id => !hello || id !== hello.id).length < 1; $('#pin').focus(); }
 $('#pairForm').onsubmit = async e => {
   e.preventDefault();
   $('#pairErr').textContent = '';
@@ -231,7 +245,7 @@ function rememberPC() {
   const all = pcs();
   const old = all[hello.id] || {};
   const away = old.away && new URL(old.away).origin === location.origin;   // through the relay: keep the home address
-  all[hello.id] = { ...old, name: hello.pc || hello.name, base: away ? old.base : location.origin, token };
+  all[hello.id] = { ...old, name: nameOf(hello), os: osOf(hello), base: away ? old.base : location.origin, token };
   localStorage.setItem('pdPCs', JSON.stringify(all));
   $('#pcSwitch').hidden = Object.keys(all).length < 2;
 }
@@ -274,16 +288,28 @@ async function scanAll(onHit, onProgress) {
   };
   await Promise.all(Array.from({ length: 24 }, worker));
 }
+// a computer paired before we kept its kind: ask it once
+const askedKind = new Set();
+async function askKind(p, found) {
+  if (askedKind.has(p.id)) return; askedKind.add(p.id);
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 2000);
+  try {
+    const h = await (await fetch(p.base + '/api/hello', { signal: ctl.signal, cache: 'no-store' })).json();
+    const all = pcs(); if (h.id !== p.id || !all[p.id]) return;
+    all[p.id].os = osOf(h); all[p.id].name = nameOf(h); localStorage.setItem('pdPCs', JSON.stringify(all)); drawPCs(found);
+  } catch {} finally { clearTimeout(t); }
+}
 function drawPCs(found = {}) {
   const ul = $('#pcList'); ul.innerHTML = '';
   const all = pcs();
   const rows = Object.entries(all).map(([id, p]) => ({ id, ...p, known: true }));
+  for (const p of rows) if (!p.os && p.base && !viaRelay()) askKind(p, found);
   for (const [id, f] of Object.entries(found)) if (!all[id]) rows.push({ id, ...f, known: false });
   for (const p of rows) {
     const here = hello && p.id === hello.id;
     const li = document.createElement('li');
-    li.innerHTML = '<span class="pcname"><b></b><small></small></span>';
-    li.querySelector('b').textContent = p.name;
+    li.innerHTML = osIcon(osOf(p)) + '<span class="pcname"><b></b><small></small></span>';
+    li.querySelector('b').textContent = nameOf(p);
     li.querySelector('small').textContent = here ? 'This one' : p.known ? 'Paired' : 'Found on this Wi‑Fi · needs its PIN';
     if (!here) {
       const go = document.createElement('button');
@@ -306,10 +332,10 @@ function drawPCs(found = {}) {
 $('#pcFind').onclick = async () => {
   const btn = $('#pcFind'); if (btn.disabled) return;
   btn.disabled = true; const found = {};
-  await scanAll((h, base) => { if (!hello || h.id !== hello.id) { found[h.id] = { name: h.pc || h.name, base }; drawPCs(found); } },
+  await scanAll((h, base) => { if (!hello || h.id !== hello.id) { found[h.id] = { name: nameOf(h), os: osOf(h), base }; drawPCs(found); } },
     p => { btn.textContent = `Looking… ${Math.round(p * 100)}%`; });
-  btn.disabled = false; btn.textContent = 'Find other PCs';
-  if (!Object.keys(found).length) toast('No other PC with Phone Deck on this Wi‑Fi');
+  btn.disabled = false; btn.textContent = 'Find other computers';
+  if (!Object.keys(found).length) toast('No other computer with Phone Deck on this Wi‑Fi');
 };
 
 function setOnline(on) {
@@ -347,23 +373,25 @@ function paintOffline(full) {
   const seen = Number(localStorage.getItem('pdSeen')) || 0;
   $('#offline').classList.toggle('full', full);
   $('#olMore').hidden = !full;
-  $('#olTitle').textContent = phoneOff ? 'Your phone is offline' : full ? "Can't reach your PC" : 'Reconnecting to your PC…';
+  $('#olTitle').textContent = phoneOff ? 'Your phone is offline' : full ? `Can't reach your ${pcKind()}` : `Reconnecting to your ${pcKind()}…`;
   $('#olSub').textContent = phoneOff ? 'Turn on Wi‑Fi on the phone.'
     : (seen ? `Last connected ${ago(Date.now() - seen)} ago · ` : '') + 'Trying again by itself';
   if (!full) return;
-  const pc = hello && hello.pc ? `“${hello.pc}”` : 'your PC';
+  const pc = hello && hello.pc ? `“${nameOf(hello)}”` : 'your PC', mac = pcKind() === 'Mac';
+  $('#olFind').textContent = `Find my ${pcKind()}`;
   if (viaRelay()) {
-    $('#olSteps').innerHTML = [`Is ${pc} on and awake, and connected to the internet?`, 'Is “Use away from home” still on? It’s on the PC’s Phone Deck page.']
+    $('#olSteps').innerHTML = [`Is ${pc} on and awake, and connected to the internet?`, 'Is “Use away from home” still on? It’s on the ' + pcKind() + '’s Phone Deck page.']
       .map(t => `<li>${t}</li>`).join('');
     if (!conn.finding) $('#olNote').textContent = conn.note || '';
     return;
   }
   $('#olSteps').innerHTML = [
-    `Is ${pc} on and awake? A sleeping PC can't hear the phone.`,
-    `Is this phone on the same Wi‑Fi as the PC, not on mobile data?`,
-    `Is Phone Deck running? Look for its icon in the tray by the clock.`,
+    `Is this phone on the same Wi‑Fi as ${pc}? Not mobile data, a guest network or a VPN.`,
+    `Is ${pc} on and awake? A sleeping ${pcKind()} can't hear the phone.`,
+    mac ? 'Is Phone Deck running? Look for its icon in the menu bar, at the top right.' : 'Is Phone Deck running? Look for its icon in the tray by the clock.',
   ].map(t => `<li>${t}</li>`).join('');
-  if (!conn.finding) $('#olNote').textContent = conn.note || 'If your router gave the PC a new address, “Find my PC” moves this page to it.';
+  if (!conn.finding) $('#olNote').textContent = conn.note || (hello && pcs()[hello.id] && pcs()[hello.id].away ? 'On another network? “Connect over the internet” works from anywhere.'
+    : `If your router gave the ${pcKind()} a new address, “Find my ${pcKind()}” moves this page to it. To connect from any network, turn on “Use away from home” on the ${pcKind()}’s Phone Deck page.`);
 }
 $('#olRetry').onclick = () => {
   haptic(10);

@@ -1175,3 +1175,9 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 @container (max-width: 76px) { #grid .tile:not(.wide):not(.across):not(.live) > .lb, .tile.live.plain .lv small { left: 3px; right: 3px; font-size: 12px; letter-spacing: -.02em; } }
 @container (max-height: 88px) { .vu { grid-template-columns: 44px 1fr; align-items: center; } .vu i { font-size: 13px; } }
 @container (max-height: 88px) and (max-width: 100px) { .vu { grid-template-columns: 1fr; gap: 3px; } .vu i { font-size: 12px; line-height: 1; } .vu u { height: 7px; } }
+
+/* Mac or Windows, next to a computer's name */
+.os { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.pclist li .os { margin-right: 6px; }
+.pairwhat { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--text); }
+.pairwhat[hidden] { display: none; } .pairwhat b { font-weight: 500; }

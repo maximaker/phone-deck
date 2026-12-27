@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
-const { spawn, exec } = require('child_process');
+const { spawn, exec, execFile } = require('child_process');
 const QRCode = require('qrcode');
 
 const PORT = Number(process.env.PORT) || 8777;
@@ -74,6 +74,10 @@ function isHome(ip) {
   const [a, b] = [Number(m[1]), Number(m[2])];
   return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127); // last: Tailscale
 }
+// what the person calls this computer ("Max's MacBook" on a Mac, the PC name on Windows)
+let COMPUTER = os.hostname().replace(/\.local$/i, '');
+if (process.platform === 'darwin') try { COMPUTER = require('child_process').execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { timeout: 2000 }).toString().trim() || COMPUTER; } catch {}
+let opened = 0;    // when a phone last opened the page over Wi-Fi: tells the pairing page that the network is fine
 function lanAddress() {
   for (const list of Object.values(os.networkInterfaces())) {
     for (const n of list || []) {
@@ -289,10 +293,11 @@ let update = null; // { version, url, exe } when a newer release exists
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 async function checkUpdate() {
   try {
-    const r = await fetch('https://api.github.com/repos/maximaker/phone-deck/releases/latest', { headers: { 'user-agent': 'phone-deck', accept: 'application/vnd.github+json' } });
+    // the Mac app has its own release, with the version in its title
+    const r = await fetch('https://api.github.com/repos/maximaker/phone-deck/releases/' + (MAC ? 'tags/mac-beta' : 'latest'), { headers: { 'user-agent': 'phone-deck', accept: 'application/vnd.github+json' } });
     if (!r.ok) return;
     const j = await r.json();
-    const v = String(j.tag_name || '').replace(/^v/, '');
+    const v = MAC ? (String(j.name || '').match(/\d+\.\d+\.\d+/) || [''])[0] : String(j.tag_name || '').replace(/^v/, '');
     const exe = (j.assets || []).find(a => /\.exe$/i.test(a.name));
     update = v && newer(v, VERSION) ? { version: v, url: j.html_url, exe: exe && exe.browser_download_url } : null;
   } catch {}
@@ -862,6 +867,20 @@ function authed(req, url) {
   return !!ph;
 }
 
+// ---------- first steps on a Mac: what is allowed and what has worked ----------
+const PDINPUT = path.join(DIR, 'pdinput'), SETUPF = path.join(DATA, 'setup.json');
+let setup = {}; try { setup = JSON.parse(fs.readFileSync(SETUPF, 'utf8')); } catch {}
+let permAt = 0, perm = null;
+async function macSetup() {
+  if (!MAC || !fs.existsSync(PDINPUT)) return null;
+  if (Date.now() - permAt > 1500) {
+    permAt = Date.now();
+    perm = await new Promise(ok => execFile(PDINPUT, ['--check'], { timeout: 3000 }, (e, out) => ok(e ? perm : String(out).trim().split(' ').slice(1).map(x => x === '1'))));
+  }
+  return { keys: !!(perm && perm[0]), screen: !!(perm && perm[1]), phone: phones.length > 0, pressed: !!setup.pressed };
+}
+function markPressed() { if (setup.pressed) return; setup.pressed = true; fs.writeFile(SETUPF, JSON.stringify(setup), () => {}); }
+
 const server = http.createServer(async (req, res) => {
   // through the relay: never local, never "home" (no pairing, no PC-only pages); the phone's token decides
   const viaRelay = req.headers['x-pd-remote'] === REMOTE_MARK && isLocalhost(req.socket.remoteAddress);
@@ -869,13 +888,24 @@ const server = http.createServer(async (req, res) => {
   if (!viaRelay && !isHome(ip)) { res.writeHead(403); return res.end('Home network only'); }
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
+  if (p === '/' && !viaRelay && !isLocalhost(ip)) opened = Date.now();
   try {
     if (p === '/pc' || p === '/api/pcinfo') {
       if (!isLocalhost(ip)) { res.writeHead(403); return res.end('Open this on the PC'); }
       if (p === '/pc') return serve(res, path.join(PUB, 'pc.html'));
       const link = `http://${lanAddress()}:${PORT}/`;
       return json(res, 200, { link, nameLink: `http://${PC_NAME}:${PORT}/`, pin, app: fgApp, qr: await QRCode.toDataURL(link, { margin: 1, width: 320 }), phones: phones.length, version: VERSION, update,
+        os: MAC ? 'mac' : 'win', computer: COMPUTER, online: lanAddress() !== 'localhost', opened, setup: await macSetup(),
         list: phones.map(p => ({ id: phoneId(p.t), name: p.name, added: p.added, seen: p.seen, live: [...clients].some(c => c.token === p.t) })) });
+    }
+    if (p === '/api/mac/allow' && req.method === 'POST') {   // the setup checklist's buttons
+      if (!isLocalhost(ip) || !/json/.test(req.headers['content-type'] || '')) { res.writeHead(403); return res.end('Open this on the Mac'); }
+      const what = (await readBody(req)).what === 'screen' ? 'ScreenCapture' : 'Accessibility';
+      if (MAC) {
+        if (what === 'ScreenCapture') execFile(PDINPUT, ['--ask-screen'], () => {});   // puts Phone Deck in the list
+        execFile('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_' + what], () => {});
+      }
+      return json(res, 200, { ok: true });
     }
     if (p === '/api/phones/remove' && req.method === 'POST') {
       if (!isLocalhost(ip)) { res.writeHead(403); return res.end('Open this on the PC'); }
@@ -955,7 +985,7 @@ const server = http.createServer(async (req, res) => {
       // Open to other origins on the home network: a phone that lost its PC asks every address
       // "are you Phone Deck?" and moves to the one that answers with the same id.
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
-      return res.end(JSON.stringify({ app: 'phone-deck', id: SERVER_ID, name: PC_NAME, ip: lanAddress(), port: PORT, pc: os.hostname() }));
+      return res.end(JSON.stringify({ app: 'phone-deck', id: SERVER_ID, name: PC_NAME, ip: lanAddress(), port: PORT, pc: COMPUTER, os: MAC ? 'mac' : 'win' }));
     }
     if (p === '/api/pair' && req.method === 'POST') {
       if (viaRelay) return json(res, 403, { error: 'Pair at home first: open Phone Deck on the PC and scan its QR code on the same Wi‑Fi.' });
@@ -1077,6 +1107,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/press' && req.method === 'POST') {
         const body = await readBody(req);
         if (body.call) await pressInCall(body.do || ''); else await run(body.do || '');
+        if (viaRelay || !isLocalhost(ip)) markPressed();
         if (body.toggle) { setToggle(body.toggle, body.on); broadcast(); }
         return json(res, 200, { ok: true });
       }

@@ -51,14 +51,30 @@ cat > "$C/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>NSLocalNetworkUsageDescription</key><string>Phone Deck talks to your phone over your home Wi-Fi.</string>
   <key>NSAppleEventsUsageDescription</key><string>Phone Deck sends the keys you tap on your phone to the app in front.</string>
 </dict></plist>
 PLIST
 
-echo "Signing (ad hoc) and making the disk image..."
-codesign --force --sign - --identifier app.phonedeck.input "$R/app/pdinput"
-codesign --force --deep --sign - "$APP"
+# Signed with our own certificate (free, not Apple's): every version then counts as the same app, so macOS keeps the
+# permissions after an update. Without the certificate (a build on your own Mac) the signature is ad hoc.
+SIGN=-
+if [ -n "${MAC_CERT_P12:-}" ]; then
+  KC="$OUT/tmp/sign.keychain-db"; KP=$(openssl rand -hex 16)
+  echo "$MAC_CERT_P12" | base64 -D > "$OUT/tmp/c.p12"
+  security create-keychain -p "$KP" "$KC"; security unlock-keychain -p "$KP" "$KC"
+  security import "$OUT/tmp/c.p12" -k "$KC" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign >/dev/null
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$KP" "$KC" >/dev/null
+  security list-keychains -d user -s "$KC" login.keychain-db
+  security find-certificate -p "$KC" > "$OUT/tmp/c.pem"
+  sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$OUT/tmp/c.pem"
+  SIGN=$(openssl x509 -in "$OUT/tmp/c.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d :)
+fi
+echo "Signing ($([ "$SIGN" = - ] && echo "ad hoc" || echo "certificate $SIGN")) and making the disk image..."
+codesign --force --sign "$SIGN" --identifier app.phonedeck.input "$R/app/pdinput"
+codesign --force --deep --sign "$SIGN" "$APP"
+[ "$SIGN" = - ] || security delete-keychain "$KC"
 mkdir -p "$OUT/dmg"; cp -R "$APP" "$OUT/dmg/"; ln -s /Applications "$OUT/dmg/Applications"
 hdiutil create -volname "Phone Deck" -srcfolder "$OUT/dmg" -ov -format ULMO "$OUT/PhoneDeck.dmg" >/dev/null
 rm -rf "$OUT/tmp" "$OUT/dmg"

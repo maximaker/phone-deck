@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let statusLine = NSMenuItem(title: "Phone Deck", action: nil, keyEquivalent: "")
   let toggle = NSMenuItem(title: "Stop", action: #selector(toggleServer), keyEquivalent: "")
   let restart = NSMenuItem(title: "Restart", action: #selector(restartServer), keyEquivalent: "r")
-  let pair = NSMenuItem(title: "Pair a phone (QR code and PIN)", action: #selector(openPair), keyEquivalent: "p")
+  let pair = NSMenuItem(title: "Set up and pair a phone", action: #selector(openPair), keyEquivalent: "p")
   let login = NSMenuItem(title: "Start at login", action: #selector(toggleLogin), keyEquivalent: "")
 
   func applicationDidFinishLaunching(_ n: Notification) {
@@ -73,13 +73,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if #available(macOS 13.0, *) { login.state = SMAppService.mainApp.status == .enabled ? .on : .off } else { login.isHidden = true }
   }
 
-  func welcome() {
-    let a = NSAlert()
-    a.messageText = "Phone Deck is running"
-    a.informativeText = "It lives in the menu bar (the 2×2 grid icon).\n\n1. Choose “Pair a phone” and scan the QR code with your phone (same Wi‑Fi).\n2. The first time a button sends keys, macOS asks to let Phone Deck control your Mac: allow it in System Settings → Privacy & Security → Accessibility. The trackpad's screen view also asks for Screen Recording.\n3. If macOS asks about incoming network connections, choose Allow."
-    a.addButton(withTitle: "Pair a phone"); a.addButton(withTitle: "Later")
-    NSApp.activate(ignoringOtherApps: true)
-    if a.runModal() == .alertFirstButtonReturn { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.openPair() } }
+  // first start: the Phone Deck page has the setup checklist and the pairing code; open it once the server answers
+  func welcome(_ tries: Int = 20) {
+    URLSession.shared.dataTask(with: pairURL) { _, r, _ in
+      DispatchQueue.main.async {
+        if r != nil || tries == 0 { self.openPair() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.welcome(tries - 1) } }
+      }
+    }.resume()
   }
 
   @objc func toggleServer() { if server?.isRunning == true { stopServer() } else { startServer() }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.refresh() } }

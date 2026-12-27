@@ -4,10 +4,15 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; OUT="$ROOT/dist-mac"; T="$OUT/test"; mkdir -p "$T"; bad=0
 ok() { echo "ok    $1"; }; no() { echo "FAIL  $1"; bad=1; }
 sw_vers
-MNT=$(mktemp -d); hdiutil attach "$OUT/PhoneDeck.dmg" -mountpoint "$MNT" -nobrowse -quiet
-rm -rf "/Applications/Phone Deck.app"; cp -R "$MNT/Phone Deck.app" /Applications/; hdiutil detach "$MNT" -quiet
+CERT=$(sed -n 's/.*cert="\([0-9a-f]*\)".*/\1/p' "$ROOT/docs/mac.sh")
+PHONE_DECK_DMG="file://$OUT/PhoneDeck.dmg" bash "$ROOT/docs/mac.sh" && ok "one-line install" || no "one-line install"
+sleep 8; curl -fsS -o /dev/null http://127.0.0.1:8777/ && ok "runs after installing" || no "runs after installing"
+PHONE_DECK_DMG="file://$OUT/PhoneDeck.dmg" bash "$ROOT/docs/mac.sh" && sleep 6 && curl -fsS -o /dev/null http://127.0.0.1:8777/ && ok "updates over a running version" || no "update"
+killall "Phone Deck"; sleep 3
 A="/Applications/Phone Deck.app"; R="$A/Contents/Resources"
 codesign --verify --deep --strict "$A" && ok "signature" || no "signature"
+codesign -d -r- "$A" 2>&1 | tee /dev/stderr | grep -qi "certificate.*$CERT" && ok "same app after an update (our certificate)" || no "signed without our certificate"
+"$A/Contents/Resources/app/pdinput" --check
 for f in "$A/Contents/MacOS/Phone Deck" "$R/node/node" "$R/app/pdinput"; do echo "$(basename "$f"): $(lipo -archs "$f")"; done
 
 echo "--- helper"
@@ -34,6 +39,8 @@ pgrep -fl pdinput && ok "native helper runs inside the app" || no "native helper
 curl -fsS http://127.0.0.1:8777/icons/house.svg | grep -q '<svg' && ok "icons" || no "icons"
 LOG=~/Library/Application\ Support/Phone\ Deck/phone-deck.log; PIN=$(sed -n 's/.*PIN: *\([0-9]*\).*/\1/p' "$LOG" | head -1)
 TOK=$(curl -s -XPOST http://127.0.0.1:8777/api/pair -H 'content-type: application/json' -d "{\"pin\":\"$PIN\",\"name\":\"test\"}" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+curl -s http://127.0.0.1:8777/api/hello; echo; curl -s http://127.0.0.1:8777/api/hello | grep -q '"os":"mac"' && ok "says it is a Mac" || no "os"
+curl -s http://127.0.0.1:8777/api/pcinfo | sed 's/"qr":"[^"]*"//;s/"pin":"[^"]*"//' | tee "$T/pcinfo.json" | grep -Eq '"setup":\{"keys":(true|false),"screen":(true|false),"phone":true,"pressed":false\}' && ok "setup checklist" || { no "setup checklist"; cat "$T/pcinfo.json"; }
 curl -s http://127.0.0.1:8777/api/apps -H "x-token: $TOK" > "$T/apps.json"; cut -c1-90 "$T/apps.json"
 grep -q '"app":"Finder".*"icon":"data:' "$T/apps.json" && ok "Home starts with the open apps" || no "Home is empty"
 curl -s http://127.0.0.1:8777/api/config -H "x-token: $TOK" | grep -q '"Everywhere"' && ok "pages after pairing" || no "pages"

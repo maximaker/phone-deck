@@ -7,11 +7,56 @@ const ago = ms => {
   const h = Math.round(m / 60); if (h < 48) return h + ' h ago';
   return Math.round(h / 24) + ' days ago';
 };
-let lastList = '';
+let lastList = '', word = 'PC', openedAt = Date.now(), nudged = false, lastSetup = '';
+// the page says "Mac" on a Mac
+function sayMac() {
+  if (word === 'Mac') return; word = 'Mac'; document.title = 'Phone Deck on this Mac';
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) if (/\bPC\b/.test(w.currentNode.data)) w.currentNode.data = w.currentNode.data.replace(/\bPC\b/g, 'Mac');
+}
+function drawReach(i) {
+  const live = i.list.some(p => p.live), fresh = i.opened && Date.now() - i.opened < 120000;
+  const [cls, text] = !i.online ? ['bad', `This ${word} isn't on a network. Join your Wi‑Fi first.`]
+    : live ? ['ok', 'A phone is connected.']
+    : fresh ? ['ok', 'A phone opened the page. Now type the PIN on it.']
+    : ['muted', 'Waiting for a phone to open the link…'];
+  $('reach').className = 'small ' + cls;
+  if ($('reach').textContent !== text) $('reach').textContent = text;
+  // nobody got through for a while: show what usually stops them, once
+  if (!nudged && !live && !fresh && !i.phones && Date.now() - openedAt > 40000) { nudged = true; $('stuck').open = true; }
+}
+function drawSetup(s) {
+  const card = $('setupCard');
+  if (!s || (s.keys && s.screen && s.phone && s.pressed) || localStorage.getItem('setupHidden')) { card.hidden = true; return; }
+  card.hidden = false;
+  const key = JSON.stringify(s); if (key === lastSetup) return; lastSetup = key;
+  const rows = [
+    [s.keys, 'Let Phone Deck press keys', 'In the list, switch on Phone Deck under Accessibility.', 'keys'],
+    [s.screen, 'Let the trackpad show your screen', 'Optional. Switch on Phone Deck under Screen Recording.', 'screen'],
+    [s.phone, 'Pair a phone', 'Scan the code below, then type the PIN.'],
+    [s.pressed, 'Press a button', 'Tap Play or Volume on the phone and see it work here.'],
+  ];
+  const first = rows.findIndex(r => !r[0] && r[3] !== 'screen');
+  $('setup').innerHTML = '';
+  rows.forEach(([done, title, how, allow], n) => {
+    const li = document.createElement('li'); li.className = done ? 'done' : '';
+    li.innerHTML = `<span class="tick" role="img" aria-label="${done ? 'Done' : 'To do'}">${done ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</span><span class="who"><b>${title}</b>${done ? '' : `<small>${how}</small>`}</span>`;
+    if (!done && allow) {
+      const b = document.createElement('button'); b.className = 'btn' + (n === first ? ' primary' : ''); b.textContent = 'Open settings';
+      b.onclick = () => fetch('/api/mac/allow', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ what: allow }) });
+      li.append(b);
+    }
+    $('setup').append(li);
+  });
+}
+$('setupHide').onclick = () => { localStorage.setItem('setupHidden', '1'); $('setupCard').hidden = true; };
 
 async function refresh() {
   try {
     const i = await (await fetch('/api/pcinfo')).json();
+    if (i.os === 'mac') sayMac();
+    if (!$('fw').textContent) $('fw').textContent = i.os === 'mac' ? 'If macOS asks about incoming connections, choose Allow.' : 'If Windows asks about Node.js, allow it on private networks.';
+    drawReach(i); drawSetup(i.setup);
     $('qr').src = i.qr; $('qr').hidden = false;
     $('link').textContent = i.link;
     $('nameLink').textContent = i.nameLink;
@@ -23,7 +68,7 @@ async function refresh() {
     $('update').hidden = !i.update;
     const key = JSON.stringify(i.list.map(p => [p.id, p.name, p.live, Math.round((Date.now() - p.seen) / 60000)]));
     if (key !== lastList) { lastList = key; drawPhones(i.list); }
-  } catch { $('status').textContent = 'Not running. Start Phone Deck from the Start menu.'; }
+  } catch { $('status').textContent = word === 'Mac' ? 'Not running. Open Phone Deck from Applications.' : 'Not running. Start Phone Deck from the Start menu.'; }
 }
 function drawPhones(list) {
   const ul = $('phones'); ul.innerHTML = '';
@@ -78,7 +123,7 @@ setInterval(refresh, 3000);
 async function drawAway(r) {
   try { r = r || await (await fetch('/api/remote')).json(); } catch { return; }
   $('awayOn').checked = r.on;
-  const say = { off: 'Off. Phones reach this PC only on your Wi‑Fi.', connecting: 'Connecting to the relay…',
+  const say = { off: `Off. Phones reach this ${word} only on your Wi‑Fi.`, connecting: 'Connecting to the relay…',
     connected: 'On. Paired phones can connect from anywhere: on the phone, Settings, then “Connect over the internet”.',
     unreachable: "On, but the relay can't be reached right now. Trying again by itself.", disconnected: 'On, reconnecting to the relay…' };
   $('awayMsg').className = 'small ' + (r.state === 'connected' ? 'ok' : r.on && r.state !== 'connecting' ? 'bad' : 'muted');

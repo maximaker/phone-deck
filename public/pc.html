@@ -5,21 +5,36 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phone Deck on this PC</title>
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/pc.css?v=5">
+<link rel="stylesheet" href="/pc.css?v=6">
 </head>
 <body>
 <header><img src="/icon.svg" alt="" width="34" height="34"><div><h1>Phone Deck</h1><p class="muted" id="status">Running</p></div><span id="update" hidden></span></header>
 <main>
+  <section class="card" id="setupCard" hidden>
+    <div class="cardhead"><h2>Set up this Mac</h2><button class="btn ghost" id="setupHide" type="button">Hide</button></div>
+    <ul id="setup" class="rows"></ul>
+  </section>
+
   <section class="card pair">
     <div>
       <h2>Connect a phone</h2>
       <p class="muted">Phone on the same Wi‑Fi. Scan the code, then type the PIN.</p>
       <div class="pin" id="pin">······</div>
+      <p id="reach" class="small" role="status"></p>
       <p class="links"><span>Link</span><code id="link">…</code></p>
       <p class="links"><span>By name</span><code id="nameLink">…</code></p>
       <p class="muted small">The name link keeps working when your router gives this PC a new address. Most phones can use it.</p>
     </div>
     <img id="qr" alt="QR code for the phone link" hidden>
+    <details id="stuck" class="stuck">
+      <summary>The phone can't open the page?</summary>
+      <ul>
+        <li><b>Same network.</b> Phone and PC must be on the same Wi‑Fi or router. Mobile data and guest networks don't work.</li>
+        <li><b>No VPN.</b> Turn it off on both while you pair.</li>
+        <li><b>Let it in.</b> <span id="fw"></span></li>
+        <li><b>Still nothing?</b> Restart the phone's Wi‑Fi, then type the link above by hand.</li>
+      </ul>
+    </details>
   </section>
 
   <section class="card">
@@ -58,6 +73,6 @@
 
   <p class="muted small foot">In front now: <b id="app">…</b> · <span id="ver"></span></p>
 </main>
-<script src="/pc.js?v=4"></script>
+<script src="/pc.js?v=5"></script>
 </body>
 </html>

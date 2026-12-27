@@ -10,19 +10,20 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=73">
+<link rel="stylesheet" href="/style.css?v=74">
 </head>
 <body>
 <section id="pair" hidden>
   <img src="/icon.svg" alt="" width="64" height="64">
   <h1>Phone Deck</h1>
-  <p>Type the PIN shown on your PC.<br>To see it, open <b>localhost:8777/pc</b> there.</p>
+  <p id="pairWhat" class="pairwhat" hidden></p>
+  <p>Type the PIN shown on your <span id="pairKind">PC</span>.<br>To see it, open <b>localhost:8777/pc</b> there.</p>
   <form id="pairForm">
     <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
     <button class="btn primary" type="submit">Connect</button>
   </form>
   <p id="pairErr" class="err"></p>
-  <button id="pairSwitch" class="btn ghost" type="button" hidden>Switch to another PC</button>
+  <button id="pairSwitch" class="btn ghost" type="button" hidden>Switch to another computer</button>
 </section>
 <div id="offline" class="sheet" hidden role="status" aria-live="polite">
   <div class="ol-head"><span class="ol-spin" aria-hidden="true"></span><div><b id="olTitle">Reconnecting to your PC…</b><small id="olSub"></small></div></div>
@@ -254,9 +255,9 @@
     <h3 class="subhead">Trackpad</h3>
     <label>Pointer speed <select id="setSpeed"><option value="0.7">Slower</option><option value="1">Normal</option><option value="1.4">Faster</option><option value="1.9">Fastest</option></select></label>
     <label class="check"><input type="checkbox" id="setNatural"> Scroll like the phone: the page follows your fingers</label>
-    <h3 class="subhead">Your PCs</h3>
+    <h3 class="subhead">Your computers</h3>
     <ul id="pcList" class="pclist"></ul>
-    <button type="button" id="pcFind" class="btn ghost wide">Find other PCs</button>
+    <button type="button" id="pcFind" class="btn ghost wide">Find other computers</button>
     <button type="button" id="awayBtn" class="btn ghost wide" hidden>Connect over the internet</button>
     <div class="row">
       <button type="button" id="setUnpair" class="btn danger">Unpair this phone</button>
@@ -305,6 +306,6 @@
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=91"></script>
+<script src="/app.js?v=92"></script>
 </body>
 </html>
