@@ -49,7 +49,7 @@ function startRemote({ relay, id, secret, port, mark, onState }) {
   function retry() {
     if (stopped) return;
     clearTimeout(timer);
-    timer = setTimeout(connect, wait); wait = Math.min(wait * 2, 60000);
+    timer = setTimeout(connect, wait); wait = Math.min(wait * 2, 10000);   // a phone may be waiting: never leave it long after the internet is back
   }
   connect();
   return { stop() { stopped = true; clearTimeout(timer); if (ws) try { ws.close(); } catch {} set('off'); } };

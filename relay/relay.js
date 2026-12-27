@@ -36,20 +36,34 @@ function cookieId(req) {
   const m = (req.headers.cookie || '').match(/(?:^|;\s*)pd_pc=([a-f0-9]{32})/);
   return m ? m[1] : null;
 }
-// on the "not connected" page: a way over to the phone's other PCs. The list stays on the phone (the app's own
-// storage, same address); this only reads it there.
-const others = id => `<div id=o style="display:grid;gap:8px;margin-top:20px"></div><script>
+// on the "not connected" page: come back by itself when the PC does, and ways over to the Wi-Fi or the phone's other
+// computers. The list stays on the phone (the app's own storage, same address); this only reads it there.
+const others = id => `<div id=o style="display:grid;gap:8px;margin-top:20px"></div><p id=w role=status style="margin:16px 0 0;color:#8f97a3;font-size:14px">Checking again every few seconds…</p><script>
+const add = (text, main, go) => {
+  const b = document.createElement('button'); b.textContent = text;
+  b.style.cssText = 'font:inherit;border-radius:12px;padding:12px;' + (main ? 'color:#191204;background:#ffbd2e;border:1px solid transparent;font-weight:600' : 'color:inherit;background:#232831;border:1px solid #39404c');
+  b.onclick = go; document.getElementById('o').append(b);
+};
 try {
-  const all = JSON.parse(localStorage.getItem('pdPCs') || '{}');
-  for (const [pid, p] of Object.entries(all)) {
+  const all = Object.entries(JSON.parse(localStorage.getItem('pdPCs') || '{}')), nice = p => String(p.name || 'your computer').replace(/\\.local$/i, '');
+  const mine = all.find(([, p]) => p.away && p.away.endsWith('/${id}'));
+  if (mine) {
+    const p = mine[1], kind = p.os === 'mac' || /\\.local$/i.test(p.name || '') ? 'Mac' : 'PC';
+    document.querySelector('h1').textContent = nice(p) + ' isn’t connected';
+    document.querySelector('main p').textContent = 'Phone Deck on this ' + kind + ' is off, asleep or offline, or “Use away from home” is off. This page opens your deck as soon as it’s back.';
+    if (/^http:\\/\\//.test(p.base || '') && p.token) add('Open over Wi‑Fi', true, () => {
+      const keep = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('pd')) keep[k] = localStorage.getItem(k); }
+      delete keep.pdHello; delete keep.pdPinned; delete keep.pdNameAsked; keep.pdToken = p.token;
+      location.href = p.base + '/#carry=' + encodeURIComponent(JSON.stringify(keep));
+    });
+  }
+  for (const [pid, p] of all) {
     if (!p.away || !p.token || !p.away.startsWith(location.origin + '/to/') || p.away.endsWith('/${id}')) continue;
-    const b = document.createElement('button');
-    b.textContent = 'Switch to ' + p.name;
-    b.style.cssText = 'font:inherit;color:inherit;background:#232831;border:1px solid #39404c;border-radius:12px;padding:12px';
-    b.onclick = () => { localStorage.setItem('pdToken', p.token); localStorage.setItem('pdHello', JSON.stringify({ id: pid, pc: p.name })); location.href = p.away; };
-    document.getElementById('o').append(b);
+    add('Switch to ' + nice(p), false, () => { localStorage.setItem('pdToken', p.token); localStorage.setItem('pdHello', JSON.stringify({ id: pid, pc: p.name, os: p.os })); location.href = p.away; });
   }
 } catch {}
+const look = async () => { if (!document.hidden) try { if ((await (await fetch('/relay/near', { cache: 'no-store' })).json()).up) location.reload(); } catch {} };
+setInterval(look, 3000); document.addEventListener('visibilitychange', look);
 </script>`;
 function page(res, status, title, text, more = '') {
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
@@ -86,14 +100,14 @@ const server = http.createServer((req, res) => {
   // is the phone on the same network as its PC? (then it's faster to talk on the Wi-Fi). Only a yes/no leaves.
   if (url.pathname === '/relay/near') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    return res.end(JSON.stringify({ near: !!(pc && pc.net && pc.net === clientNet(req)) }));
+    return res.end(JSON.stringify({ up: !!pc, near: !!(pc && pc.net && pc.net === clientNet(req)) }));
   }
   if (!pc) {
     if (url.pathname.startsWith('/api/')) {
       res.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       return res.end(JSON.stringify({ error: 'Your PC is not connected to the relay' }));
     }
-    return page(res, 503, 'Your PC isn’t connected', 'Phone Deck on your PC is off, asleep, offline, or “Use away from home” is turned off. Turn it on from the PC’s Phone Deck page, then reload this.', others(id));
+    return page(res, 503, 'Your PC isn’t connected', 'Phone Deck on your PC is off, asleep, offline, or “Use away from home” is turned off. This page opens your deck as soon as it’s back.', others(id));
   }
   if (pc.pending.size > 64) { res.writeHead(429); return res.end('Too many requests'); }
 

@@ -869,7 +869,7 @@ function rearrange(change) {
     t.animate([{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
 }
-function moveTo(j) {
+function slotTo(j) {
   if (j === sizing.i) return;
   rearrange(() => { const [b] = sizing.list.splice(sizing.i, 1); sizing.list.splice(j, 0, b); sizing.i = j; });
 }
@@ -938,9 +938,9 @@ function findPlace(d) {
     const s = slotOf(t), k = +t.dataset.i; end = Math.max(end, s.y);
     if (inside(s)) { if (k === i) { d.last = null; return; } hit = k; }
   }
-  if (hit === null) { const last = Math.max(...screenItems[screen]); if (d.py > end && last > i) moveTo(last); return; }
+  if (hit === null) { const last = Math.max(...screenItems[screen]); if (d.py > end && last > i) slotTo(last); return; }
   if (list[hit] === d.last) return;   // it swapped with this one already: wait until the finger has left it
-  d.last = list[hit]; moveTo(hit);
+  d.last = list[hit]; slotTo(hit);
 }
 // held at the side of the phone: on to the next or previous screen
 function atEdge(d) {
@@ -952,7 +952,7 @@ function atEdge(d) {
     if (!sizing || sizing.drag !== d) return;
     const to = screenItems[screen + side]; if (!to) return;
     d.last = null; d.side = 0; enterDir = side > 0 ? 'r' : 'l';
-    moveTo(side > 0 ? to[0] : to[to.length - 1]);
+    slotTo(side > 0 ? to[0] : to[to.length - 1]);
     if (sizing) atEdge(d);
   }, 600);
 }
