@@ -149,6 +149,33 @@ html:has(body.lite) { font-size: min(calc(100vw / 41), calc(100dvh / 80)); }
 /* icons in a row stay level, also when a name takes two lines */
 .t:not(.txt) { padding: .9rem .6rem 3.1rem; } .t:not(.txt) > span { position: absolute; left: .6rem; right: .6rem; bottom: 1.2rem; }
 
+/* ---------- the original dark look: matte black, thick keys, a lamp under each, LEDs beside the dials ---------- */
+html:not(.light) {
+  body { --matte: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23m)' opacity='.2'/%3E%3C/svg%3E"); --rimlight: inset 0 .1rem 0 rgba(255,255,255,.3), inset -.08rem 0 0 rgba(255,255,255,.1); --side: 0 .28rem 0 #060606, 0 .5rem .7rem rgba(0,0,0,.6); --lamp: radial-gradient(circle at 50% 74%, #fffacd 12%, #ffd654 34%, #ffb826 52%, #966a1e 88%); --rest: radial-gradient(circle at 50% 82%, #fbfaf6 22%, #7d7b77 108%); }
+  #con { background: var(--matte) 0 0 / 160px 160px, linear-gradient(170deg, #2a2a2a, #181818 60%, #111); box-shadow: inset 0 .1rem 0 rgba(255,255,255,.14); }
+  /* keys on the screen and off it */
+  .t { background: linear-gradient(180deg, #262626, #1b1b1b); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 .2rem 0 #000; border-radius: 1.1rem; color: #cfcdc8; } .t .ic { background: var(--rest); }
+  .t.down { background: linear-gradient(180deg, #202020, #191919); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); translate: 0 .14rem; } .t.down .ic, .t.sel .ic { background: var(--lamp); }
+  .t.sel { background: linear-gradient(180deg, #2b2720, #1e1b15); color: #ffd77f; } .t.off { background: #0d0d0d; box-shadow: none; }
+  .c, .k { background: var(--matte) 0 0 / 160px 160px, linear-gradient(180deg, #282828, #1c1c1c); box-shadow: var(--rimlight), var(--side); }
+  .down > .c, .k.down { background: linear-gradient(180deg, #1f1f1f, #1a1a1a); transform: translateY(.22rem); box-shadow: inset 0 .06rem 0 rgba(255,255,255,.1), 0 .06rem 0 #060606; }
+  /* numbers and signs are lit from below; the chosen one in amber */
+  .rb .c, .k.down > *, .rb.sel .c { font-weight: 600; } .rb .c > span, .rb.sel .c > span { background: none; }
+  .rb.sel .c { color: #ffcf4d; text-shadow: 0 .1rem .7rem rgba(255,190,46,.45); } .down > .c, .k.down > * { color: #ffcf4d; }
+  /* smooth matte dials with a rim of light, and their level in seven LEDs */
+  .dial .body::before { background: #0a0a0a; inset: -.5rem; box-shadow: 0 .1rem 0 rgba(255,255,255,.07); }
+  .dial .knurl { background: linear-gradient(180deg, #1a1a1a, #060606); transform: none !important; } .dial .lit { display: none; } .dial .drop { box-shadow: 0 1rem 1.4rem rgba(0,0,0,.7), 0 2rem 3rem rgba(0,0,0,.45); }
+  .dial .cap { inset: .4rem .4rem .75rem; background: var(--matte) 0 0 / 160px 160px, linear-gradient(200deg, #3a3a3a, #232323 60%, #1c1c1c); box-shadow: inset 0 .12rem .06rem -.02rem rgba(255,255,255,.62), inset -.06rem .04rem .04rem rgba(255,255,255,.2), 0 .3rem .5rem #000; }
+  .dial .spin { inset: .4rem .4rem .75rem; } .dial .spin::after { width: .32rem; height: 1.3rem; margin-left: -.16rem; top: .7rem; border-radius: .16rem; background: #8f8d88; box-shadow: none; } .dial.on .spin::after { background: #ffd35c; }
+  .dial .halo { display: none; } .dial.abs .spin { transform: rotate(calc(-135deg + var(--p, 0) * 270deg)) !important; }
+  .dial.abs::before { content: ""; position: absolute; left: calc(50% - 7.9rem); top: 50%; width: .62rem; height: 8.4rem; margin-top: -4.2rem; background: linear-gradient(to top, #fff0a6, #ffbe2e calc(var(--n, 0) * 14.2857%), #45433f 0); -webkit-mask: radial-gradient(circle, #000 .27rem, transparent .31rem) 0 0 / .62rem 1.2rem; mask: radial-gradient(circle, #000 .27rem, transparent .31rem) 0 0 / .62rem 1.2rem; }
+  .lite .dial.abs::before { left: calc(50% - 9.4rem); }
+  @media (orientation: portrait) { body:not(.lite) .dial .body { width: 8.6rem; height: 8.6rem; } body:not(.lite) .dial.abs::before { left: calc(50% - 6.3rem); } }
+  @media (orientation: landscape) { .lite .dial .body { width: 10.4rem; height: 10.4rem; } .lite .dial.abs::before { left: calc(50% - 6.9rem); } }
+  #wheel { box-shadow: 0 0 0 .4rem #0a0a0a, 0 .1rem 0 .48rem rgba(255,255,255,.08), 0 2rem 3.4rem rgba(0,0,0,.7); } #rim { background: linear-gradient(180deg, #1a1a1a, #050505); }
+  #top2 { inset: .5rem .5rem 1rem; background: var(--matte) 0 0 / 160px 160px, linear-gradient(200deg, #383838, #232323 60%, #1b1b1b); box-shadow: inset 0 .16rem .08rem -.03rem rgba(255,255,255,.6), inset -.08rem .05rem .05rem rgba(255,255,255,.16), 0 .4rem .7rem #000; } #top2::after { inset: 4.9rem 4.9rem 4.4rem; }
+}
+
 /* ---------- the light look: a silver case, pale keys in a dark frame, dark ribbed screens, orange for the live point ---------- */
 html.light {
   background: #dcdcdc;
@@ -239,9 +266,9 @@ html.light.paper {
 /* ---------- paper at night ---------- */
 html.light.paper.night {
   background: #1f1d1b;
-  body { --line1: #a69c92; --sheet: #2b2825; --hl: rgba(0,0,0,.7); --hl2: rgba(0,0,0,.35); --dent: rgba(0,0,0,.38); --sink: rgba(0,0,0,.7); --rust: #cf5320; --sheet-bg: linear-gradient(180deg, #262321, #1c1a18); --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.9' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='52'/%3E%3C/feDiffuseLighting%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .9 0.55 0 0 0 -.405'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"); --hot: #cf5320; --hot-ink: #e9713a; --ink: 236,230,223; --frame: #a69c92; color: #ece6df; }
+  body { --line1: #b5aa9e; --sheet: #2b2825; --hl: rgba(0,0,0,.7); --hl2: rgba(0,0,0,.35); --dent: rgba(0,0,0,.38); --sink: rgba(0,0,0,.7); --rust: #cf5320; --sheet-bg: radial-gradient(120% 70% at 72% 0%, #35302c, transparent 70%), linear-gradient(180deg, #252220, #171513); --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.9' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='52'/%3E%3C/feDiffuseLighting%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .9 0.42 0 0 0 -.31'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"); --hot: #cf5320; --hot-ink: #e9713a; --ink: 236,230,223; --frame: #a69c92; color: #ece6df; }
   #brand, #mode, .mini { color: #a0978e; } body.live #mode { color: #ece6df; } body.lost #mode { color: #ff9a86; }
-  #lcd { box-shadow: 0 0 0 1px #3b3632; } .t, .t .ic { color: #ece6df; } .t.down { background: #3b3733; } .t.off { background: #0f0e0d; } .t.sel, .t.sel .ic { color: #170d08; }
+  #lcd { background: linear-gradient(180deg, #0c0b0a, #050404); box-shadow: 0 0 0 1px #0a0908, 0 0 0 2px #453f39; } .c, .k, .dial .knurl, .dial .cap, #top2 { border-color: #cabfb2 #a99e92 #71685f #857b71; } .k.down, .down > .c, .dial.down .knurl { border-color: #e8713a; } .rb.sel .c { background: radial-gradient(circle at 64% 24%, #e87440, #cd5220 58%, #a93f14); border-color: #f09a6c #c4582a #5e240c #8a3611; } .t, .t .ic { color: #ece6df; } .t.down { background: #3b3733; } .t.off { background: #0f0e0d; } .t.sel, .t.sel .ic { color: #170d08; }
   .dial .body::before { opacity: .22; } .dial .spin::after, #rim { filter: invert(1) brightness(1.5); } #top2::after { box-shadow: 0 0 0 .3rem #070707, 0 0 0 .36rem #3b3632; }
   body.fn .rb .l, body.fn .k .alt { color: #fff; } body.fnlock .fnk > * { color: #ff8d79; } #typer { background: #2a2724; color: #ece6df; } #typer input { background: #191715; color: #ece6df; } #typer button { color: #170d08; }
 }

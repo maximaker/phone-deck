@@ -1531,7 +1531,7 @@ function paintStatus(t) {
   t.classList.toggle('plain', plain);
   t.querySelector('small').textContent = plain ? v.name : v.small;
   t.classList.toggle('ringed', v.pct !== undefined);
-  if (v.pct !== undefined) { t.style.setProperty('--v', v.pct.toFixed(1)); t.classList.toggle('full', v.pct >= 100); }
+  if (v.pct !== undefined) { t.style.setProperty('--v', v.pct.toFixed(1)); t.style.setProperty('--n', v.pct > 0 ? Math.max(1, Math.round(v.pct / 20)) : 0); t.classList.toggle('full', v.pct >= 100); }
   t.classList.toggle('run', !!v.run);
   if (t._b.source === 'clock' || v.pct !== undefined) {
     const ok = [...v.big].every(ch => DOTS[ch]);

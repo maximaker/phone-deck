@@ -147,7 +147,7 @@ function values() {
     const k = keyOf(d), v = strips[d.side].children[d.row], a = num(D[k][1]), sh = share(k); if (!v) continue;
     const [n, b, bar] = v.children; if (n.textContent !== D[k][0]) n.textContent = D[k][0]; const t = show(k); if (b.textContent !== t) { b.textContent = t; b.style.fontSize = t.length > 8 ? '1.45rem' : ''; }
     const z = a < 0 && k !== 'mark' ? -a / (num(D[k][2]) - a) : 0, i = bar.firstChild; i.style.left = Math.min(z, sh) * 100 + '%'; i.style.width = Math.max(Math.abs(sh - z) * 100, a < 0 ? 4 : 0) + '%';
-    bar.style.visibility = D[k].rel ? 'hidden' : ''; d.e.style.setProperty('--p', sh); d.e.classList.toggle('abs', !D[k].rel); d.e.setAttribute('aria-label', D[k][0]); d.e.setAttribute('aria-valuetext', t); d.e.setAttribute('aria-valuemin', a); d.e.setAttribute('aria-valuemax', num(D[k][2])); d.e.setAttribute('aria-valuenow', +get(k).toFixed(2));
+    bar.style.visibility = D[k].rel ? 'hidden' : ''; d.e.style.setProperty('--p', sh); d.e.style.setProperty('--n', sh > 0 ? Math.max(1, Math.round(sh * 7)) : 0); d.e.classList.toggle('abs', !D[k].rel); d.e.setAttribute('aria-label', D[k][0]); d.e.setAttribute('aria-valuetext', t); d.e.setAttribute('aria-valuemin', a); d.e.setAttribute('aria-valuemax', num(D[k][2])); d.e.setAttribute('aria-valuenow', +get(k).toFixed(2));
   }
 }
 function drawPages() {

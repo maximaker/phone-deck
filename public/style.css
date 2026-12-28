@@ -1261,6 +1261,57 @@ dialog:not(#pad) h2 { touch-action: none; cursor: grab; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
 
 /* =====================================================================
+   The original dark look: a matte black panel with thick keys and one lamp under each. The lamp tells the state:
+   a quiet white glow at rest, amber while pressed or switched on. Levels are rows of small LEDs.
+   ===================================================================== */
+@property --lamp { syntax: '<number>'; inherits: true; initial-value: 0; }
+html:not(.light) {
+  --bg-2: #161616; --r: 15px; --matte: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23m)' opacity='.2'/%3E%3C/svg%3E"); --idle1: #fbfaf6; --idle2: #7d7b77;
+  --rim: linear-gradient(205deg, rgba(255,255,255,.46), rgba(255,255,255,.13) 30%, rgba(255,255,255,.04) 62%, rgba(255,255,255,.02));
+  --side: 0 2.5px 0 #070707, 0 4px 5px rgba(0,0,0,.65), 0 12px 18px -6px rgba(0,0,0,.6);
+  body { background: radial-gradient(130% 75% at 50% -15%, var(--glow, transparent), transparent 72%), var(--matte) 0 0 / 160px 160px, linear-gradient(180deg, #232323, #121212); }
+
+  .tile, .tile.folder, .tile.toggle { --lamp: 0; box-shadow: var(--side); transition: --lamp .5s ease-out, --gl .5s ease-out, transform .2s var(--ease-out), box-shadow .2s, opacity .25s;
+    background: radial-gradient(70% 60% at 50% 46%, rgba(255,190,46,calc(var(--lamp) * .1)), transparent) padding-box, var(--matte) 0 0 / 160px 160px padding-box, linear-gradient(180deg, #282828, #1d1d1d) padding-box, var(--rim) border-box; }
+  .tile.add { background: transparent; box-shadow: none; }
+  .tile.folder { box-shadow: 4px -4px 0 -1px #2b2b2b, 4px -5px 0 -1px #454545, var(--side); }
+  .red { --idle1: #ffb7ad; --idle2: #8e4740; }
+  .tile.fail { background: #7f1d1d; }
+  /* the lamp: brightest at the lower middle of the sign, fading outwards */
+  .tile > .ic.lu, .sl-ic > .ic.lu, .dl-ic > .ic.lu { background-color: transparent; background-image:
+    radial-gradient(circle at 50% 74%, rgba(255,250,205,var(--lamp)) 12%, rgba(255,214,84,var(--lamp)) 34%, rgba(255,184,38,var(--lamp)) 52%, rgba(150,106,30,var(--lamp)) 88%),
+    radial-gradient(circle at 50% 82%, var(--idle1), var(--idle1) 22%, var(--idle2) 108%); }
+  .tile .lb, .tile.live.plain .lv small { color: #c4c2bd; transition: color .3s; }
+  /* pressed: it goes down into the panel and the lamp comes on at once; it goes out slowly */
+  .tile.down { transform: translateY(2px); transition-duration: .04s; box-shadow: 0 .5px 0 #070707, 0 1px 2px rgba(0,0,0,.7), inset 0 1px 3px rgba(0,0,0,.35); }
+  .tile.down, .tile.sent { --lamp: 1; } .tile.down > .ic { transform: none; }
+  .tile.wide.down { transform: none; box-shadow: var(--side); }
+  /* switched on: the lamp stays lit */
+  .tile.toggle.on, .tile.live.plain.src-awake.on, .tile.live.plain.src-quiet.on { --lamp: 1; color: var(--text); box-shadow: var(--side); }
+  .tile.toggle.on .lb, .tile.live.plain.src-awake.on .lv small, .tile.live.plain.src-quiet.on .lv small { color: #ffd77f; }
+  .tile.toggle.on > .ic { color: #ffbe2e; }
+  .tile .led { width: 5px; height: 5px; background: #4d4b47; box-shadow: none; } .tile.toggle.on .led { background: #ffe27d; box-shadow: 0 0 0 1.5px rgba(255,190,46,.3); }
+  .tile.live.src-mic.hearing { box-shadow: 0 2.5px 0 #3d0f0f, 0 4px 5px rgba(0,0,0,.65); }
+  .tile.live.src-mic.hearing > .ic.lu { background-image: none; background-color: #fff; } .tile.live.src-mic.hearing .lv small { color: #fff; }
+  .tile.live.run:not(.idle), .tile.live.src-temp.warm { box-shadow: inset 0 -22px 26px -24px rgba(255,190,46,.34), var(--side); }
+  .tile.live.src-temp.hot { box-shadow: inset 0 -34px 32px -24px rgba(255,90,76,.6), var(--side); }
+
+  /* a small reading has five LEDs beside it */
+  @container (max-height: 95px) { .tile.live.ringed:not(.big)::after { content: ""; position: absolute; left: 9px; top: calc(50% - 12px); width: 4px; height: 36px; margin-top: -18px; background: linear-gradient(to top, #ffe88c, #ffbe2e calc(var(--n, 0) * 20%), #474542 0); -webkit-mask: radial-gradient(circle at 50% 50%, #000 1.8px, transparent 2.2px) 0 0 / 4px 7.2px; mask: radial-gradient(circle at 50% 50%, #000 1.8px, transparent 2.2px) 0 0 / 4px 7.2px; }
+    .tile.live.ringed:not(.big) .ring { padding-left: 8px; } .tile.live.ringed.hot:not(.big)::after { background: linear-gradient(to top, #ffb0a6, #ff6f61 calc(var(--n, 0) * 20%), #474542 0); } }
+  @container (max-height: 60px) { .tile.live.ringed:not(.big)::after { height: 25px; margin-top: -13px; -webkit-mask-size: 4px 5px; mask-size: 4px 5px; } }
+  /* sliders: a row of LEDs, dim at the start and brightest where the level is */
+  .slider input[type=range]::-webkit-slider-runnable-track, .slider.muted input[type=range]::-webkit-slider-runnable-track { border-radius: 0 !important;
+    -webkit-mask: radial-gradient(circle at 2.6px 50%, #000 2.4px, transparent 2.9px) 0 0 / var(--pitch, 7px) 100% repeat-x; mask: radial-gradient(circle at 2.6px 50%, #000 2.4px, transparent 2.9px) 0 0 / var(--pitch, 7px) 100% repeat-x;
+    background: linear-gradient(to right, #6d4f16, #ffbe2e calc(var(--p) - var(--pitch, 7px)), #fff1b0 0 var(--p), #3d3b38 0); }
+  .slider.muted input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(to right, #7a7874 var(--p), #3d3b38 0); }
+  .slider .sl-ic.down { --lamp: 1; filter: none; }
+  #dots button::before { width: 5px; height: 5px; background: #4d4b47; } #dots button.on::before { width: 5px; background: #ffdc6b; box-shadow: 0 0 0 2.5px rgba(255,190,46,.2); }
+  header .btn.ghost, #tabs button:not(.on) { box-shadow: 0 1.5px 0 #070707, 0 3px 6px rgba(0,0,0,.5); border-color: transparent; background: linear-gradient(180deg, #282828, #1e1e1e) padding-box, var(--rim) border-box; }
+  #np { box-shadow: var(--side); }
+}
+
+/* =====================================================================
    The light look: a silver case with pale keys, and dark little screens for whatever is live. Orange is the only accent.
    Everything sits under html.light, so the dark look above never changes.
    ===================================================================== */
@@ -1530,15 +1581,24 @@ html.light.paper {
 /* ---------- paper at night: the same sheet in warm charcoal, pale inlaid lines, a brighter rust, walnut below ---------- */
 html.light.paper.night {
   color-scheme: dark;
-  --bg-2: #1f1d1b; --text: #ece6df; --muted: #a0978e; --hot: #cf5320; --hot-ink: #e9713a; --line1: #a69c92; --frame: #a69c92; --lit: #ece6df; --unlit: #56504a; --field: #191715; --warn: #ff8a75; --line: rgba(236,230,223,.16);
-  --hl: rgba(0,0,0,.7); --hl2: rgba(0,0,0,.35); --dent: rgba(0,0,0,.38); --sink: rgba(0,0,0,.7); --sheet: #211f1d; --sheet2: #2a2724; --foot: #242220; --foot2: #1c1a18; --on-ink: #171513; --name-ink: #ece6df;
-  --sheet-bg: linear-gradient(180deg, #262321, #1c1a18); --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.9' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='52'/%3E%3C/feDiffuseLighting%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .9 0.55 0 0 0 -.405'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+  --bg-2: #1f1d1b; --text: #f1ebe3; --muted: #a0978e; --hot: #cf5320; --hot-ink: #e9713a; --line1: #b5aa9e; --frame: #b5aa9e; --lit: #ece6df; --unlit: #56504a; --field: #191715; --warn: #ff8a75; --line: rgba(236,230,223,.16);
+  --hl: rgba(0,0,0,.7); --hl2: rgba(0,0,0,.35); --dent: rgba(0,0,0,.38); --sink: rgba(0,0,0,.7); --sheet: #211f1d; --sheet2: #2a2724; --foot: #242220; --foot2: #1c1a18; --on-ink: #171513; --name-ink: #cbc1b6;
+  --sheet-bg: radial-gradient(120% 70% at 72% 0%, #35302c, transparent 70%), linear-gradient(180deg, #252220, #171513); --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='.9' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='52'/%3E%3C/feDiffuseLighting%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .9 0.42 0 0 0 -.31'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
   .appicon .ic img.pale { filter: none; }
+  /* the names step back, the signs come forward */
+  #grid .tile:not(.live):not(.wide) > .lb, #grid .tile.live.plain .lv small { color: var(--name-ink); }
+  /* the inlay catches light from the upper right and loses it at the lower left */
+  #grid .tile:not(.live):not(.wide)::after, #grid .tile.live.plain::after { border-color: #cabfb2 #a99e92 #71685f #857b71; }
+  #grid .tile.folder:not(.live):not(.wide)::before { border-color: #8d8379 #766d64 #544d46 #61594f; }
+  /* pressed: the line heats up around the sunken key */
+  #grid .tile.down::after { border-color: #e8713a !important; background: radial-gradient(circle at 50% 45%, rgba(232,99,43,.2), rgba(0,0,0,.42)) !important; box-shadow: inset 0 2px 6px rgba(0,0,0,.7), 0 0 0 3px rgba(232,99,43,.16) !important; } #grid .tile.down > .ic.lu { color: #ffb48f; }
+  #grid .tile.sent::after { border-color: #e8713a; }
   .red { --ink: #ff8d79; }
   /* black strips need an edge to stand on a dark sheet */
-  .tile.live:not(.plain), .tile.wide, #np { box-shadow: 0 0 0 1px #3b3632; } .tile.live:not(.plain).down { box-shadow: 0 0 0 1px #6a625a; }
-  #grid .tile.live:not(.plain):not(.multi):not(.big):not(.src-level):not(.src-photos):not(.src-nowplaying):not(.callmic) .ring { box-shadow: 0 0 0 1px #3b3632; }
-  #grid .tile.back:not(.live):not(.wide)::after, #grid .tile.toggle.on:not(.wide)::after, #grid .tile.live.plain.src-awake.on::after, #grid .tile.live.plain.src-quiet.on::after { background: var(--hot); border-color: #0d0b0a; box-shadow: 1px -1px 0 rgba(255,255,255,.12), inset 1px -1px 0 rgba(255,190,150,.4); }
+  .tile.live:not(.plain), .tile.wide, #np { background: linear-gradient(180deg, #0c0b0a, #050404); box-shadow: 0 0 0 1px #0a0908, 0 0 0 2px #453f39, inset 0 1px 0 rgba(255,255,255,.05); } .tile.live:not(.plain).down { box-shadow: 0 0 0 1px #6a625a; }
+  #grid .tile.live:not(.plain):not(.multi):not(.big):not(.src-level):not(.src-photos):not(.src-nowplaying):not(.callmic) .ring { background: linear-gradient(180deg, #0c0b0a, #050404); box-shadow: 0 0 0 1px #0a0908, 0 0 0 2px #453f39; }
+  #grid .tile.back:not(.live):not(.wide)::after, #grid .tile.toggle.on:not(.wide)::after, #grid .tile.live.plain.src-awake.on::after, #grid .tile.live.plain.src-quiet.on::after { background: var(--grain) 0 0 / 220px 220px, radial-gradient(circle at 64% 24%, #e87440, #cd5220 58%, #a93f14); background-blend-mode: normal; border-color: #f09a6c #c4582a #5e240c #8a3611; box-shadow: 0 2px 5px rgba(0,0,0,.45); }
+  #grid .tile.toggle.on:not(.wide) > .lb, #grid .tile.live.plain.src-awake.on .lv small, #grid .tile.live.plain.src-quiet.on .lv small { color: #f0b293; }
   #dots { background: linear-gradient(rgba(18,11,8,.6), rgba(18,11,8,.6)), var(--wood) 0 0 / 300px 60px, linear-gradient(180deg, #8d6f60, #6f5649); } #dots::before { border-bottom-color: #4a433d; } #dots button::before, #dots button.on::before { background: #050302; box-shadow: 0 .5px 0 rgba(255,255,255,.14); } #dots::after { background: #e8632b; }
   .btn.primary, .size3.on { color: #170d08; } .btn.danger, .err, #pair .err { color: #ff9a86; }
   dialog:not(#pad)::backdrop { background: rgba(0,0,0,.6); } dialog:not(#pad) h2::before { background: rgba(236,230,223,.3); }
