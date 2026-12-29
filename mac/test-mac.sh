@@ -46,6 +46,11 @@ grep -q '"app":"Finder".*"icon":"data:' "$T/apps.json" && ok "Home starts with t
 curl -s http://127.0.0.1:8777/api/config -H "x-token: $TOK" | grep -q '"Everywhere"' && ok "pages after pairing" || no "pages"
 curl -s http://127.0.0.1:8777/api/stats -H "x-token: $TOK" | tee "$T/stats.json"; echo; grep -Eq '"cpu":[0-9]+,"mem":[1-9]' "$T/stats.json" && ok "PC stats" || no "PC stats"
 curl -s -XPOST http://127.0.0.1:8777/api/awake -H "x-token: $TOK" -H 'content-type: application/json' -d '{"on":true}' >/dev/null; pgrep -x caffeinate >/dev/null && ok "keeps awake" || no "keep awake"
+# a file from the phone, in two pieces
+ID="t$(date +%s)abcdef"; NAME="Poză $ID.txt"; Q="name=Poz%C4%83%20$ID.txt&id=$ID&of=2"
+piece() { printf "$2" | curl -s -m 25 -XPOST "http://127.0.0.1:8777/api/drop?$Q&part=$1" -H "x-token: $TOK" -H 'content-type: application/octet-stream' --data-binary @-; echo; }
+piece 0 'one '; piece 1 'two'; [ "$(cat ~/Downloads/*"$ID"*.txt 2>/dev/null)" = "one two" ] && ok "a file from the phone lands in Downloads" || no "file from the phone"; screencapture -x "$T/drop.png"
+curl -s -m 10 -XPOST http://127.0.0.1:8777/api/drop/show -H "x-token: $TOK" -H 'content-type: application/json' -d '{}' | grep -q '"ok":true' && ok "shows it in Finder" || no "show in Finder"
 killall -9 "Phone Deck"; sleep 3
 pgrep -fl "Phone Deck.app" && no "leftover processes after a crash" || ok "nothing left after a crash"
 open "$A"; sleep 6; screencapture -x "$T/permission.png"
