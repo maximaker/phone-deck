@@ -19,7 +19,11 @@ main() {
   if [ -d "$app" ]; then old=$(codesign -d -r- "$app" 2>/dev/null || true); fi
   if pgrep -xq "Phone Deck"; then echo "Closing the running version..."; killall "Phone Deck" || true; sleep 3; fi
   ditto "$t/m/Phone Deck.app" "$t/new.app"
-  rm -rf "$app"; mv "$t/new.app" "$app"
+  # the old version steps aside and comes back if the new one can't take its place
+  if [ -d "$app" ]; then
+    mv "$app" "$t/old.app" || { open "$app"; echo "macOS didn't let Phone Deck be replaced. Allow it in System Settings > Privacy & Security > App Management, then try again."; exit 1; }
+  fi
+  mv "$t/new.app" "$app" || { rm -rf "$app"; if [ -d "$t/old.app" ]; then mv "$t/old.app" "$app"; open "$app"; fi; echo "The new version could not be put in Applications. You still have the one you had."; exit 1; }
   # from a version signed another way, macOS keeps an old permission that no longer matches: clear it, so it asks again
   if [ -n "$old" ] && ! grep -q "$cert" <<<"$old"; then tccutil reset Accessibility app.phonedeck.mac >/dev/null 2>&1 || true; tccutil reset ScreenCapture app.phonedeck.mac >/dev/null 2>&1 || true; fi
   open "$app"

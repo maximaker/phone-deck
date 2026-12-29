@@ -51,6 +51,18 @@ ID="t$(date +%s)abcdef"; NAME="Poză $ID.txt"; Q="name=Poz%C4%83%20$ID.txt&id=$I
 piece() { printf "$2" | curl -s -m 25 -XPOST "http://127.0.0.1:8777/api/drop?$Q&part=$1" -H "x-token: $TOK" -H 'content-type: application/octet-stream' --data-binary @-; echo; }
 piece 0 'one '; piece 1 'two'; [ "$(cat ~/Downloads/*"$ID"*.txt 2>/dev/null)" = "one two" ] && ok "a file from the phone lands in Downloads" || no "file from the phone"; screencapture -x "$T/drop.png"
 curl -s -m 10 -XPOST http://127.0.0.1:8777/api/drop/show -H "x-token: $TOK" -H 'content-type: application/json' -d '{}' | grep -q '"ok":true' && ok "shows it in Finder" || no "show in Finder"
+# the menu's Update, started without the menu: the app swaps itself for the one in the disk image
+osascript -e 'quit app "Phone Deck"'; sleep 3; I=$(stat -f %i "$A")
+open "$A" --args -updateNow YES -updateFrom "file://$OUT/PhoneDeck.dmg"; sleep 4; P1=$(pgrep -x "Phone Deck")
+for i in $(seq 1 40); do sleep 1; P2=$(pgrep -x "Phone Deck"); [ -n "$P2" ] && [ "$P2" != "$P1" ] && break; done; sleep 6
+cat ~/Library/Application\ Support/Phone\ Deck/update.log
+[ -n "$P1" ] && [ -n "$P2" ] && [ "$P1" != "$P2" ] && [ "$(stat -f %i "$A")" != "$I" ] && curl -fsS -o /dev/null http://127.0.0.1:8777/ && ok "updates itself" || no "updates itself"
+codesign --verify --deep --strict "$A" && ok "signature after updating itself" || no "signature after updating itself"
+curl -s http://127.0.0.1:8777/api/config -H "x-token: $TOK" | grep -q '"Everywhere"' && ok "still paired after updating itself" || no "pairing lost"
+# a broken download must leave the app as it was
+osascript -e 'quit app "Phone Deck"'; sleep 3; I=$(stat -f %i "$A"); echo broken > "$T/bad.dmg"
+open "$A" --args -updateNow YES -updateFrom "file://$T/bad.dmg"; sleep 16; screencapture -x "$T/update-failed.png"
+[ "$(stat -f %i "$A")" = "$I" ] && curl -fsS -o /dev/null http://127.0.0.1:8777/ && ok "a broken update changes nothing" || no "a broken update"
 killall -9 "Phone Deck"; sleep 3
 pgrep -fl "Phone Deck.app" && no "leftover processes after a crash" || ok "nothing left after a crash"
 open "$A"; sleep 6; screencapture -x "$T/permission.png"

@@ -24,6 +24,7 @@ lipo -create "$OUT/tmp/in-arm64" "$OUT/tmp/in-x86_64" -output "$R/app/pdinput"
 echo "App files..."
 cp "$ROOT"/{server.js,remote.js,calls.js,helper-mac.js,package.json,package-lock.json,config.default.json,config.default.mac.json,library.json,README.md} "$R/app/"
 cp -R "$ROOT/public" "$R/app/"
+tr -d '\r' < "$ROOT/docs/mac.sh" > "$R/update.sh"   # the menu's Update runs the same script as the one-line install
 (cd "$R/app" && npm install --omit=dev --no-audit --no-fund --silent)
 (cd "$R/app/node_modules/lucide-static" && find . -mindepth 1 -maxdepth 1 ! -name icons ! -name LICENSE ! -name package.json -exec rm -rf {} +)   # only the icons are used
 

@@ -15,6 +15,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let toggle = NSMenuItem(title: "Stop", action: #selector(toggleServer), keyEquivalent: "")
   let restart = NSMenuItem(title: "Restart", action: #selector(restartServer), keyEquivalent: "r")
   let pair = NSMenuItem(title: "Set up and pair a phone", action: #selector(openPair), keyEquivalent: "p")
+  let update = NSMenuItem(title: "Check for updates", action: #selector(updateTapped), keyEquivalent: "u")
+  var newVersion: String?      // set when a newer version is out
+  var updating = false
   let login = NSMenuItem(title: "Start at login", action: #selector(toggleLogin), keyEquivalent: "")
 
   func applicationDidFinishLaunching(_ n: Notification) {
@@ -25,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     pair.attributedTitle = NSAttributedString(string: pair.title, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
     for i in [pair, toggle, restart] { i.target = self; menu.addItem(i) }
     menu.addItem(.separator())
+    update.target = self; menu.addItem(update)
     login.target = self; menu.addItem(login)
     for (t, s) in [("Open log", #selector(openLog)), ("Open data folder", #selector(openData)), ("Keys not working? Open Privacy settings", #selector(openPrivacy))] {
       let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; menu.addItem(i)
@@ -35,6 +39,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     startServer()
     refresh()
     if !UserDefaults.standard.bool(forKey: "welcomed") { UserDefaults.standard.set(true, forKey: "welcomed"); welcome() }
+    // the server asks GitHub now and then; the menu shows what it found
+    DispatchQueue.main.asyncAfter(deadline: .now() + 40) { self.lookForUpdate() }
+    Timer.scheduledTimer(withTimeInterval: 3 * 3600, repeats: true) { [weak self] _ in self?.lookForUpdate() }
+    if UserDefaults.standard.bool(forKey: "updateNow") { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.installUpdate() } }   // for test-mac.sh: open … --args -updateNow YES
     // keys and the pointer need Accessibility: macOS shows its own prompt, and the server restarts once it is allowed
     if !AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) {
       Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
@@ -80,6 +88,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if r != nil || tries == 0 { self.openPair() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.welcome(tries - 1) } }
       }
     }.resume()
+  }
+
+  // ---- updates: one click downloads the new version, checks its signature, swaps the app and opens it again (update.sh is docs/mac.sh)
+  func lookForUpdate(now: Bool = false, done: ((Bool) -> Void)? = nil) {
+    let u = URL(string: "http://localhost:8777/api/update" + (now ? "?check=1" : ""))!
+    URLSession.shared.dataTask(with: u) { d, _, _ in
+      let j = d.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+      DispatchQueue.main.async {
+        if j != nil { self.newVersion = (j?["update"] as? [String: Any])?["version"] as? String }
+        self.showUpdate(); done?(j != nil)
+      }
+    }.resume()
+  }
+  func showUpdate() {
+    let t = updating ? "Updating…" : newVersion.map { "Update to version \($0)" } ?? "Check for updates"
+    update.attributedTitle = NSAttributedString(string: t, attributes: [.font: newVersion != nil || updating ? NSFont.boldSystemFont(ofSize: 13) : NSFont.menuFont(ofSize: 13)])
+    item.length = newVersion == nil && !updating ? NSStatusItem.squareLength : NSStatusItem.variableLength   // a small arrow beside the icon while there is something new
+    item.button?.imagePosition = .imageLeading
+    item.button?.title = newVersion == nil && !updating ? "" : "↑"
+  }
+  @objc func updateTapped() {
+    if updating { return }
+    if newVersion != nil { return installUpdate() }
+    lookForUpdate(now: true) { answered in
+      let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+      if !answered { self.say("Couldn’t check for updates", "Phone Deck isn’t running. Choose Start in its menu, then try again.") }
+      else if let n = self.newVersion { if self.say("Version \(n) is out", "You have \(v). Your buttons and paired phones stay.", ["Update", "Later"]) { self.installUpdate() } }
+      else { self.say("You have the newest version", "Phone Deck \(v)") }
+    }
+  }
+  func installUpdate() {
+    guard !updating else { return }
+    updating = true; showUpdate()
+    let log = data.appendingPathComponent("update.log")
+    FileManager.default.createFile(atPath: log.path, contents: nil)
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/bash"); p.arguments = [res.appendingPathComponent("update.sh").path]
+    var env = ProcessInfo.processInfo.environment
+    if let from = UserDefaults.standard.string(forKey: "updateFrom") { env["PHONE_DECK_DMG"] = from }   // for test-mac.sh; the signature is checked either way
+    p.environment = env
+    p.standardInput = FileHandle.nullDevice
+    if let h = try? FileHandle(forWritingTo: log) { p.standardOutput = h; p.standardError = h }
+    // when it works, the script closes this app, so this only runs after a failure
+    p.terminationHandler = { _ in DispatchQueue.main.async { self.failed(log) } }
+    do { try p.run() } catch { failed(log) }
+  }
+  func failed(_ log: URL) {
+    updating = false; showUpdate()
+    if say("The update didn’t work", "You still have the version you had. Check your internet connection and try again.", ["OK", "Show details"]) == false { NSWorkspace.shared.open(log) }
+  }
+  @discardableResult func say(_ title: String, _ text: String, _ buttons: [String] = ["OK"]) -> Bool {
+    let a = NSAlert(); a.messageText = title; a.informativeText = text
+    for b in buttons { a.addButton(withTitle: b) }
+    NSApp.activate(ignoringOtherApps: true)
+    return a.runModal() == .alertFirstButtonReturn
   }
 
   @objc func toggleServer() { if server?.isRunning == true { stopServer() } else { startServer() }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.refresh() } }
