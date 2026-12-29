@@ -182,7 +182,8 @@ function listen() {
 // After an update the PC may send buttons this page can't draw yet. Load the new page, but never under someone's finger.
 let uiMine = '', uiOld = false, touchedAt = 0;
 for (const e of ['pointerdown', 'pointermove', 'keydown']) document.addEventListener(e, () => { touchedAt = Date.now(); }, { capture: true, passive: true });
-const freshen = () => { if (uiOld && conn.online !== false && !editing && !sizing && !sliding && !anyDialogOpen() && !document.querySelector('#console') && (document.hidden || Date.now() - touchedAt > 4000)) { uiOld = false; location.reload(); } };
+let picking = false;   // choosing or sending files: the picker hides the page, and a reload would lose them
+const freshen = () => { if (uiOld && !picking && conn.online !== false && !editing && !sizing && !sliding && !anyDialogOpen() && !document.querySelector('#console') && (document.hidden || Date.now() - touchedAt > 4000)) { uiOld = false; location.reload(); } };
 setInterval(freshen, 1000);
 document.addEventListener('visibilitychange', freshen);
 
@@ -556,7 +557,7 @@ function homePage() {
     { id: 'voice', label: 'Talk to type', icon: 'mic', color: 'purple', fn: 'voice' },
     { id: 'clip-send', label: 'Send clipboard', icon: 'clipboard-paste', color: 'blue', fn: 'clipSend' },
     { id: 'clip-get', label: 'Get PC clipboard', icon: 'clipboard-copy', color: 'blue', fn: 'clipGet' },
-    { id: 'drop', label: 'Send a photo', icon: 'image-up', color: 'green', fn: 'drop' },
+    { id: 'drop', label: 'Send files', icon: 'file-up', color: 'green', fn: 'drop' },
   ] });
   if (homeApps && homeTools.length) buttons.push({ id: 'pc-tools', label: 'PC', icon: 'power', color: 'slate', folder: true, buttons: [
     { id: 'pc-stats', label: 'PC stats', kind: 'status', source: 'stats', color: 'slate' }, { id: 'pc-awake', label: 'Keep awake', kind: 'status', source: 'awake', color: 'slate' },
@@ -2514,23 +2515,48 @@ async function shrink(file) {
     return { blob, name: file.name.replace(/\.\w+$/, '') + '.jpg' };
   } catch { return { blob: file, name: file.name }; }
 }
+const PIECE = 1.5 * 1024 * 1024;   // small enough for the relay, large enough to be quick
+const stay = msg => { toast(msg); clearTimeout(toastTimer); };   // stays until the next message
+async function sendFile(blob, name, tell) {
+  const of = Math.max(1, Math.ceil(blob.size / PIECE)), id = (uid() + uid() + uid()).toLowerCase();
+  let d = {};
+  if (of > 700) throw new Error('that file is over 1 GB');
+  for (let part = 0; part < of; part++) {
+    tell(of > 1 ? Math.round(part / of * 100) : null);
+    for (let go = 0; ; go++) {
+      try {
+        const r = await fetch(`/api/drop?name=${encodeURIComponent(name)}&id=${id}&part=${part}&of=${of}`, { method: 'POST', headers: { 'x-token': token, 'content-type': 'application/octet-stream' }, body: blob.slice(part * PIECE, (part + 1) * PIECE) });
+        d = await r.json().catch(() => ({}));
+        if (r.ok) break;
+        const er = new Error(d.error || 'Your PC did not answer'); er.final = r.status < 500; throw er;
+      } catch (er) { if (er.final || go >= 3) throw er; await new Promise(ok => setTimeout(ok, 700 * (go + 1))); }   // a short gap in the connection: try that piece again
+    }
+  }
+  return d;
+}
+$('#dropPick').addEventListener('cancel', () => { picking = false; });
+// not every browser says when the picker was closed with nothing chosen: a while after coming back, stop waiting for it
+document.addEventListener('visibilitychange', () => { if (!document.hidden && picking === true) setTimeout(() => { if (picking === true) picking = false; }, 8000); });
 $('#dropPick').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
-  for (const [n, f] of files.entries()) {
-    toast(files.length > 1 ? `Sending ${n + 1} of ${files.length}…` : 'Sending…');
-    try {
-      const { blob, name } = await shrink(f);
-      const r = await fetch('/api/drop?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'x-token': token, 'content-type': 'application/octet-stream' }, body: blob });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || (r.status === 413 ? 'Too big to send' : 'Could not send it'));
-      haptic([8, 60, 8]);
-      toast(files.length > 1 && n < files.length - 1 ? `Sent ${n + 1} of ${files.length}` : `Saved in ${d.folder}. A photo is also ready to paste`);
-    } catch (er) { toast(er.message === 'Failed to fetch' ? 'Your PC is not reachable' : er.message); return; }
-  }
+  if (!files.length) { picking = false; return; }
+  picking = 'sending'; let d = {}, photo = false;
+  try {
+    for (const [n, f] of files.entries()) {
+      const which = files.length > 1 ? ` ${n + 1} of ${files.length}` : '';
+      stay(`Sending${which}…`);
+      const { blob, name } = await shrink(f); photo = /^image\//.test(blob.type || f.type);
+      try { d = await sendFile(blob, name, pct => stay(`Sending${which}…${pct === null ? '' : ` ${pct}%`}`)); }
+      catch (er) { throw new Error(`${files.length > 1 ? f.name + ': ' : ''}${er.message === 'Failed to fetch' ? 'your PC is not reachable' : er.message}`); }
+    }
+    haptic([8, 60, 8]);
+    toast(`${files.length > 1 ? files.length + ' files saved' : 'Saved'} in ${d.folder}${photo ? '. The photo is also ready to paste' : ''}`);
+  } catch (er) { haptic([40, 40, 40]); toast('Not sent. ' + er.message[0].toUpperCase() + er.message.slice(1)); }
+  finally { picking = false; }
 };
 const CLIENT = { console: () => showConsole(true),
   voice: () => openSay('type'),
-  drop: () => $('#dropPick').click(),
+  drop: () => { picking = true; $('#dropPick').click(); },
   clipGet: async () => {
     try {
       const { text } = await api('/api/clip');

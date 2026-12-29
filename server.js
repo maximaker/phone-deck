@@ -834,7 +834,7 @@ async function dropFile(name, buf) {
   const base = path.basename(name, path.extname(name)).replace(/[^\w .()-]/g, '').slice(0, 60) || 'Photo';
   let f = path.join(DROP, base + ext), n = 2;
   while (fs.existsSync(f)) f = path.join(DROP, `${base} (${n++})${ext}`);
-  fs.writeFileSync(f, buf);
+  if (typeof buf === 'string') { fs.copyFileSync(buf, f); fs.unlinkSync(buf); } else fs.writeFileSync(f, buf);   // a file already put together, or its contents
   // a picture also goes on the clipboard, ready to paste into a chat or a document
   if (!MAC && /\.(jpe?g|png|gif|bmp|webp)$/.test(ext) && ext !== '.webp') {
     await ps(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $i = [Drawing.Image]::FromFile('${f.replace(/'/g, "''")}'); [Windows.Forms.Clipboard]::SetImage($i); $i.Dispose()`).catch(() => {});
@@ -842,6 +842,22 @@ async function dropFile(name, buf) {
     await sh('osascript', ['-e', `set the clipboard to (read (POSIX file "${f.replace(/"/g, '')}") as JPEG picture)`]).catch(() => {});
   }
   return f;
+}
+// Files come in pieces, so their size doesn't matter to the relay and a dropped connection costs one piece, not the whole file.
+const arriving = new Map();   // upload id -> { f, next, at }
+async function dropPart(id, part, of, name, buf) {
+  if (!/^[a-z0-9]{8,40}$/.test(id) || !(of >= 1 && of <= 700) || !(part >= 0 && part < of)) throw new Error('Bad upload');
+  for (const [k, a] of arriving) if (Date.now() - a.at > 3600e3) { arriving.delete(k); fs.rm(a.f, { force: true }, () => {}); }
+  let a = arriving.get(id);
+  if (part === 0 && !a) { a = { f: path.join(os.tmpdir(), 'phone-deck-' + id + '.part'), next: 0, at: 0 }; fs.writeFileSync(a.f, ''); arriving.set(id, a); }
+  if (!a) throw new Error('The transfer was interrupted. Please send it again');
+  a.at = Date.now();
+  if (a.done) return a.done;                 // the last answer got lost on the way: give it again
+  if (part === a.next) { fs.appendFileSync(a.f, buf); a.next++; }
+  else if (part !== a.next - 1) throw new Error('The transfer was interrupted. Please send it again');   // the piece just before is only a repeat
+  if (a.next < of) return null;
+  a.done = await dropFile(name, a.f);
+  return a.done;
 }
 function readRaw(req, max) {
   return new Promise((ok, bad) => {
@@ -1073,7 +1089,9 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { text: text.slice(0, 200000) });
       }
       if (p === '/api/drop' && req.method === 'POST') {
-        const f = await dropFile(String(url.searchParams.get('name') || 'Photo.jpg'), await readRaw(req, 20 * 1024 * 1024));
+        const q = url.searchParams, name = String(q.get('name') || 'Photo.jpg'), body = await readRaw(req, 20 * 1024 * 1024);
+        const f = q.has('part') ? await dropPart(String(q.get('id')), Number(q.get('part')), Number(q.get('of')), name, body) : await dropFile(name, body);
+        if (!f) return json(res, 200, { ok: true });
         return json(res, 200, { file: path.basename(f), folder: MAC ? 'Downloads/Phone Deck' : 'Downloads\\Phone Deck' });
       }
       if (p === '/api/mouse' && req.method === 'POST') {
