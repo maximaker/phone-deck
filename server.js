@@ -850,9 +850,12 @@ async function dropFile(name, buf) {
 }
 // Files come in pieces, so their size doesn't matter to the relay and a dropped connection costs one piece, not the whole file.
 const arriving = new Map();   // upload id -> { f, next, at }
+const forget = id => { const a = arriving.get(id); if (a) { arriving.delete(id); if (!a.done) fs.unlink(a.f, () => {}); } };
+// halves left behind by an earlier run
+setTimeout(() => fs.readdir(os.tmpdir(), (e, names) => { for (const n of names || []) if (/^phone-deck-[a-z0-9]{8,40}\.part$/.test(n) && !arriving.has(n.slice(11, -5))) fs.stat(path.join(os.tmpdir(), n), (er, st) => { if (!er && Date.now() - st.mtimeMs > 3600e3) fs.unlink(path.join(os.tmpdir(), n), () => {}); }); }), 30000);
 async function dropPart(id, part, of, name, buf) {
   if (!/^[a-z0-9]{8,40}$/.test(id) || !(of >= 1 && of <= 700) || !(part >= 0 && part < of)) throw new Error('Bad upload');
-  for (const [k, a] of arriving) if (Date.now() - a.at > 3600e3) { arriving.delete(k); fs.rm(a.f, { force: true }, () => {}); }
+  for (const [k, a] of arriving) if (Date.now() - a.at > 3600e3) forget(k);
   let a = arriving.get(id);
   if (part === 0 && !a) { a = { f: path.join(os.tmpdir(), 'phone-deck-' + id + '.part'), next: 0, at: 0 }; fs.writeFileSync(a.f, ''); arriving.set(id, a); }
   if (!a) throw new Error('The transfer was interrupted. Please send it again');
@@ -1099,6 +1102,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true });
       }
       if (p === '/api/drop' && req.method === 'POST') {
+        if (url.searchParams.has('stop')) { forget(String(url.searchParams.get('stop'))); return json(res, 200, { ok: true }); }   // cancelled on the phone
         const q = url.searchParams, name = String(q.get('name') || 'Photo.jpg'), body = await readRaw(req, 20 * 1024 * 1024);
         const f = q.has('part') ? await dropPart(String(q.get('id')), Number(q.get('part')), Number(q.get('of')), name, body) : await dropFile(name, body);
         if (!f) return json(res, 200, { ok: true });

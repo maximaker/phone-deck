@@ -1249,6 +1249,23 @@ html:not(.light) #settings .pclist .btn.ghost { background: var(--panel); } #set
 /* the field being typed in */
 dialog input:not([type=radio]):not([type=checkbox]):not([type=range]):focus, dialog select:focus, #sayText:focus, #pair input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--hot) 24%, transparent) !important; }
 
+/* ---------- the sending card ---------- */
+#send { position: fixed; z-index: 50; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); width: min(420px, calc(100vw - 24px)); translate: -50% 0; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 14px 12px 12px; border-radius: 22px;
+  transition: opacity .24s ease, translate .32s var(--ease-out), display .32s allow-discrete; @starting-style { opacity: 0; translate: -50% 28px; } }
+#send[hidden] { opacity: 0; translate: -50% 20px; pointer-events: none; }
+.sdPic { position: relative; width: 56px; height: 56px; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: rgba(127,127,127,.16); color: var(--text); }
+.sdPic .ic.lu { width: 24px; height: 24px; } .sdPic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* done: the picture dims and a tick draws itself */
+.sdPic svg { position: absolute; inset: 0; width: 100%; height: 100%; padding: 13px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; background: rgba(0,0,0,.52); transition: opacity .2s ease, stroke-dashoffset .38s var(--ease-out) .08s; }
+#send.done .sdPic svg { opacity: 1; stroke-dashoffset: 0; }
+.sdText { display: grid; gap: 1px; min-width: 0; } #sdName { font-size: 15px; font-weight: 500; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sdSub { font-size: 13px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; } #send.failed #sdSub { color: var(--warn); }
+#sdBar { display: block; height: 10px; margin-top: 5px; max-width: var(--w, 100%); background: linear-gradient(to right, var(--sd1, #6d4f16), var(--sd2, #ffbe2e) calc(var(--p, 0px) - 7px), var(--sd3, #fff1b0) 0 var(--p, 0px), var(--sd0, #3d3b38) 0);
+  -webkit-mask: radial-gradient(circle at 1.8px 50%, #000 1.7px, transparent 2.1px) 0 0 / 7px 100% repeat-x; mask: radial-gradient(circle at 1.8px 50%, #000 1.7px, transparent 2.1px) 0 0 / 7px 100% repeat-x; }
+#send:not(.going) #sdBar { display: none; }
+#sdBtn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { #send, .sdPic svg { transition: opacity .15s ease, display .15s allow-discrete; } }
+
 /* ---------- movement: quick, and out of the way ---------- */
 :root { --ease-out: cubic-bezier(.22,1,.36,1); }
 #grid.enter > * { animation-duration: .32s; animation-timing-function: var(--ease-out); animation-delay: calc(var(--i, 0) * 16ms); }
@@ -1433,6 +1450,8 @@ html.light {
   #np.paused #npBar i::before { background: #8c8c8c; } #npTitle { font-weight: 500; }
 
   /* bars, buttons, messages */
+  /* the card's row of marks: tall ones for what has gone, the orange one is now */
+  #sdBar { --sd1: #3a3a3a; --sd2: #3a3a3a; --sd3: var(--hot); --sd0: #bdbdbd; height: 14px; -webkit-mask: repeating-linear-gradient(to right, #000 0 2.4px, transparent 2.4px 7px); mask: repeating-linear-gradient(to right, #000 0 2.4px, transparent 2.4px 7px); }
   header, #tabs { background: rgba(238,238,238,.96); } #tabs { box-shadow: 0 14px 24px -14px rgba(0,0,0,.35); }
   #status { color: var(--muted); } #dot.on { background: #2fa84f; }
   #tabs button { color: var(--text); } #tabs button.on, #editBtn.active { background: #2b2b2b; color: #fff; } #tabs button.auto { border-color: rgba(0,0,0,.5); color: var(--text); }
@@ -1574,6 +1593,7 @@ html.light.paper {
   #toast, #note, #szBar, .sheet { background: var(--grain) 0 0 / 220px 220px, var(--sheet2); border: 1.2px solid var(--line1); border-radius: 28px; }
   .iconpick .pv { border-radius: 50%; background-color: transparent; box-shadow: inset 0 0 0 1.2px var(--line1); }
 
+  #send { border-radius: 38px; padding: 9px 12px 9px 9px; } .sdPic { border-radius: 50%; background: #070707; color: #f4f2f0; } #sdBar { --sd1: var(--line1); --sd2: var(--line1); --sd0: color-mix(in srgb, var(--line1) 28%, transparent); }
   /* trackpad: a blank sheet with one pressed line around it */
   #pad, #pad::backdrop { background: var(--sheet); } #padArea:not(.screen) { margin: 0 12px; border: 1.2px solid var(--line1); border-radius: 36px; background: var(--grain) 0 0 / 220px 220px, var(--sheet); box-shadow: var(--press); } #padArea p { background: none; }
 }

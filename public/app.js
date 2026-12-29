@@ -2516,43 +2516,75 @@ async function shrink(file) {
   } catch { return { blob: file, name: file.name }; }
 }
 const PIECE = 1.5 * 1024 * 1024;   // small enough for the relay, large enough to be quick
-const stay = msg => { toast(msg); clearTimeout(toastTimer); };   // stays until the next message
-async function sendFile(blob, name, tell) {
+// one piece, with its progress (fetch can't tell how much has left the phone)
+const postPiece = (url, body, signal, tell) => new Promise((ok, bad) => {
+  const x = new XMLHttpRequest(), stop = () => x.abort();
+  x.open('POST', url); x.setRequestHeader('x-token', token); x.setRequestHeader('content-type', 'application/octet-stream');
+  x.upload.onprogress = e => tell(e.loaded);
+  x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} if (x.status < 400) return ok(d); const er = new Error(d.error || 'your PC did not answer'); er.final = x.status < 500; bad(er); };
+  x.onerror = () => bad(new Error('can’t reach your PC'));
+  x.onabort = () => { const er = new Error('stopped'); er.final = er.stopped = true; bad(er); };
+  signal.addEventListener('abort', stop, { once: true }); x.onloadend = () => signal.removeEventListener('abort', stop);
+  x.send(body);
+});
+async function sendFile(blob, name, signal, tell) {
   const of = Math.max(1, Math.ceil(blob.size / PIECE)), id = (uid() + uid() + uid()).toLowerCase();
   let d = {};
   if (of > 700) throw new Error('that file is over 1 GB');
-  for (let part = 0; part < of; part++) {
-    tell(of > 1 ? Math.round(part / of * 100) : null);
-    for (let go = 0; ; go++) {
-      try {
-        const r = await fetch(`/api/drop?name=${encodeURIComponent(name)}&id=${id}&part=${part}&of=${of}`, { method: 'POST', headers: { 'x-token': token, 'content-type': 'application/octet-stream' }, body: blob.slice(part * PIECE, (part + 1) * PIECE) });
-        d = await r.json().catch(() => ({}));
-        if (r.ok) break;
-        const er = new Error(d.error || 'Your PC did not answer'); er.final = r.status < 500; throw er;
-      } catch (er) { if (er.final || go >= 3) throw er; await new Promise(ok => setTimeout(ok, 700 * (go + 1))); }   // a short gap in the connection: try that piece again
-    }
+  for (let part = 0; part < of; part++) for (let go = 0; ; go++) {
+    if (signal.aborted) { const er = new Error('stopped'); er.stopped = true; throw er; }
+    try { d = await postPiece(`/api/drop?name=${encodeURIComponent(name)}&id=${id}&part=${part}&of=${of}`, blob.slice(part * PIECE, (part + 1) * PIECE), signal, n => tell(Math.min(blob.size, part * PIECE + n))); break; }
+    catch (er) { if (er.stopped) api('/api/drop?stop=' + id, {}).catch(() => {}); if (er.final || go >= 3) throw er; await new Promise(ok => setTimeout(ok, 700 * (go + 1))); }   // a short gap in the connection: try that piece again
   }
   return d;
+}
+// ---------- the sending card: what is on its way, how far it is, and where it ended up ----------
+const mb = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + ' MB';
+const kindIcon = f => /^image\//.test(f.type) ? 'image' : /^video\//.test(f.type) ? 'film' : /^audio\//.test(f.type) ? 'music' : /pdf|text|word|document/.test(f.type) ? 'file-text' : /zip|rar|7z|tar/.test(f.type + f.name) ? 'file-archive' : 'file';
+const card = { timer: 0, url: '' };
+function showCard(state, { name, sub, btn, onBtn }) {
+  const el = $('#send'); clearTimeout(card.timer);
+  $('#toast').hidden = true;
+  el.className = 'sheet ' + state; el.hidden = false;
+  $('#sdName').textContent = name; $('#sdSub').textContent = sub;
+  $('#sdBtn').textContent = btn; $('#sdBtn').onclick = () => { haptic(8); onBtn(); };
+  if (state !== 'going') card.timer = setTimeout(hideCard, state === 'done' ? 6000 : 12000);
+}
+function hideCard() { clearTimeout(card.timer); $('#send').hidden = true; }
+function cardPic(f) {
+  const im = $('#send img'); if (card.url) URL.revokeObjectURL(card.url); card.url = '';
+  im.hidden = true; setIcon($('#send .ic'), kindIcon(f));
+  if (/^image\//.test(f.type)) { card.url = URL.createObjectURL(f); im.onload = () => { im.hidden = false; }; im.src = card.url; }
+}
+function cardBar(k) {   // 0 to 1, in whole marks
+  const b = $('#sdBar'), n = Math.max(1, Math.floor((b.clientWidth + 4) / 7)), lit = k <= 0 ? 0 : Math.max(1, Math.round(k * n));
+  b.style.setProperty('--w', n * 7 - 4 + 'px'); b.style.setProperty('--p', lit * 7 + 'px'); b.setAttribute('aria-valuenow', Math.round(k * 100));
+}
+async function sendAll(files) {
+  picking = 'sending';
+  const stop = new AbortController(), many = files.length > 1; let d = {}, photo = false, at = 0;
+  try {
+    for (; at < files.length; at++) {
+      const f = files[at], which = many ? `${at + 1} of ${files.length} · ` : '';
+      cardPic(f); showCard('going', { name: f.name, sub: which + 'Getting ready', btn: 'Cancel', onBtn: () => stop.abort() }); cardBar(0);
+      const { blob, name } = await shrink(f); photo = /^image\//.test(blob.type || f.type);
+      const tell = n => { $('#sdSub').textContent = `${which}${mb(n)} of ${mb(blob.size)}`; cardBar(blob.size ? n / blob.size : 1); };
+      tell(0); d = await sendFile(blob, name, stop.signal, tell); tell(blob.size);
+    }
+    haptic([8, 60, 8]);
+    showCard('done', { name: many ? `${files.length} files sent` : d.file, sub: photo && !many ? `${d.folder} · ready to paste` : `In the PC’s ${d.folder}`, btn: 'Show', onBtn: () => { hideCard(); api('/api/drop/show', {}).catch(er => toast(er.message)); } });
+  } catch (er) {
+    if (er.stopped) { hideCard(); toast(at ? `Stopped. ${at} of ${files.length} sent` : 'Stopped'); return; }
+    haptic([40, 40, 40]);
+    showCard('failed', { name: files[at].name, sub: er.message[0].toUpperCase() + er.message.slice(1), btn: 'Try again', onBtn: () => sendAll(files.slice(at)) });
+  } finally { picking = false; }
 }
 $('#dropPick').addEventListener('cancel', () => { picking = false; });
 // not every browser says when the picker was closed with nothing chosen: a while after coming back, stop waiting for it
 document.addEventListener('visibilitychange', () => { if (!document.hidden && picking === true) setTimeout(() => { if (picking === true) picking = false; }, 8000); });
 $('#dropPick').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
-  if (!files.length) { picking = false; return; }
-  picking = 'sending'; let d = {}, photo = false;
-  try {
-    for (const [n, f] of files.entries()) {
-      const which = files.length > 1 ? ` ${n + 1} of ${files.length}` : '';
-      stay(`Sending${which}…`);
-      const { blob, name } = await shrink(f); photo = /^image\//.test(blob.type || f.type);
-      try { d = await sendFile(blob, name, pct => stay(`Sending${which}…${pct === null ? '' : ` ${pct}%`}`)); }
-      catch (er) { throw new Error(`${files.length > 1 ? f.name + ': ' : ''}${er.message === 'Failed to fetch' ? 'your PC is not reachable' : er.message}`); }
-    }
-    haptic([8, 60, 8]);
-    toast(`${files.length > 1 ? files.length + ' files are' : (d.file.length > 32 ? d.file.slice(0, 29) + '…' : d.file) + ' is'} in the PC’s ${d.folder} folder${photo ? ', and ready to paste' : ''}`, () => api('/api/drop/show', {}).catch(er => toast(er.message)), 'Show');
-  } catch (er) { haptic([40, 40, 40]); toast('Not sent. ' + er.message[0].toUpperCase() + er.message.slice(1)); }
-  finally { picking = false; }
+  if (files.length) await sendAll(files); else picking = false;
 };
 const CLIENT = { console: () => showConsole(true),
   voice: () => openSay('type'),
