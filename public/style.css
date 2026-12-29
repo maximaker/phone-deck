@@ -1249,6 +1249,10 @@ html:not(.light) #settings .pclist .btn.ghost { background: var(--panel); } #set
 /* the field being typed in */
 dialog input:not([type=radio]):not([type=checkbox]):not([type=range]):focus, dialog select:focus, #sayText:focus, #pair input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--hot) 24%, transparent) !important; }
 
+/* ---------- Find: this phone says who it is ---------- */
+#found { text-align: center; } #found[open] { display: grid; justify-items: center; gap: 10px; }
+#found h2 { margin: 12px 0 0; font-size: 30px; line-height: 36px; font-weight: 600; overflow-wrap: anywhere; } #found p { margin: 0; color: var(--muted); } #found .btn { margin-top: 14px; min-width: 140px; justify-content: center; }
+
 /* ---------- the sending card ---------- */
 #send { position: fixed; z-index: 50; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); width: min(420px, calc(100vw - 24px)); translate: -50% 0; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 14px 12px 12px; border-radius: 22px;
   transition: opacity .24s ease, translate .32s var(--ease-out), display .32s allow-discrete; @starting-style { opacity: 0; translate: -50% 28px; } }

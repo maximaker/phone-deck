@@ -66,23 +66,34 @@ async function refresh() {
     $('status').textContent = 'Running · ' + i.phones + (i.phones === 1 ? ' phone paired' : ' phones paired');
     if (i.update) $('update').innerHTML = `<a href="${i.update.url}" target="_blank" rel="noopener">Update to ${i.update.version}</a>`;
     $('update').hidden = !i.update;
-    const key = JSON.stringify(i.list.map(p => [p.id, p.name, p.live, Math.round((Date.now() - p.seen) / 60000)]));
-    if (key !== lastList) { lastList = key; drawPhones(i.list); }
+    const key = JSON.stringify(i.list.map(p => [p.id, p.name, p.live, p.about, p.twin, Math.round((Date.now() - p.seen) / 60000)]));
+    if (key !== lastList && !document.querySelector('#phones input')) { lastList = key; drawPhones(i.list); }
   } catch { $('status').textContent = word === 'Mac' ? 'Not running. Open Phone Deck from Applications.' : 'Not running. Start Phone Deck from the Start menu.'; }
 }
 function drawPhones(list) {
   const ul = $('phones'); ul.innerHTML = '';
   if (!list.length) { ul.innerHTML = '<li class="empty">No phones yet. Scan the code above.</li>'; return; }
   for (const p of list) {
-    const li = document.createElement('li');
-    li.innerHTML = `<span class="dot ${p.live ? 'on' : ''}"></span><span class="who"><b></b><small></small></span><button class="btn danger">Remove</button>`;
+    const li = document.createElement('li'), a = p.about || {}, tablet = Math.min(a.w || 0, a.h || 0) >= 600 || a.os === 'iPad', big = a.os === 'Windows' || a.os === 'Mac';
+    li.innerHTML = `<span class="dev ${p.live ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${big ? '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>' : tablet ? '<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M11 18h2"/>' : '<rect x="6.5" y="2" width="11" height="20" rx="2.5"/><path d="M11 18.5h2"/>'}</svg></span><span class="who"><b></b><small></small><small class="twin" hidden></small></span><span class="acts"></span>`;
     li.querySelector('b').textContent = p.name;
-    li.querySelector('small').textContent = (p.live ? 'Connected now' : 'Last used ' + ago(p.seen)) + (p.added ? ' · paired ' + new Date(p.added).toLocaleDateString() : '');
-    li.querySelector('button').onclick = async () => {
+    const what = [a.model, a.app ? 'Home screen app' : a.browser, a.away ? 'over the internet' : ''].filter(Boolean);
+    li.querySelector('small').textContent = [p.live ? 'Connected now' : 'Last used ' + ago(p.seen), ...what, p.added ? 'paired ' + new Date(p.added).toLocaleDateString() : ''].filter(Boolean).join(' · ');
+    if (p.twin) { const t = li.querySelector('.twin'); t.hidden = false; t.textContent = `Looks like the same phone as “${p.twin}”`; }
+    const send = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: p.id, ...body }) });
+    const act = (text, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = text; b.setAttribute('aria-label', `${text} ${p.name}`); b.onclick = () => fn(b); li.querySelector('.acts').append(b); return b; };
+    if (p.live) act('Find', '', async b => { b.textContent = (await (await send('/api/phones/find')).json()).ok ? 'Look for it' : 'Not there'; setTimeout(() => { b.textContent = 'Find'; }, 4000); }).title = 'That phone buzzes and shows its name';
+    act('Rename', 'ghost', () => {
+      const f = document.createElement('form'); f.className = 'who name'; f.innerHTML = '<input maxlength="40" aria-label="Name"><button class="btn primary">Save</button><button class="btn ghost" type="button">Cancel</button>';
+      const inp = f.querySelector('input'), end = () => { f.remove(); lastList = ''; refresh(); }; inp.value = p.name;
+      f.onsubmit = async e => { e.preventDefault(); if (inp.value.trim()) await send('/api/phones/name', { name: inp.value }); end(); };
+      f.lastElementChild.onclick = end; inp.onkeydown = e => { if (e.key === 'Escape') end(); };
+      li.querySelector('.who').replaceWith(f); li.querySelector('.acts').remove(); inp.select();
+    });
+    act('Remove', 'danger', async () => {
       if (!confirm(`Remove "${p.name}"? It will need the PIN to connect again.`)) return;
-      await fetch('/api/phones/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: p.id }) });
-      lastList = ''; refresh();
-    };
+      await send('/api/phones/remove'); lastList = ''; refresh();
+    });
     ul.append(li);
   }
 }

@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=85">
+<link rel="stylesheet" href="/style.css?v=86">
 <script>
 // the look, before anything is drawn: dark, light, or whatever the phone uses
 (() => {
@@ -82,6 +82,7 @@
 <button id="note" hidden aria-live="polite"><span class="ic lu" style="--i:url(/icons/bell.svg)"></span><span><b id="noteTitle"></b><span id="noteText"></span></span></button>
 
 <div id="sizer" hidden><div id="szBox"><span id="szGrip" aria-hidden="true"></span></div><div id="szBar" role="toolbar" aria-label="Move and resize"><b id="szNow"></b><span>Drag to move</span><button id="szEdit" class="btn ghost" type="button">Edit</button><button id="szDone" class="btn primary" type="button">Done</button></div></div>
+<dialog id="found" aria-labelledby="foundName"><h2 id="foundName"></h2><p>This is the phone you were looking for.</p><button id="foundOk" class="btn" type="button">OK</button></dialog>
 <div id="send" class="sheet" role="status" hidden><span class="sdPic"><span class="ic"></span><img alt="" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M6 12.5l4 4 8-9"/></svg></span><span class="sdText"><b id="sdName"></b><small id="sdSub"></small><i id="sdBar" role="progressbar" aria-valuemin="0" aria-valuemax="100"></i></span><button id="sdBtn" class="btn ghost" type="button"></button></div>
 <div id="toast" hidden><span id="toastMsg"></span><button id="toastUndo" class="btn ghost" hidden>Undo</button></div>
 
@@ -331,6 +332,6 @@
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=106"></script>
+<script src="/app.js?v=107"></script>
 </body>
 </html>

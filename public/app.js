@@ -115,7 +115,7 @@ $('#pairForm').onsubmit = async e => {
   e.preventDefault();
   $('#pairErr').textContent = '';
   try {
-    const { token: t } = await api('/api/pair', { pin: $('#pin').value });
+    const { token: t } = await api('/api/pair', { pin: $('#pin').value, key: myKey() });
     token = t; localStorage.setItem('pdToken', t);
     rememberPC();
     start();
@@ -155,10 +155,26 @@ $('#lockGo').onclick = async () => {
   try { await api('/api/unlock', {}); } catch (e) { toast(e.message); }
   setTimeout(() => { if (live.locked) toast('Windows kept it in front. Close it on the PC.'); }, 2500);
 };
+// who this is, for the list of paired phones on the PC. The browser only tells the model over the internet link (https).
+const myKey = () => { let k = localStorage.getItem('pdKey'); if (!k) { k = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('pdKey', k); } return k; };
+async function introduce() {
+  let model = ''; try { model = (await navigator.userAgentData.getHighEntropyValues(['model'])).model || ''; } catch {}
+  const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
+  api('/api/me', { about: { key: myKey(), app: matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches, model, w: a, h: b } }).catch(() => {});
+}
+// Find, pressed on the PC: this phone buzzes and shows its name
+function showFound(name) {
+  const d = $('#found'); $('#foundName').textContent = name;
+  if (!d.open) d.showModal();
+  if (navigator.vibrate) navigator.vibrate([180, 90, 180, 90, 320]);
+  clearTimeout(showFound.t); showFound.t = setTimeout(() => d.close(), 10000);
+}
+$('#foundOk').onclick = () => $('#found').close();
 function listen() {
   if (es) es.close();
   es = new EventSource('/api/events?token=' + encodeURIComponent(token));
-  es.onopen = () => setOnline(true);
+  es.onopen = () => { setOnline(true); introduce(); };
+  es.addEventListener('find', e => showFound(JSON.parse(e.data).name));
   es.onerror = () => {
     setOnline(false);
     // the browser retries by itself, except when the connection was refused outright
@@ -2361,6 +2377,7 @@ $('#pcSwitch').onclick = $('#pairSwitch').onclick = () => { drawPCs(); $('#setti
 new MutationObserver(() => { if ($('#settings').open) drawPCs(); }).observe($('#settings'), { attributes: true, attributeFilter: ['open'] });
 $('#setUnpair').onclick = () => {
   if (!confirm('Unpair this phone? You will need a new PIN from the PC.')) return;
+  api('/api/me', { remove: true }).catch(() => {});   // the PC forgets this phone too
   localStorage.removeItem('pdToken'); token = null;
   if (hello) { const a = pcs(); delete a[hello.id]; localStorage.setItem('pdPCs', JSON.stringify(a)); }
   $('#settings').close(); showPair();

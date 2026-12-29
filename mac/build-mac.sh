@@ -77,6 +77,9 @@ codesign --force --sign "$SIGN" --identifier app.phonedeck.input "$R/app/pdinput
 codesign --force --deep --sign "$SIGN" "$APP"
 [ "$SIGN" = - ] || security delete-keychain "$KC"
 mkdir -p "$OUT/dmg"; cp -R "$APP" "$OUT/dmg/"; ln -s /Applications "$OUT/dmg/Applications"
-hdiutil create -volname "Phone Deck" -srcfolder "$OUT/dmg" -ov -format ULMO "$OUT/PhoneDeck.dmg" >/dev/null
+for n in 1 2 3 4 5; do   # sometimes macOS is still busy with the files: wait and try again
+  if hdiutil create -volname "Phone Deck" -srcfolder "$OUT/dmg" -ov -format ULMO "$OUT/PhoneDeck.dmg" >/dev/null; then break; fi
+  [ $n = 5 ] && { echo "Could not make the disk image"; exit 1; }; sleep 8
+done
 rm -rf "$OUT/tmp" "$OUT/dmg"
 echo "Built $OUT/PhoneDeck.dmg"

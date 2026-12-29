@@ -39,8 +39,18 @@ function deviceName(ua = '') {
   if (a && a[1] && !/^K$/.test(a[1].trim())) return a[1].trim();
   if (/iPhone/.test(ua)) return 'iPhone';
   if (/iPad/.test(ua)) return 'iPad';
-  if (/Android/.test(ua)) return 'Android phone';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android phone' : 'Android tablet';
   return 'Phone';
+}
+// what tells two paired phones apart: the browser, its screen, and whether it came over Wi-Fi (kept on this PC only)
+const browserOf = (ua = '') => (/SamsungBrowser/.test(ua) ? 'Samsung Internet' : /EdgA?\/|EdgiOS/.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '');
+const osOfUa = (ua = '') => (/Android/.test(ua) ? 'Android' : /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : '');
+function phoneList() {
+  const list = phones.map(p => ({ id: phoneId(p.t), name: p.name, added: p.added, seen: p.seen, live: [...clients].some(c => c.token === p.t), about: p.about || {}, ip: p.ip }))
+    .sort((a, b) => b.live - a.live || b.seen - a.seen);
+  // the same address, system and screen: one phone paired more than once. Say so on the older ones
+  list.forEach((p, i) => { const a = p.about, twin = p.ip && a.w && list.slice(0, i).find(q => q.ip === p.ip && q.about.os === a.os && q.about.w === a.w && q.about.h === a.h); if (twin) p.twin = twin.name; });
+  return list.map(({ ip, ...p }) => p);
 }
 let seenDirty = false;
 setInterval(() => { if (seenDirty) { seenDirty = false; savePhones(); } }, 60000);
@@ -920,7 +930,7 @@ const server = http.createServer(async (req, res) => {
       const link = `http://${lanAddress()}:${PORT}/`;
       return json(res, 200, { link, nameLink: `http://${PC_NAME}:${PORT}/`, pin, app: fgApp, qr: await QRCode.toDataURL(link, { margin: 1, width: 320 }), phones: phones.length, version: VERSION, update,
         os: MAC ? 'mac' : 'win', computer: COMPUTER, online: lanAddress() !== 'localhost', opened, setup: await macSetup(),
-        list: phones.map(p => ({ id: phoneId(p.t), name: p.name, added: p.added, seen: p.seen, live: [...clients].some(c => c.token === p.t) })) });
+        list: phoneList() });
     }
     if (p === '/api/mac/allow' && req.method === 'POST') {   // the setup checklist's buttons
       if (!isLocalhost(ip) || !/json/.test(req.headers['content-type'] || '')) { res.writeHead(403); return res.end('Open this on the Mac'); }
@@ -938,6 +948,15 @@ const server = http.createServer(async (req, res) => {
       phones = phones.filter(x => phoneId(x.t) !== body.id); savePhones();
       for (const c of [...clients]) if (gone.some(g => g.t === c.token)) { c.end(); clients.delete(c); }
       return json(res, 200, { ok: true, removed: gone.length });
+    }
+    if ((p === '/api/phones/find' || p === '/api/phones/name') && req.method === 'POST') {
+      if (!isLocalhost(ip) || !/json/.test(req.headers['content-type'] || '')) { res.writeHead(403); return res.end('Open this on the PC'); }
+      const body = await readBody(req), ph = phones.find(x => phoneId(x.t) === body.id);
+      if (!ph) return json(res, 404, { error: 'That phone is no longer paired' });
+      if (p === '/api/phones/name') { const n = String(body.name || '').trim().slice(0, 40); if (n) { ph.name = n; savePhones(); } return json(res, 200, { name: ph.name }); }
+      const on = [...clients].filter(c => c.token === ph.t);   // Find: that phone buzzes and shows its name
+      for (const c of on) c.write(`event: find\ndata: ${JSON.stringify({ name: ph.name })}\n\n`);
+      return json(res, 200, { ok: on.length > 0 });
     }
     // a note for the phone from anything on this PC: a script, a build, a Claude Code hook.
     // POST with a JSON body only, so a web page in a browser here can't send one.
@@ -1021,8 +1040,12 @@ const server = http.createServer(async (req, res) => {
       wrongPins = 0;
       const t = crypto.randomBytes(24).toString('hex');
       const base = String(body.name || '').trim().slice(0, 40) || deviceName(req.headers['user-agent']);
-      const same = phones.filter(x => x.name === base || x.name.startsWith(base + ' (')).length;
-      phones.push({ t, name: same ? `${base} (${same + 1})` : base, added: Date.now(), seen: Date.now() }); savePhones();
+      // the same browser pairing again takes over its old place, name included
+      const key = /^[a-z0-9]{12,40}$/.test(body.key || '') ? body.key : undefined;
+      const old = key && phones.find(x => x.key === key && ![...clients].some(c => c.token === x.t));
+      if (old) phones = phones.filter(x => x !== old);
+      let name = old ? old.name : base; for (let n = 2; phones.some(x => x.name === name); n++) name = `${base} (${n})`;
+      phones.push({ t, key, name, added: Date.now(), seen: Date.now() }); savePhones();
       return json(res, 200, { token: t });
     }
     if (p.startsWith('/api/')) {
@@ -1030,7 +1053,14 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/config' && req.method === 'GET') return json(res, 200, config);
       if (p === '/api/me') {
         const me = phones.find(x => x.t === (req.headers['x-token'] || url.searchParams.get('token')));
-        if (req.method === 'POST') { const b = await readBody(req); const n = String(b.name || '').trim().slice(0, 40); if (n) { me.name = n; savePhones(); } }
+        if (req.method === 'POST') { const b = await readBody(req); const n = String(b.name || '').trim().slice(0, 40); if (n) { me.name = n; savePhones(); }
+          if (b.remove) { phones = phones.filter(x => x !== me); savePhones(); for (const c of [...clients]) if (c.token === me.t) { c.end(); clients.delete(c); } return json(res, 200, { ok: true }); }   // unpaired on the phone
+          const a = b.about; if (a && typeof a === 'object') {
+            const num = v => Math.max(0, Math.min(9999, Math.round(Number(v) || 0))), ua = req.headers['user-agent'];
+            if (/^[a-z0-9]{12,40}$/.test(a.key || '')) me.key = a.key;
+            me.about = { os: osOfUa(ua), browser: browserOf(ua), app: !!a.app, model: String(a.model || (me.about && me.about.model) || '').slice(0, 40), w: num(a.w), h: num(a.h), away: viaRelay };
+            if (!viaRelay) me.ip = req.socket.remoteAddress; seenDirty = true;
+          } }
         return json(res, 200, { name: me.name, added: me.added, away: awayLink() });
       }
       if (p === '/api/config' && req.method === 'POST') {

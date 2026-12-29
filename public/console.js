@@ -412,6 +412,7 @@ function build() { // 1 follows the app in front; 2 to 8 are the pages from Phon
 function connect() {
   if (es) es.close(); es = new EventSource('/api/events?token=' + encodeURIComponent(token));
   es.onopen = () => { setUp(true); }; es.onerror = () => { setUp(false); if (es && es.readyState === 2) { clearTimeout(connect.t); connect.t = setTimeout(() => { if (live) api('/api/me').then(connect).catch(() => { if (live) connect.t = setTimeout(connect, 3000); }); }, 3000); } };
+  es.addEventListener('find', e => { if (parent === window) { say(JSON.parse(e.data).name); try { navigator.vibrate([180, 90, 180, 90, 320]); } catch {} } });   // inside the deck, the deck shows it
   es.onmessage = async ev => { const was = st.app; st = JSON.parse(ev.data); setUp(true); try { cfg = await api('/api/config'); } catch { if (!cfg) return; } if (!live) return; build(); if (st.app !== was) { levelsV['L:app'] = null; levels(); } };
 }
 function setUp(v) { if (up === v) return; up = v; document.body.classList.toggle('lost', live && !v); $('#mode').textContent = !live ? (token ? 'Go live' : 'Connect to PC') : v ? `Live on ${pcName()}` : 'Reconnecting…'; if (live) say(v ? `Working ${pcName()}` : 'Can’t reach your PC'); if (v) levels(true); }
