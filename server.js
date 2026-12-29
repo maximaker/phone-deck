@@ -827,11 +827,16 @@ function sh(cmd, args, input) {
 const UTF8 = '[Console]::InputEncoding=[Text.Encoding]::UTF8; [Console]::OutputEncoding=[Text.Encoding]::UTF8; ';
 const getClip = () => MAC ? sh('pbpaste', []) : ps(UTF8 + 'Get-Clipboard -Raw');
 const setClip = text => MAC ? sh('pbcopy', [], text) : ps(UTF8 + '$t = [Console]::In.ReadToEnd(); Set-Clipboard -Value $t', text);
-const DROP = path.join(os.homedir(), 'Downloads', 'Phone Deck');
+let DROP = path.join(os.homedir(), 'Downloads'), lastDrop = null;
+// someone may have moved their Downloads folder: ask Windows where it is
+if (!MAC) execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders', '/v', '{374DE290-123F-4565-9164-39C4925E467B}'], { windowsHide: true }, (e, out) => {
+  const m = !e && String(out).match(/REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/m), dir = m && m[1].replace(/%([^%]+)%/g, (_, k) => process.env[k] || '');
+  if (dir && fs.existsSync(dir)) DROP = dir;
+});
 async function dropFile(name, buf) {
   fs.mkdirSync(DROP, { recursive: true });
   const ext = (path.extname(name).toLowerCase().match(/^\.[a-z0-9]{1,5}$/) || ['.jpg'])[0];
-  const base = path.basename(name, path.extname(name)).replace(/[^\w .()-]/g, '').slice(0, 60) || 'Photo';
+  const base = path.basename(name, path.extname(name)).replace(/[^\p{L}\p{M}\p{N}_ .()-]/gu, '').slice(0, 60) || 'Photo';
   let f = path.join(DROP, base + ext), n = 2;
   while (fs.existsSync(f)) f = path.join(DROP, `${base} (${n++})${ext}`);
   if (typeof buf === 'string') { fs.copyFileSync(buf, f); fs.unlinkSync(buf); } else fs.writeFileSync(f, buf);   // a file already put together, or its contents
@@ -1088,11 +1093,17 @@ const server = http.createServer(async (req, res) => {
         const text = (await getClip()).replace(/\r?\n$/, '');
         return json(res, 200, { text: text.slice(0, 200000) });
       }
+      if (p === '/api/drop/show' && req.method === 'POST') {   // open the folder on the PC, with the file that came last selected
+        if (!lastDrop || !fs.existsSync(lastDrop)) return json(res, 404, { error: 'That file is no longer there' });
+        if (MAC) spawn('open', ['-R', lastDrop]); else spawn('explorer.exe', [`/select,"${lastDrop}"`], { windowsVerbatimArguments: true });
+        return json(res, 200, { ok: true });
+      }
       if (p === '/api/drop' && req.method === 'POST') {
         const q = url.searchParams, name = String(q.get('name') || 'Photo.jpg'), body = await readRaw(req, 20 * 1024 * 1024);
         const f = q.has('part') ? await dropPart(String(q.get('id')), Number(q.get('part')), Number(q.get('of')), name, body) : await dropFile(name, body);
         if (!f) return json(res, 200, { ok: true });
-        return json(res, 200, { file: path.basename(f), folder: MAC ? 'Downloads/Phone Deck' : 'Downloads\\Phone Deck' });
+        lastDrop = f;
+        return json(res, 200, { file: path.basename(f), folder: 'Downloads' });
       }
       if (p === '/api/mouse' && req.method === 'POST') {
         const b = await readBody(req); traceAdd(ip, 'mouse', JSON.stringify(b)); const n = v => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));

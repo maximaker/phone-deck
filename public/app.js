@@ -2550,7 +2550,7 @@ $('#dropPick').onchange = async e => {
       catch (er) { throw new Error(`${files.length > 1 ? f.name + ': ' : ''}${er.message === 'Failed to fetch' ? 'your PC is not reachable' : er.message}`); }
     }
     haptic([8, 60, 8]);
-    toast(`${files.length > 1 ? files.length + ' files saved' : 'Saved'} in ${d.folder}${photo ? '. The photo is also ready to paste' : ''}`);
+    toast(`${files.length > 1 ? files.length + ' files are' : (d.file.length > 32 ? d.file.slice(0, 29) + '…' : d.file) + ' is'} in the PC’s ${d.folder} folder${photo ? ', and ready to paste' : ''}`, () => api('/api/drop/show', {}).catch(er => toast(er.message)), 'Show');
   } catch (er) { haptic([40, 40, 40]); toast('Not sent. ' + er.message[0].toUpperCase() + er.message.slice(1)); }
   finally { picking = false; }
 };
