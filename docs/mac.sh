@@ -17,7 +17,8 @@ main() {
     || { echo "The download is damaged or not from Phone Deck. Nothing was installed."; exit 1; }
   [ -w /Applications ] || { echo "Your account can't write to Applications. Ask an administrator of this Mac to run this."; exit 1; }
   if [ -d "$app" ]; then old=$(codesign -d -r- "$app" 2>/dev/null || true); fi
-  if pgrep -xq "Phone Deck"; then echo "Closing the running version..."; killall "Phone Deck" || true; sleep 3; fi
+  # -a: also when the app itself started this script (its Update button)
+  if pgrep -axq "Phone Deck"; then echo "Closing the running version..."; killall "Phone Deck" || true; sleep 3; fi
   ditto "$t/m/Phone Deck.app" "$t/new.app"
   # the old version steps aside and comes back if the new one can't take its place
   if [ -d "$app" ]; then
