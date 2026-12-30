@@ -34,17 +34,9 @@ let phones = (fs.existsSync(TOK) ? JSON.parse(fs.readFileSync(TOK, 'utf8')) : []
   .map((p, i) => typeof p === 'string' ? { t: p, name: 'Phone ' + (i + 1), added: 0, seen: 0 } : p);
 const savePhones = () => fs.writeFileSync(TOK, JSON.stringify(phones, null, 1));
 const phoneId = t => crypto.createHash('sha256').update(t).digest('hex').slice(0, 10);
-function deviceName(ua = '') {
-  const a = ua.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/);
-  if (a && a[1] && !/^K$/.test(a[1].trim())) return a[1].trim();
-  if (/iPhone/.test(ua)) return 'iPhone';
-  if (/iPad/.test(ua)) return 'iPad';
-  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android phone' : 'Android tablet';
-  return 'Phone';
-}
-// what tells two paired phones apart: the browser, its screen, and whether it came over Wi-Fi (kept on this PC only)
-const browserOf = (ua = '') => (/SamsungBrowser/.test(ua) ? 'Samsung Internet' : /EdgA?\/|EdgiOS/.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '');
-const osOfUa = (ua = '') => (/Android/.test(ua) ? 'Android' : /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : '');
+// what each paired phone is: kind, system, model, browser (kept on this PC only)
+const { describe, nameFor, AUTO } = require('./devices');
+function freeName(base, me) { let name = base; for (let n = 2; phones.some(x => x !== me && x.name === name); n++) name = `${base} (${n})`; return name; }
 function phoneList() {
   const list = phones.map(p => ({ id: phoneId(p.t), name: p.name, added: p.added, seen: p.seen, live: [...clients].some(c => c.token === p.t), about: p.about || {}, ip: p.ip }))
     .sort((a, b) => b.live - a.live || b.seen - a.seen);
@@ -1038,14 +1030,11 @@ const server = http.createServer(async (req, res) => {
         return json(res, 401, { error: 'Wrong PIN' });
       }
       wrongPins = 0;
-      const t = crypto.randomBytes(24).toString('hex');
-      const base = String(body.name || '').trim().slice(0, 40) || deviceName(req.headers['user-agent']);
-      // the same browser pairing again takes over its old place, name included
-      const key = /^[a-z0-9]{12,40}$/.test(body.key || '') ? body.key : undefined;
-      const old = key && phones.find(x => x.key === key && ![...clients].some(c => c.token === x.t));
-      if (old) phones = phones.filter(x => x !== old);
-      let name = old ? old.name : base; for (let n = 2; phones.some(x => x.name === name); n++) name = `${base} (${n})`;
-      phones.push({ t, key, name, added: Date.now(), seen: Date.now() }); savePhones();
+      // the same browser pairing again gets the pairing it had, so its other addresses (Wi-Fi, by name, the internet) keep working
+      const key = /^[a-z0-9]{12,40}$/.test(body.key || '') ? body.key : undefined, old = key && phones.find(x => x.key === key);
+      if (old) { old.seen = Date.now(); savePhones(); return json(res, 200, { token: old.t }); }
+      const t = crypto.randomBytes(24).toString('hex'), about = describe(req.headers['user-agent'], body.about || {});
+      phones.push({ t, key, name: freeName(String(body.name || '').trim().slice(0, 40) || nameFor(about)), added: Date.now(), seen: Date.now(), about: { ...about, away: false }, ip: req.socket.remoteAddress }); savePhones();
       return json(res, 200, { token: t });
     }
     if (p.startsWith('/api/')) {
@@ -1056,9 +1045,11 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'POST') { const b = await readBody(req); const n = String(b.name || '').trim().slice(0, 40); if (n) { me.name = n; savePhones(); }
           if (b.remove) { phones = phones.filter(x => x !== me); savePhones(); for (const c of [...clients]) if (c.token === me.t) { c.end(); clients.delete(c); } return json(res, 200, { ok: true }); }   // unpaired on the phone
           const a = b.about; if (a && typeof a === 'object') {
-            const num = v => Math.max(0, Math.min(9999, Math.round(Number(v) || 0))), ua = req.headers['user-agent'];
             if (/^[a-z0-9]{12,40}$/.test(a.key || '')) me.key = a.key;
-            me.about = { os: osOfUa(ua), browser: browserOf(ua), app: !!a.app, model: String(a.model || (me.about && me.about.model) || '').slice(0, 40), w: num(a.w), h: num(a.h), away: viaRelay };
+            const was = me.about || {}, d = describe(req.headers['user-agent'], a);
+            if (!d.model) d.model = was.model || ''; if (!d.osv) d.osv = was.osv || ''; if (!d.w) { d.w = was.w || 0; d.h = was.h || 0; }   // a page in the background can't see its screen
+            me.about = { ...d, away: viaRelay };
+            if (AUTO.test(me.name) && !me.name.startsWith(nameFor(d))) { me.name = freeName(nameFor(d), me); savePhones(); }   // now we know better
             if (!viaRelay) me.ip = req.socket.remoteAddress; seenDirty = true;
           } }
         return json(res, 200, { name: me.name, added: me.added, away: awayLink() });

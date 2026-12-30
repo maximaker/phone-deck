@@ -63,8 +63,9 @@ input:not([type=checkbox]):focus { outline: 0; border-color: var(--hot); }
 .stuck ul { margin: 0; padding: 0 18px 16px 36px; display: grid; gap: 8px; font-size: 14px; color: var(--muted); } .stuck b { color: var(--text); font-weight: 500; }
 
 /* paired phones: what kind, with a green light while connected */
-.dev { position: relative; width: 28px; height: 28px; flex: none; color: #7b7a77; } .dev svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; } .dev.on { color: var(--text); }
+.dev { position: relative; width: 38px; height: 38px; flex: none; color: #7b7a77; } .dev svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; } .dev.on { color: var(--text); }
+.dev .mark { position: absolute; left: 50%; top: 50%; width: 13px; height: 13px; translate: -50% -50%; fill: currentColor; stroke: none; fill-rule: evenodd; } .dev .mark.computer { top: 43%; width: 12px; height: 12px; }
 .dev.on::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 3px #111; }
 .rows .who small { display: block; } .rows .who small[hidden] { display: none; } .rows .twin { color: var(--hot); } .acts { display: flex; gap: 8px; flex: none; }
 .name { display: flex; gap: 8px; } .name input { flex: 1; min-width: 0; }
-@media (max-width: 640px) { .rows li:has(.acts) { flex-wrap: wrap; } .rows .who { flex-basis: calc(100% - 60px); } .acts { margin-left: 42px; } }
+@media (max-width: 640px) { .rows li:has(.acts) { flex-wrap: wrap; } .rows .who { flex-basis: calc(100% - 70px); } .acts { margin-left: 52px; } }

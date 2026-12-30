@@ -70,15 +70,20 @@ async function refresh() {
     if (key !== lastList && !document.querySelector('#phones input')) { lastList = key; drawPhones(i.list); }
   } catch { $('status').textContent = word === 'Mac' ? 'Not running. Open Phone Deck from Applications.' : 'Not running. Start Phone Deck from the Start menu.'; }
 }
+const APPLE = 'M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701';
+const OS_MARK = { iOS: APPLE, iPadOS: APPLE, macOS: APPLE, Windows: 'M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z',
+  // a robot's head: two aerials, a dome and two eyes
+  Android: 'M6.2 5.1l1.5-.9 1.9 3.2a11 11 0 0 1 4.8 0l1.9-3.2 1.5.9-1.8 3.1A10.6 10.6 0 0 1 22.6 18H1.4A10.6 10.6 0 0 1 8 8.2zM7.2 12.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zM16.8 12.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z' };
 function drawPhones(list) {
   const ul = $('phones'); ul.innerHTML = '';
   if (!list.length) { ul.innerHTML = '<li class="empty">No phones yet. Scan the code above.</li>'; return; }
   for (const p of list) {
-    const li = document.createElement('li'), a = p.about || {}, tablet = Math.min(a.w || 0, a.h || 0) >= 600 || a.os === 'iPad', big = a.os === 'Windows' || a.os === 'Mac';
-    li.innerHTML = `<span class="dev ${p.live ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${big ? '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>' : tablet ? '<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M11 18h2"/>' : '<rect x="6.5" y="2" width="11" height="20" rx="2.5"/><path d="M11 18.5h2"/>'}</svg></span><span class="who"><b></b><small></small><small class="twin" hidden></small></span><span class="acts"></span>`;
+    const li = document.createElement('li'), a = p.about || {}, tablet = a.kind === 'tablet', big = a.kind === 'computer', mark = OS_MARK[a.os];
+    li.innerHTML = `<span class="dev ${p.live ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${big ? '<rect x="2" y="3.5" width="20" height="13.5" rx="2"/><path d="M8 21h8M12 17v4"/>' : tablet ? '<rect x="3.7" y="1.6" width="16.6" height="20.8" rx="2.6"/>' : '<rect x="5.5" y="1" width="13" height="22" rx="2.8"/>'}</svg>${mark ? `<svg class="mark ${a.kind}" viewBox="0 0 24 24" aria-hidden="true"><path d="${mark}"/></svg>` : ''}</span><span class="who"><b></b><small class="what"></small><small class="when"></small><small class="twin" hidden></small></span><span class="acts"></span>`;
     li.querySelector('b').textContent = p.name;
-    const what = [a.model, a.app ? 'Home screen app' : a.browser, a.away ? 'over the internet' : ''].filter(Boolean);
-    li.querySelector('small').textContent = [p.live ? 'Connected now' : 'Last used ' + ago(p.seen), ...what, p.added ? 'paired ' + new Date(p.added).toLocaleDateString() : ''].filter(Boolean).join(' · ');
+    const sys = a.kind === 'computer' ? a.os : a.kind ? `${a.os}${a.osv ? ' ' + a.osv : ''} ${a.kind}` : '';
+    li.querySelector('.what').textContent = [sys, a.model && a.model !== p.name.replace(/ \(\d+\)$/, '') ? a.model : '', a.app ? 'Home screen app' : a.browser].filter(Boolean).join(' · ');
+    li.querySelector('.when').textContent = [p.live ? 'Connected now' + (a.away ? ' over the internet' : '') : 'Last used ' + ago(p.seen), p.added ? 'paired ' + new Date(p.added).toLocaleDateString() : ''].filter(Boolean).join(' · ');
     if (p.twin) { const t = li.querySelector('.twin'); t.hidden = false; t.textContent = `Looks like the same phone as “${p.twin}”`; }
     const send = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: p.id, ...body }) });
     const act = (text, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = text; b.setAttribute('aria-label', `${text} ${p.name}`); b.onclick = () => fn(b); li.querySelector('.acts').append(b); return b; };

@@ -56,16 +56,34 @@ const haptic = p => { if (settings.haptic && navigator.vibrate) navigator.vibrat
 const uid = () => 'p' + Math.random().toString(36).slice(2, 8);
 const anyDialogOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open && !d._leaving);
 
-async function api(p, body) {
+async function api(p, body, again) {
+  const used = token;
   const r = await fetch(p, {
     method: body ? 'POST' : 'GET',
     headers: { 'content-type': 'application/json', 'x-token': token || '' },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && p !== '/api/pair') { localStorage.removeItem('pdToken'); token = null; showPair(); }
+  if (r.status === 401 && p !== '/api/pair') { if (!again && await otherToken(used)) return api(p, body, true); losePairing(used); }
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
+}
+
+// Refused. Computers reached over the internet share one address, so this may simply be another computer's turn:
+// use the pairing we have for the one that answers. Only when that fails too is this pairing gone, and only this one.
+async function otherToken(used) {
+  if (token && token !== used) return true;                     // sorted out by another request meanwhile
+  const h = await (await fetch('/api/hello', { cache: 'no-store' })).json();   // no answer: an error, not a lost pairing
+  const p = pcs()[h.id]; if (!p || !p.token || p.token === used) return false;
+  const moved = hello && hello.id !== h.id && !$('#deck').hidden;
+  hello = h; localStorage.setItem('pdHello', JSON.stringify(h)); token = p.token; localStorage.setItem('pdToken', token);
+  if (moved) location.reload();
+  return true;
+}
+function losePairing(used) {
+  if (localStorage.getItem('pdToken') === used) localStorage.removeItem('pdToken');
+  const all = pcs(); for (const p of Object.values(all)) if (p.token && p.token === used) p.token = ''; savePCs(all);
+  token = null; showPair();
 }
 
 // ---------- toast ----------
@@ -115,9 +133,8 @@ $('#pairForm').onsubmit = async e => {
   e.preventDefault();
   $('#pairErr').textContent = '';
   try {
-    const { token: t } = await api('/api/pair', { pin: $('#pin').value, key: myKey() });
+    const { token: t } = await api('/api/pair', { pin: $('#pin').value, key: myKey(), about: await aboutMe() });
     token = t; localStorage.setItem('pdToken', t);
-    rememberPC();
     start();
   } catch (err) { $('#pairErr').textContent = err.message; }
 };
@@ -158,9 +175,13 @@ $('#lockGo').onclick = async () => {
 // who this is, for the list of paired phones on the PC. The browser only tells the model over the internet link (https).
 const myKey = () => { let k = localStorage.getItem('pdKey'); if (!k) { k = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('pdKey', k); } return k; };
 async function introduce() {
-  let model = ''; try { model = (await navigator.userAgentData.getHighEntropyValues(['model'])).model || ''; } catch {}
-  const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
-  api('/api/me', { about: { key: myKey(), app: matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches, model, w: a, h: b } }).catch(() => {});
+  api('/api/me', { about: await aboutMe() }).catch(() => {});
+}
+async function aboutMe() {
+  let hi = {}; try { hi = await navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']); } catch {}
+  if (hi.model) localStorage.setItem('pdModel', JSON.stringify([hi.model, hi.platformVersion || '']));   // travels along to the Wi-Fi address, where the browser won't say
+  const [model, osv] = JSON.parse(localStorage.getItem('pdModel') || '["",""]');
+  return { key: myKey(), app: installed(), model, osv, touch: navigator.maxTouchPoints || 0, w: Math.min(screen.width, screen.height), h: Math.max(screen.width, screen.height) };
 }
 // Find, pressed on the PC: this phone buzzes and shows its name
 function showFound(name) {
@@ -178,7 +199,7 @@ function listen() {
   es.onerror = () => {
     setOnline(false);
     // the browser retries by itself, except when the connection was refused outright
-    if (es.readyState === 2) { clearTimeout(conn.retry); conn.retry = setTimeout(listen, 3000); }
+    if (es.readyState === 2) { clearTimeout(conn.retry); conn.retry = setTimeout(async () => { await api('/api/me').catch(() => {}); if (token) listen(); }, 3000); }   // refused: find the right pairing first
   };
   es.onmessage = async ev => {
     setOnline(true);
@@ -217,14 +238,14 @@ async function sayHello() {
     const h = await (await fetch('/api/hello', { cache: 'no-store' })).json();
     if (h.app !== 'phone-deck') return;
     hello = h; localStorage.setItem('pdHello', JSON.stringify(h));
-    rememberPC();
-    offerName();
     // the PC's away-from-home link, if it allows that; kept so the phone can use it when it's out
     const me = await api('/api/me').catch(() => null);
-    if (me) {
+    if (me) {   // it knows us, so this pairing really belongs to this computer
+      rememberPC();
       const all = pcs(); const mine = all[hello.id];
-      if (mine) { if (me.away) mine.away = me.away; else delete mine.away; localStorage.setItem('pdPCs', JSON.stringify(all)); }
+      if (mine) { if (me.away) mine.away = me.away; else delete mine.away; savePCs(all); }
     }
+    offerName();
     drawAway();
     checkNear();
     setTimeout(tour, 1200);
@@ -271,13 +292,29 @@ $('#olAway').onclick = () => { haptic(10); goAway(); };
 // Each PC serves its own copy of this app, so switching PCs means opening the other PC's address.
 // The list of PCs and each one's pairing travel along (see moveTo / takeCarry).
 const pcs = () => JSON.parse(localStorage.getItem('pdPCs') || '{}');
+const savePCs = all => localStorage.setItem('pdPCs', JSON.stringify(all));
+const gonePCs = () => JSON.parse(localStorage.getItem('pdGone') || '{}');
+function forgetPC(id) { const all = pcs(); delete all[id]; savePCs(all); localStorage.setItem('pdGone', JSON.stringify({ ...gonePCs(), [id]: Date.now() })); }
+// Each address has its own list. When one arrives from another address, put the two together: the entry used last wins,
+// nothing is dropped, except computers forgotten on purpose since.
+function mergePCs(theirs, theirGone) {
+  const all = pcs(), gone = gonePCs();
+  for (const [id, at] of Object.entries(theirGone || {})) gone[id] = Math.max(gone[id] || 0, at);
+  for (const [id, p] of Object.entries(theirs || {})) {
+    const o = all[id]; if (!o) { all[id] = p; continue; }
+    const [last, first] = (p.at || 0) >= (o.at || 0) ? [p, o] : [o, p];
+    all[id] = { ...first, ...last, token: last.token || first.token || '', away: last.away || first.away, base: last.base || first.base };
+  }
+  for (const [id, at] of Object.entries(gone)) if (all[id] && (all[id].at || 0) <= at) delete all[id]; else if (all[id]) delete gone[id];
+  savePCs(all); localStorage.setItem('pdGone', JSON.stringify(gone));
+}
 function rememberPC() {
   if (!hello || !token) return;
   const all = pcs();
   const old = all[hello.id] || {};
   const away = old.away && new URL(old.away).origin === location.origin;   // through the relay: keep the home address
-  all[hello.id] = { ...old, name: nameOf(hello), os: osOf(hello), base: away ? old.base : location.origin, token };
-  localStorage.setItem('pdPCs', JSON.stringify(all));
+  all[hello.id] = { ...old, name: nameOf(hello), os: osOf(hello), base: away ? old.base : location.origin, token, at: Date.now() };
+  savePCs(all);
   $('#pcSwitch').hidden = Object.keys(all).length < 2;
 }
 async function switchPC(id, base) {
@@ -293,7 +330,7 @@ async function switchPC(id, base) {
   }
   const keep = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('pd')) keep[k] = localStorage.getItem(k); }
   delete keep.pdHello; delete keep.pdPinned; delete keep.pdNameAsked;
-  keep.pdToken = (all[id] && all[id].token) || '';
+  if (all[id] && all[id].token) keep.pdToken = all[id].token; else delete keep.pdToken;   // that address may still have its own
   // PCs on the relay share one address, so one storage: say which PC this is now, or the old one's details stay
   if (over && all[id]) keep.pdHello = JSON.stringify({ id, pc: all[id].name });
   location.href = base + '/#carry=' + encodeURIComponent(JSON.stringify(keep));
@@ -341,7 +378,7 @@ function drawPCs(found = {}) {
     const li = document.createElement('li');
     li.innerHTML = osIcon(osOf(p)) + '<span class="pcname"><b></b><small></small></span>';
     li.querySelector('b').textContent = nameOf(p);
-    li.querySelector('small').textContent = here ? 'This one' : p.known ? 'Paired' : 'Found on this Wi‑Fi · needs its PIN';
+    li.querySelector('small').textContent = here ? 'This one' : p.known && !p.token ? 'Needs its PIN again' : p.known ? 'Paired' : 'Found on this Wi‑Fi · needs its PIN';
     if (!here) {
       const go = document.createElement('button');
       go.type = 'button'; go.className = 'btn ' + (p.known ? 'ghost' : 'primary');
@@ -351,7 +388,7 @@ function drawPCs(found = {}) {
       if (p.known) {
         const x = document.createElement('button');
         x.type = 'button'; x.className = 'btn ghost icon'; x.setAttribute('aria-label', 'Forget ' + p.name); x.textContent = '×';
-        x.onclick = () => { const a = pcs(); delete a[p.id]; localStorage.setItem('pdPCs', JSON.stringify(a)); drawPCs(found); };
+        x.onclick = () => { forgetPC(p.id); drawPCs(found); };
         li.append(x);
       }
     }
@@ -526,7 +563,11 @@ async function findPC() {
 (function takeCarry() {
   const m = location.hash.match(/^#carry=(.+)$/);
   if (!m) return;
-  try { const data = JSON.parse(decodeURIComponent(m[1])); for (const [k, v] of Object.entries(data)) if (k.startsWith('pd')) localStorage.setItem(k, v); } catch {}
+  try {
+    const { pdPCs, pdGone, ...data } = JSON.parse(decodeURIComponent(m[1]));
+    for (const [k, v] of Object.entries(data)) if (k.startsWith('pd')) localStorage.setItem(k, v);
+    mergePCs(JSON.parse(pdPCs || '{}'), JSON.parse(pdGone || '{}'));
+  } catch {}
   history.replaceState(null, '', location.pathname);
   token = localStorage.getItem('pdToken') || null;
   if (!token) localStorage.removeItem('pdToken');
@@ -2379,7 +2420,7 @@ $('#setUnpair').onclick = () => {
   if (!confirm('Unpair this phone? You will need a new PIN from the PC.')) return;
   api('/api/me', { remove: true }).catch(() => {});   // the PC forgets this phone too
   localStorage.removeItem('pdToken'); token = null;
-  if (hello) { const a = pcs(); delete a[hello.id]; localStorage.setItem('pdPCs', JSON.stringify(a)); }
+  if (hello) forgetPC(hello.id);
   $('#settings').close(); showPair();
 };
 

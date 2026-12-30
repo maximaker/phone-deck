@@ -352,9 +352,13 @@ let lockS; const awake = async () => { try { lockS = await navigator.wakeLock?.r
 let token = null; try { token = localStorage.getItem('pdToken'); } catch {}
 let es = null, st = {}, cfg = null, lib = [], apps = [], up = false, levelsV = {}, waitWs = false;
 const pcName = () => { try { return (JSON.parse(localStorage.pdConsolePc || '""')) || 'your PC'; } catch { return 'your PC'; } };
-async function api(p, body) {
+async function api(p, body, again) {
   const r = await fetch(p, { method: body ? 'POST' : 'GET', cache: 'no-store', headers: { 'content-type': 'application/json', 'x-token': token || '' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000) });
-  if (r.status === 401 && p !== '/api/pair') { token = null; localStorage.removeItem('pdToken'); goDemo(); throw new Error('This tablet is no longer paired'); }
+  if (r.status === 401 && p !== '/api/pair') {
+    // maybe another computer's turn (over the internet they share one address): use the pairing kept for it
+    const h = await (await fetch('/api/hello', { cache: 'no-store' })).json(), k = JSON.parse(localStorage.getItem('pdPCs') || '{}')[h.id];
+    if (!again && k && k.token && k.token !== token) { token = k.token; localStorage.setItem('pdToken', token); localStorage.setItem('pdHello', JSON.stringify(h)); return api(p, body, true); }
+    token = null; localStorage.removeItem('pdToken'); goDemo(); throw new Error('This tablet is no longer paired'); }
   const j = await r.json(); if (!r.ok) throw new Error(j.error || 'The PC said no'); return j;
 }
 const oops = e => { say(/fetch|network|timed|abort/i.test(e.message) ? 'Can’t reach your PC' : e.message); buzz([40, 40, 40]); };
