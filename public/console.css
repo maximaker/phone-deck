@@ -272,3 +272,26 @@ html.light.paper.night {
   .dial .body::before { opacity: .22; } .dial .spin::after, #rim { filter: invert(1) brightness(1.5); } #top2::after { box-shadow: 0 0 0 .3rem #070707, 0 0 0 .36rem #3b3632; }
   body.fn .rb .l, body.fn .k .alt { color: #fff; } body.fnlock .fnk > * { color: #ff8d79; } #typer { background: #2a2724; color: #ece6df; } #typer input { background: #191715; color: #ece6df; } #typer button { color: #170d08; }
 }
+
+/* ---------- the glow look: glass keys tinted with the page's colour, white marks, a soft coloured light behind ---------- */
+html.glow {
+  background: var(--bg);
+  --bg: #06080b; --tx: #eef2f6; --line: rgba(255,255,255,.12); --glass: #12161b; --amb1: rgba(150,70,200,.22); --amb2: rgba(45,212,191,.12); --off: #0b0e12; --mut: #929cab;
+  body { color: var(--tx); --frame: transparent; --ink: 238,242,246; --hot: #ffbe2e; --hot-ink: var(--tx); }
+  #con { background: radial-gradient(70% 70% at 90% 10%, var(--amb1), transparent 72%), radial-gradient(60% 60% at 5% 100%, var(--amb2), transparent 72%), var(--bg); box-shadow: none; }
+  #brand, #mode, .mini { color: var(--mut); text-shadow: none; } body.live #mode { color: var(--tx); }
+  #lcd { background: none; box-shadow: none; padding: 0; border-radius: 0; color: var(--tx); } #glare { display: none; } #lcd #say, #lcd footer { color: var(--mut); } #wsName { color: var(--tx); }
+  .strip, .lite .strip { background: var(--glass); border: 1px solid var(--line); border-radius: 1.8rem; } .strip .v { color: var(--mut); } .strip .v b { color: var(--tx); } .strip .bar { background: var(--line); } .strip .bar i { background: var(--tx); }
+  .pg i, #dots i, #wd i { background: var(--line); } #dots i.on, .pg i.on, #wd i.on { background: var(--tx); }
+  #pages { border-radius: 0; } .page { gap: .9rem; padding: 0; background: none; } .page.mon { background: #050505; border-radius: 1.8rem; overflow: hidden; clip-path: inset(0 2px round 1.8rem); }
+  .t, .page > .t:nth-child(n) { border-radius: 1.8rem !important; color: var(--tx); border: 1px solid color-mix(in srgb, var(--ac) 45%, transparent); box-shadow: none; background: linear-gradient(160deg, color-mix(in srgb, var(--ac) 26%, var(--glass)), color-mix(in srgb, var(--ac) 6%, var(--glass))) border-box; }
+  .t::before, .t::after, .t:not(.txt):not(.off):not(.sel):has(> .ic)::before { display: none; } .t .ic, .t.down .ic, .t.sel .ic { color: var(--tx); background: currentColor; } .t.sel { color: var(--tx); }
+  .page > .t.down:nth-child(n) { background: color-mix(in srgb, var(--ac) 50%, var(--glass)); } .page > .t.sel:nth-child(n) { background: color-mix(in srgb, var(--ac) 62%, var(--glass)); border-color: var(--ac); } .page > .t.off:nth-child(n) { background: var(--off); border-color: var(--line); }
+  .keys { gap: .8rem; padding: .2rem; background: none; box-shadow: none; } .keys > .k:nth-child(n) { border-radius: 1.8rem !important; }
+  .c, .k, .k.down, .down > .c { background: var(--glass); border: 1px solid var(--line); box-shadow: none; } .k.down, .down > .c { background: color-mix(in srgb, var(--tx) 24%, var(--glass)); } .rb.sel .c { background: var(--tx); color: var(--bg); }
+  .dial .body::before, .dial .drop, .dial .lit { display: none; } .dial .knurl { background: var(--glass); border: 1px solid var(--line); box-shadow: none; } .dial .cap { background: color-mix(in srgb, var(--tx) 7%, var(--glass)); border: 1px solid var(--line); box-shadow: none; } .dial .spin::after { background: var(--tx); border-radius: 50%; box-shadow: none; }
+  .dial.abs::before { display: none; } .dial .halo { display: block; background: conic-gradient(from -135deg, var(--tx) calc(var(--p, 0) * 270deg), transparent 0); } .dial .halo::before, .dial .halo::after { display: none; } .dial.abs .halo { opacity: 1; }
+  #wheel { box-shadow: none; } #rim { opacity: .5; } #top2 { background: var(--glass); border: 1px solid var(--line); box-shadow: none; }
+  #typer { background: var(--glass); color: var(--tx); border: 1px solid var(--line); border-radius: 2rem; }
+}
+html.glow.light { --bg: #f1f4f7; --tx: #161b22; --line: rgba(22,27,34,.14); --glass: #fff; --amb1: rgba(167,110,240,.2); --amb2: rgba(20,184,166,.17); --off: #e7ebf0; --mut: #566171; body { --ink: 22,27,34; } }

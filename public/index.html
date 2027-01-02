@@ -10,17 +10,18 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=87">
+<link rel="stylesheet" href="/style.css?v=88">
 <script>
 // the look, before anything is drawn: dark, light, or whatever the phone uses
 (() => {
   const m = matchMedia('(prefers-color-scheme: light)'), get = k => { try { return localStorage.getItem(k); } catch { return null; } };
-  // two choices: the style (classic or paper) and its shade (dark, light, or whatever the phone uses)
+  // two choices: the style (classic, paper or glow) and its shade (dark, light, or whatever the phone uses)
   window.setLook = () => {
     if (get('pdLook') === 'paper') { localStorage.setItem('pdStyle', 'paper'); localStorage.setItem('pdLook', 'light'); }   // from when paper was one of the looks
-    const paper = get('pdStyle') === 'paper', shade = get('pdLook') || 'dark', light = shade === 'light' || (shade === 'auto' && m.matches), on = document.documentElement.classList;
-    on.toggle('light', light || paper); on.toggle('paper', paper); on.toggle('night', paper && !light);   // paper is drawn on top of the light look, at night too
-    document.querySelector('meta[name=theme-color]').content = paper ? (light ? '#dedcda' : '#211f1d') : light ? '#ededed' : '#111111';
+    const paper = get('pdStyle') === 'paper', glow = get('pdStyle') === 'glow', shade = get('pdLook') || 'dark', light = shade === 'light' || (shade === 'auto' && m.matches), on = document.documentElement.classList;
+    on.toggle('glow', glow); on.toggle('day', glow && light);   // glow is drawn on the dark look, by day too
+    on.toggle('light', (light && !glow) || paper); on.toggle('paper', paper); on.toggle('night', paper && !light);   // paper is drawn on top of the light look, at night too
+    document.querySelector('meta[name=theme-color]').content = glow ? (light ? '#f1f4f7' : '#06080b') : paper ? (light ? '#dedcda' : '#211f1d') : light ? '#ededed' : '#111111';
     dispatchEvent(new Event('look'));
   };
   setLook(); m.addEventListener('change', setLook);
@@ -259,6 +260,7 @@
       <div class="seg" role="radiogroup" aria-label="Style">
       <label><input type="radio" name="style" value="classic"><span>Classic</span></label>
       <label><input type="radio" name="style" value="paper"><span>Paper</span></label>
+      <label><input type="radio" name="style" value="glow"><span>Glow</span></label>
       </div>
       <div class="seg" role="radiogroup" aria-label="Shade">
       <label><input type="radio" name="look" value="dark"><span>Dark</span></label>

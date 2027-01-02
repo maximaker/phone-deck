@@ -1111,6 +1111,8 @@ body.no-labels .tile:not(.wide):not(.across):not(.live)::before { display: none;
 /* the trend needs room for its line */
 .tile.live .st.trend { display: none; }
 @container (min-width: 146px) and (min-height: 180px) { .tile.live .st.trend { display: grid; } .tile.live .st i { font-size: 14px; } }
+/* a fifth reading would start a third row: only a tall button has room for one */
+@container (min-width: 146px) and (min-height: 180px) and (min-aspect-ratio: 3/5) { .tile.live .st.trend:nth-child(n+5) { display: none; } }
 
 /* temperatures out of the normal range: amber when warm, red when too hot, lit from below so it shows without a gauge too */
 .tile.live.warm, .tile.live .st.warm { --rc: var(--hot); --hd: var(--hot); }
@@ -1286,7 +1288,7 @@ dialog:not(#pad) h2 { touch-action: none; cursor: grab; }
    a quiet white glow at rest, amber while pressed or switched on. Levels are rows of small LEDs.
    ===================================================================== */
 @property --lamp { syntax: '<number>'; inherits: true; initial-value: 0; }
-html:not(.light) {
+html:not(.light, .glow) {
   --bg-2: #161616; --r: 15px; --matte: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23m)' opacity='.2'/%3E%3C/svg%3E"); --idle1: #fbfaf6; --idle2: #7d7b77;
   --rim: linear-gradient(205deg, rgba(255,255,255,.46), rgba(255,255,255,.13) 30%, rgba(255,255,255,.04) 62%, rgba(255,255,255,.02));
   --side: 0 2.5px 0 #070707, 0 4px 5px rgba(0,0,0,.65), 0 12px 18px -6px rgba(0,0,0,.6);
@@ -1633,6 +1635,113 @@ html.light.paper.night {
   #toast, #note, #szBar, .sheet { box-shadow: 0 14px 34px -6px rgba(0,0,0,.7); } #tabs { box-shadow: 0 14px 24px -14px rgba(0,0,0,.8); } #pad .sheet .btn:not(.primary) { background: transparent; border-color: var(--line1); }
   #pad .btn[aria-pressed="true"], #pad .padTop .btn[aria-pressed="true"], #pad .padBtns .btn[aria-pressed="true"], #pad .btn.hint { background: var(--line1); color: var(--on-ink); } #pad .btn:active { background: var(--dent); }
   #szGrip::after { border-color: #171513; } .tile .rz::after, .tile:not(.live):not(.wide) .rz::after { border-color: var(--line1); }
+}
+
+/* =====================================================================
+   The glow look: dark glass over a soft coloured light, each key tinted in its own colour, white for what you control.
+   It is drawn on the plain dark look in both shades; .day swaps the colours for a pale version.
+   --t is the key's colour, --k how strongly it fills the key.
+   ===================================================================== */
+html.glow {
+  color-scheme: dark;
+  --bg-2: #06080b; --bg-3: #06080b; --text: #eef2f6; --muted: #929cab; --hot: #ffbe2e; --hot-ink: #191204; --warn: #ff6f61; --lit: #eef2f6; --on-lit: #10141a; --unlit: rgba(255,255,255,.14);
+  --line: rgba(255,255,255,.1); --card: #101317; --glass: rgba(255,255,255,.055); --r: 22px; --rim: linear-gradient(var(--line), var(--line)); --surface: linear-gradient(var(--card), var(--card));
+  --amb1: rgba(150,70,200,.2); --amb2: rgba(45,212,191,.1); --s1: #2dd4bf; --s2: #a78bfa; --s3: #f59e0b; --s4: #22c55e; --mix: #fff; --inkt: 42%; --inkp: 42%; --edgep: 46%; --soft: 0 12px 30px -10px rgba(0,0,0,.7); --float: #171b21; --panel2: #1d222a;
+  .slate { --t: #8b97a8; } .blue { --t: #3b82f6; } .green { --t: #22c55e; } .orange { --t: #f59e0b; } .red { --t: #ef4444; } .purple { --t: #8b5cf6; }
+  .slate, .blue, .green, .orange, .red, .purple { --c: var(--t); }
+  background: var(--bg-2);
+  body { color: var(--text); background: radial-gradient(130% 75% at 50% -15%, var(--glow, transparent), transparent 72%), radial-gradient(90% 55% at 100% 24%, var(--amb1), transparent 72%), radial-gradient(80% 45% at 0 100%, var(--amb2), transparent 72%), var(--bg-2); }
+  body[data-conn="ok"] { --glow: transparent; }
+  body:not(.bar)::before { background: var(--unlit); }
+
+  /* keys */
+  .tile, .tile.folder, .tile.toggle { --k: 26%; --ink: color-mix(in srgb, var(--t), var(--mix) var(--inkp)); color: var(--text); border: 1px solid color-mix(in srgb, var(--t) var(--edgep), transparent); box-shadow: none;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--t) var(--k), transparent), color-mix(in srgb, var(--t) calc(var(--k) * .22), transparent)) border-box, var(--glass) border-box; transition: transform .3s var(--spring), border-color .25s, opacity .25s; }
+  .tile.slate { --k: 12%; --edgep: 26%; }
+  .tile.folder { box-shadow: 4px -4px 0 -1px color-mix(in srgb, var(--t) 34%, var(--card)); }
+  .tile .ic, .tile.big .ic { color: var(--ink); } .tile.back .ic, .tile.add .ic { color: var(--muted); }
+  .tile.slate:not(.back) .ic { --ink: var(--text); }
+  .tile.add { background: transparent; border: 1.5px dashed var(--unlit); }
+  .tile .lb, .tile.live.plain .lv small { color: var(--text); font-weight: 500; }
+  .tile .badge { background: color-mix(in srgb, var(--t) 24%, var(--glass)); color: var(--text); }
+  .tile.down, .tile.sent { --k: 52%; border-color: color-mix(in srgb, var(--t), var(--mix) 25%); box-shadow: none; }
+  .tile.slate.down, .tile.slate.sent { --k: 38%; } .tile.down > .ic, .tile.sent > .ic { color: var(--text); }
+  .tile.fail { background: color-mix(in srgb, #ef4444 45%, var(--card)); }
+  /* switched on: the key fills with its colour and the dot lights up */
+  .tile.toggle.on, .tile.live.plain.src-awake.on, .tile.live.plain.src-quiet.on, .tile.live.plain.src-claude.on { --k: 62%; color: var(--text); border-color: color-mix(in srgb, var(--t), var(--mix) 30%); box-shadow: 0 0 26px -8px var(--t); }
+  .tile.slate.toggle.on, .tile.live.plain.src-awake.on, .tile.live.plain.src-quiet.on, .tile.live.plain.src-claude.on { --t: #f59e0b; --k: 50%; --edgep: 46%; }
+  .tile.toggle.on > .ic, .tile.live.plain.src-awake.on > .ic, .tile.live.plain.src-quiet.on > .ic, .tile.live.plain.src-claude.on > .ic, .tile.live.plain.src-awake.on .lv small, .tile.live.plain.src-quiet.on .lv small, .tile.live.plain.src-claude.on .lv small { color: var(--text); }
+  .tile .led { background: var(--unlit); } .tile.toggle.on .led { background: var(--lit); }
+
+  /* live: each reading has its own colour, drawn as a smooth line */
+  .tile.live, .tile.wide { --k: 9%; --edgep: 24%; } .tile.live.down { --k: 28%; }
+  .tile.live.src-stats, .tile.live.src-temp { --t: var(--s1); } .tile.live.net { --t: var(--s3); } .tile.live.src-weather { --t: #38bdf8; } .tile.live.src-pomodoro { --t: #ef4444; } .tile.live.src-timer { --t: #a78bfa; } .tile.live.src-batteries { --t: #22c55e; } .tile.live.src-level { --t: #60a5fa; }
+  .tile.live:not(.plain):not(.slate), .tile.live.src-stats, .tile.live.src-temp, .tile.live.src-weather, .tile.live.src-pomodoro, .tile.live.src-timer, .tile.live.src-batteries, .tile.live.src-level { --rc: var(--t); --hd: var(--t); }
+  .tile.live .st { --hd: var(--rc); } .tile.live .st { --rc: var(--s1); } .tile.live.src-stats .st:nth-child(2) { --rc: var(--s2); } .tile.live.src-stats .st:nth-child(3) { --rc: var(--s3); } .tile.live.src-stats .st:nth-child(4), .tile.live.src-batteries .st { --rc: var(--s4); }
+  .tile.live.warm, .tile.live .st.warm:nth-child(n) { --rc: #f59e0b; --hd: #f59e0b; } .tile.live.hot, .tile.live .st.hot:nth-child(n) { --rc: var(--warn); --hd: var(--warn); } .tile.live .st.away:nth-child(n) { --rc: var(--muted); --hd: var(--muted); } .tile.live .st.away em { color: var(--muted); }
+  .tile.live.warm .lv b, .tile.live .st.warm em { color: color-mix(in srgb, #f59e0b, var(--mix) var(--inkt)); } .tile.live.hot .lv b, .tile.live .st.hot em, .tile.live.src-temp.hot .lv small { color: color-mix(in srgb, #ef4444, var(--mix) var(--inkt)); }
+  .tile.live .st i, .tile.live:not(.plain) .lv small, .vu i { color: var(--muted); }
+  .tile.live.src-temp.warm { --t: #f59e0b; --k: 30%; } .tile.live.src-temp.hot { --t: #ef4444; --k: 40%; }
+  .tile.live.run:not(.idle), .tile.live.src-temp.warm, .tile.live.src-temp.hot { box-shadow: none; } .tile.live.run:not(.idle) { --k: 26%; --edgep: 46%; }
+  .tile.live.done .lv b { color: var(--text); } .tile.live.done { --k: 50%; }
+  .tile.live.src-mic.hearing, .tile.live.plain.src-mic.hearing { --t: #ef4444; background: #c93030; border-color: #ff8d86; } .tile.live.src-mic.hearing .ic, .tile.live.src-mic.hearing .lv b, .tile.live.src-mic.hearing .lv small { color: #fff; }
+  .tile.live .dm, #clTime .dm { display: none !important; } .tile.live.dotted .lv b { display: -webkit-box; font-weight: 200; }
+  @container (min-height: 96px) { .tile.live.ringed .ring { --w: max(5px, calc(var(--d) * .06)); } .tile.live.ringed .ring::before { -webkit-mask: var(--band); mask: var(--band); } }
+  @container (min-width: 146px) and (min-height: 180px) { .tile.live .st { --w: max(5px, calc(var(--d) * .07)); } .tile.live .st u { -webkit-mask: var(--band); mask: var(--band); } }
+  .trace .line { stroke: var(--rc, var(--t, var(--lit))); stroke-width: 2; } .trace .fill { fill: color-mix(in srgb, var(--rc, var(--t, #fff)) 16%, transparent); }
+  .vu u { -webkit-mask: none; mask: none; border-radius: 99px; height: clamp(6px, 8cqh, 12px); background: linear-gradient(to right, var(--rc) var(--on, 0px), var(--unlit) 0); }
+  .npp, .secs { -webkit-mask: none; mask: none; height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--lit) calc(var(--v) * 1%), var(--unlit) 0); } .secs { background: linear-gradient(to right, var(--lit) calc(var(--v) * 3px), var(--unlit) 0); }
+
+  .disc circle { fill: var(--lit); } .playing .disc .eye { fill: var(--lit); }
+
+  /* sliders and dials: a thin line with a round handle */
+  .slider .sl-ic, .dl-ic { color: var(--ink); } .tile.wide.slate { --ink: var(--text); } .tile.wide.down { --k: 9%; }
+  .slider input[type=range]::-webkit-slider-runnable-track, .slider.muted input[type=range]::-webkit-slider-runnable-track { height: 8px; -webkit-mask: none; mask: none; border-radius: 99px !important; background: linear-gradient(to right, var(--lit) var(--p), var(--unlit) 0); }
+  .slider input[type=range]::-moz-range-track { height: 8px; mask: none; border-radius: 99px; background: linear-gradient(to right, var(--lit) var(--p), var(--unlit) 0); }
+  .slider input[type=range]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -8px; background: var(--lit); box-shadow: 0 1px 5px rgba(0,0,0,.35); } .slider input[type=range]::-moz-range-thumb { width: 24px; height: 24px; background: var(--lit); }
+  .slider.muted { --lit: var(--muted); }
+  .dl-ticks { background: repeating-linear-gradient(to right, var(--muted) 0 2px, transparent 2px 24px) calc(50% + 11px + var(--o, 0px)) 0 / 24px 100% repeat-x, repeating-linear-gradient(to right, var(--unlit) 0 2px, transparent 2px 8px) calc(50% + 11px + var(--o, 0px)) 50% / 24px 50% repeat-x; }
+  .dl-rule::after { background: var(--lit); }
+
+  /* what's playing */
+  #np { background: var(--glass); border: 1px solid var(--line); box-shadow: none; } #npArt { background: var(--panel2); }
+  #npBar { background: linear-gradient(var(--unlit), var(--unlit)) center / 100% 4px no-repeat; } #npBar i, #np.paused #npBar i { background: var(--lit); } .np-b { color: var(--text); } .np-b.big { background: var(--lit); } .np-b.big .ic { background-color: var(--on-lit); } .np-b:active { background-color: var(--unlit); }
+  #dots button::before { width: 7px; height: 7px; background: var(--unlit); } #dots button.on::before { width: 20px; background: var(--lit); box-shadow: none; }
+
+  /* bars, windows, messages */
+  header, #tabs { background: color-mix(in srgb, var(--bg-2) 96%, transparent); } #tabs { box-shadow: 0 14px 24px -14px rgba(0,0,0,.5); }
+  header .btn.ghost, #tabs button:not(.on) { background: var(--glass); border: 1px solid var(--line); box-shadow: none; color: var(--text); } #tabs button.auto:not(.on) { border-color: var(--muted); }
+  #tabs button.on, #editBtn.active { background: var(--lit); color: var(--on-lit); } #tabs button, header .btn { border-radius: 99px; } #crumb span { color: var(--text); } #crumb i { color: var(--muted); }
+  #status { color: var(--muted); } #dot.on { background: #22c55e; }
+  dialog:not(#pad) { --panel: var(--float); --tray: var(--panel2); --rule: var(--line); background: var(--panel); border-color: var(--line); color: var(--text); } dialog:not(#pad) .row { background: linear-gradient(180deg, transparent, var(--panel) 16px); } dialog:not(#pad) h2::before { background: var(--unlit); }
+  dialog .seg { background: var(--tray); } dialog .seg span { color: var(--muted); } dialog .seg input:checked + span, #sizeBox .sizes label:has(input:checked) { background: var(--lit); color: var(--on-lit); }
+  dialog input:not([type=radio]):not([type=checkbox]), dialog select, #sayText, #pair input { border-color: var(--line); color: var(--text); } #pair input { background: var(--glass); } dialog select option { background: var(--tray); }
+  ::placeholder { color: var(--muted); }
+  .btn.ghost, .btn.calm, dialog .btn.ghost { background: var(--panel2); border-color: transparent; color: var(--text); } .btn.calm:active { background: var(--unlit); } .btn.danger { color: color-mix(in srgb, #ef4444, var(--mix) var(--inkp)); } .err, #pair .err { color: color-mix(in srgb, #ef4444, var(--mix) var(--inkp)); }
+  dialog .step, .pclist li, dialog .pick, dialog .ipick:not(.on), dialog .chip, .size3, #sizeBox .sizes label { background: var(--panel2); color: var(--text); border-color: var(--line); box-shadow: none; } dialog #steps input, #editor #steps input { background-color: var(--panel); } .step .sn, #olSteps li::before { background: var(--unlit); }
+  .gridpick .stepper button, #settings .pclist li .os, #settings .pclist .btn.ghost { background: var(--panel); } .ipick.on { background: var(--lit); color: var(--on-lit); } .iconpick .pv { background-color: var(--panel2); color: var(--text); } .size3.on { border-color: var(--hot); } .pick.on { box-shadow: inset 0 0 0 1.5px var(--hot); }
+  .ranger output { background: var(--panel2); } .hint summary { color: var(--text); } .hint code { background: var(--panel2); color: var(--text); } .swatches input:checked + span { box-shadow: 0 0 0 3px var(--float), 0 0 0 5px var(--lit); }
+  dialog label.check input { background: var(--unlit); } dialog label.check input:checked { background: var(--hot); }
+  #toast, #note, #szBar, .sheet { background: var(--float); border: 1px solid var(--line); color: var(--text); box-shadow: var(--soft); } #toast .btn { background: var(--lit); color: var(--on-lit); }
+  .ol-head small, #olNote, #olSteps li, .path small { color: var(--muted); } .path .node { background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line); } .path .node > svg { color: var(--text); } .path li + li::before { background: var(--unlit); }
+  /* trackpad */
+  #pad, #pad::backdrop { background: var(--bg-2); } #padArea:not(.screen) { margin: 0 12px; border: 1px solid var(--line); border-radius: 26px; box-shadow: none; background: radial-gradient(90% 55% at 100% 20%, var(--amb1), transparent 72%), radial-gradient(80% 45% at 0 100%, var(--amb2), transparent 72%), var(--card); }
+  #pad .btn:active { background: var(--unlit); } #pad .btn[aria-pressed="true"], #pad .padTop .btn[aria-pressed="true"], #pad .padBtns .btn[aria-pressed="true"], #pad .btn.hint { background: var(--lit); color: var(--on-lit); } #pad .sheet .btn:not(.primary) { background: var(--panel2); border-color: var(--line); }
+}
+
+/* ---------- glow by day: the same tints on white cards, under a pale light ---------- */
+html.glow.day {
+  color-scheme: light;
+  --bg-2: #f1f4f7; --bg-3: #f1f4f7; --text: #161b22; --muted: #566171; --lit: #161b22; --on-lit: #fff; --unlit: rgba(22,27,34,.16); --warn: #d2362b;
+  --line: rgba(22,27,34,.12); --card: #fff; --glass: rgba(255,255,255,.8); --amb1: rgba(167,110,240,.2); --amb2: rgba(20,184,166,.17); --s1: #0d9488; --s2: #7c3aed; --s3: #d97706; --s4: #16a34a; --mix: #000; --inkt: 52%; --inkp: 34%; --edgep: 40%; --soft: 0 14px 34px -10px rgba(30,40,60,.35); --float: #fff; --panel2: #edf0f4;
+  body[data-conn="weak"] { --glow: rgba(245,158,11,.34); } body[data-conn="off"] { --glow: rgba(239,68,68,.3); }
+  .tile.toggle.on { --k: 46%; } .tile.slate.toggle.on, .tile.live.plain.src-awake.on, .tile.live.plain.src-quiet.on, .tile.live.plain.src-claude.on { --k: 46%; }
+  .tile.live.hascover .lv b { color: #fff; } .tile.live.hascover { --lit: #fff; --unlit: rgba(255,255,255,.3); }
+  .appicon .ic img.pale { filter: invert(1); }
+  .slider input[type=range]::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 1px rgba(22,27,34,.18), 0 2px 6px rgba(22,27,34,.3); } .slider input[type=range]::-moz-range-thumb { background: #fff; box-shadow: 0 0 0 1px rgba(22,27,34,.18), 0 2px 6px rgba(22,27,34,.3); }
+  dialog:not(#pad)::backdrop { background: rgba(60,70,85,.42); } #szGrip::after { border-color: #fff; } .tile .rz::after { border-color: var(--muted); }
+  .path .ok small { color: #157a3a; } .path .bad small { color: #b3261e; }
+  .cl.work .dot { background: #16a34a; }
 }
 
 /* ---------- Claude: sessions and the cards that ask ---------- */
