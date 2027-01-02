@@ -50,6 +50,14 @@
     <p id="awayMsg" class="muted small"></p>
   </section>
 
+  <section class="card" id="claudeCard" hidden>
+    <h2>Claude Code</h2>
+    <p class="muted">Your phone already shows what each session is doing. With this on, it can also answer when Claude asks for permission. Claude still asks here at the same time, and the first answer wins. If nobody answers on the phone, nothing is allowed.</p>
+    <label class="switch"><input type="checkbox" id="claudeOn"> <span>Allow paired phones to answer Claude</span></label>
+    <p class="muted small" style="margin-top:10px">Any paired phone can then approve commands on this PC, also away from home if that is on. This adds one entry to Claude Code’s settings file and keeps a copy of the old one next to it. Turning it off takes the entry out.</p>
+    <p id="claudeMsg" class="small" role="status"></p>
+  </section>
+
   <section class="card" id="obsCard">
     <h2>OBS Studio</h2>
     <p class="muted">For buttons that switch scenes, start recording or streaming. In OBS: Tools → WebSocket Server Settings → Enable, then copy the password here.</p>
@@ -73,6 +81,6 @@
 
   <p class="muted small foot">In front now: <b id="app">…</b> · <span id="ver"></span></p>
 </main>
-<script src="/pc.js?v=7"></script>
+<script src="/pc.js?v=8"></script>
 </body>
 </html>

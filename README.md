@@ -91,7 +91,9 @@ To unpair every phone, delete `tokens.json` and restart.
 - **Suggestions**: when you use an app a lot and a ready-made page exists for it, the deck offers it once.
 - **Notes from the PC**: anything on the PC can put a banner on the phone, with a buzz:
   `curl -X POST localhost:8777/api/notify -H "content-type: application/json" -d "{\"title\":\"Build\",\"text\":\"Done\"}"`
-  Only from the PC itself, and only as a JSON POST (so a web page can't send one). For a note when Claude Code finishes, add a `Stop` hook that runs that command.
+  Only from the PC itself, and only as a JSON POST (so a web page can't send one).
+- **Claude**: if you use Claude Code on the computer, Home gets a Claude button. It shows how many sessions are working and lights up when one waits for you; tap it for the whole list. While the page is open, the phone also buzzes (Settings → *Claude needs you*, *Claude finished*). Nothing to set up: it reads the small status files Claude Code keeps in `~/.claude/sessions`.
+  To **answer permission requests from the phone**, switch it on in the PC's own page (`/pc` → *Claude Code*; off by default). The card shows the full command with Allow and Deny. Claude asks on the computer at the same time and the first answer wins; with no answer, nothing is allowed. Very long requests, questions and plans can only be answered on the computer. The switch adds one `PermissionRequest` hook to `~/.claude/settings.json`, keeps a copy of the old file, and takes the hook out again when you turn it off. Any paired phone can then approve commands, also through the relay if you use it.
 - **⚙ Settings**: grid size, show or hide labels, keep the screen on, vibration, your PCs, unpair.
 
 ## Buttons

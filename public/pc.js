@@ -150,3 +150,16 @@ $('awayOn').onchange = async e => {
   drawAway(r);
 };
 drawAway(); setInterval(() => drawAway(), 3000);
+
+// answering Claude Code from a phone
+async function claudeCard(on) {
+  const r = await fetch('/api/claude', on === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) }), j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  $('claudeCard').hidden = !j.found; $('claudeOn').checked = j.on;
+}
+claudeCard().catch(() => {});
+$('claudeOn').onchange = async e => {
+  const on = e.target.checked, msg = $('claudeMsg');
+  try { await claudeCard(on); msg.className = 'small ok'; msg.textContent = on ? 'On. If a session that is already open doesn’t reach the phone, start a new one.' : 'Off. Claude asks only here.'; }
+  catch (x) { e.target.checked = !on; msg.className = 'small bad'; msg.textContent = x.message; }
+};

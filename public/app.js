@@ -19,6 +19,8 @@ const settings = {
   haptic: localStorage.getItem('pdHaptic') !== '0',
   fade: localStorage.getItem('pdFade') !== '0',
   meet: localStorage.getItem('pdMeet') !== '0',
+  claude: localStorage.getItem('pdClaude') !== '0',               // buzz when a Claude Code session waits for you
+  claudeDone: localStorage.getItem('pdClaudeDone') === '1',
   labels: localStorage.getItem('pdLabels') !== '0',
 };
 
@@ -210,6 +212,7 @@ function listen() {
     followCall();
     showLocked();
     showNote(live.note);
+    followClaude();
     if (was && live.app && was !== live.app) tourSaw('switch');
     if (!editing && !sizing && !swiping() && !anyDialogOpen()) { try { cfg = await api('/api/config'); } catch {} }
     if (!anyDialogOpen() && !swiping()) render(); else renderStatus();
@@ -610,6 +613,7 @@ function appLabel(a) {
 function homePage() {
   const buttons = (homeApps || []).map(a => ({ id: 'app:' + a.app, label: appLabel(a), img: a.icon, icon: 'app-window', color: 'slate', launch: a.app }));
   if (homeApps) buttons.push({ id: 'trackpad', label: 'Trackpad', icon: 'mouse-pointer-2', color: 'blue', pad: true }, { id: 'console', label: 'Console', icon: 'sliders-vertical', color: 'purple', fn: 'console' });
+  if (homeApps && live.claude) buttons.push({ id: 'claude', label: 'Claude', kind: 'status', source: 'claude', color: 'slate' });
   if (homeApps) buttons.push({ id: 'share', label: 'Phone ⇄ PC', icon: 'arrow-left-right', color: 'purple', folder: true, buttons: [
     { id: 'voice', label: 'Talk to type', icon: 'mic', color: 'purple', fn: 'voice' },
     { id: 'clip-send', label: 'Send clipboard', icon: 'clipboard-paste', color: 'blue', fn: 'clipSend' },
@@ -1326,6 +1330,11 @@ function statusText(b) {
     if (list.length === 1) { const x = list[0]; return { big: x.pct + '%', small: x.name, pct: x.pct, hot: x.on && x.pct <= 15, idle: !x.on }; }
     return { rows: list.map(x => [x.name, x.pct + '%', x.pct, x.on ? x.pct <= 15 : 'away']) };
   }
+  if (b.source === 'claude') {
+    const all = (live.claude && live.claude.sessions) || [], n = st => all.filter(s => s.st === st).length, wait = n('wait') || ((live.claude && live.claude.asks) || []).length, work = n('work');
+    if (!all.length && !wait) return { big: '–', small: 'Claude', name: 'Claude is closed', idle: true };
+    return { big: String(wait || work), small: wait ? 'need you' : 'working', name: wait ? (wait === 1 ? '1 needs you' : wait + ' need you') : work ? work + ' working' : 'Claude is idle', on: !!wait };
+  }
   if (b.source === 'awake') {
     const a = live.awake;
     if (!a) return { big: 'Off', small: 'Keep awake', name: 'Keep awake' };
@@ -1555,7 +1564,7 @@ function statusTile(b) {
   setIcon(t.querySelector('.ic'), b.icon, { clock: 'clock', timer: 'timer', pomodoro: 'brain', nowplaying: 'music', mic: 'mic', awake: 'coffee', stats: { mem: 'memory-stick', net: 'arrow-down-up', batt: 'battery-medium' }[b.show] || 'cpu' }[b.source] || 'circle');
   if (b.source === 'stats' && (!b.show || b.show === 'all')) t.classList.add('multi');
   if (b.source === 'temp') setIcon(t.querySelector('.ic'), b.icon, 'thermometer');
-  const own = { weather: 'cloud-sun', dark: 'moon', quiet: 'bell', sound: 'speaker', batteries: 'battery-medium', level: 'audio-lines', photos: 'image' }[b.source];
+  const own = { weather: 'cloud-sun', dark: 'moon', quiet: 'bell', sound: 'speaker', batteries: 'battery-medium', level: 'audio-lines', photos: 'image', claude: 'bot' }[b.source];
   if (own) { setIcon(t.querySelector('.ic'), b.icon, own); setTimeout(readNew, 0); }
   if (b.id === 'call-mic') t.classList.add('callmic');
   if (b.source === 'nowplaying') t.insertAdjacentHTML('afterbegin', DISC);
@@ -1639,6 +1648,7 @@ async function pressStatus(t, b) {
     if (timers[b.label]) delete timers[b.label]; else timers[b.label] = Date.now() + (Number(b.minutes) || 5) * 60000;
     localStorage.setItem('pdTimers', JSON.stringify(timers));
   } else if (b.source === 'pomodoro') pressPomo(b);
+  else if (b.source === 'claude') openClaude();
   else if (b.source === 'temp') {
     const all = HEAT.filter(k => heat && heat[k.id] && (heatTrace[k.id] || []).length);
     toast(all.length ? all.map(k => `${k.name} ${heat[k.id]}°${{ hot: ' (too hot)', warm: ' (warm)' }[heatLevel(k)] || ''}, up to ${Math.max(...heatTrace[k.id])}°`).join(' · ') : 'This PC doesn’t share its temperatures.');
@@ -1909,7 +1919,7 @@ function showKind() {
   $('#battRow').hidden = k !== 'status' || src !== 'batteries';
   $('#photoBox').hidden = k !== 'status' || src !== 'photos';
   $('#edPic').hidden = k !== 'button' && k !== 'toggle' && k !== 'folder';
-  $('#srcHint').textContent = k !== 'status' ? '' : { weather: 'The town’s position goes to Open-Meteo, a free weather service. Nothing else does.', level: 'Two bars: the sound coming out, and the mic while an app is using it.', photos: 'The pictures are kept on your PC.', batteries: 'Bluetooth headphones, mice and keyboards that tell Windows their battery.', quiet: 'Tap to silence Windows notifications.', sound: 'Tap to switch between speakers and headphones.' }[src] || '';
+  $('#srcHint').textContent = k !== 'status' ? '' : { weather: 'The town’s position goes to Open-Meteo, a free weather service. Nothing else does.', level: 'Two bars: the sound coming out, and the mic while an app is using it.', photos: 'The pictures are kept on your PC.', claude: 'Which Claude Code sessions on the computer are working, and which one waits for you.', batteries: 'Bluetooth headphones, mice and keyboards that tell Windows their battery.', quiet: 'Tap to silence Windows notifications.', sound: 'Tap to switch between speakers and headphones.' }[src] || '';
   $('#srcHint').hidden = !$('#srcHint').textContent;
   $('#dialBox').hidden = k !== 'dial';
   $('#sizeBox').hidden = k === 'slider' || k === 'dial';
@@ -2379,7 +2389,7 @@ $('#setBtn').onclick = () => {
   document.querySelector(`input[name=look][value=${localStorage.getItem('pdLook') || 'dark'}]`).checked = document.querySelector(`input[name=style][value=${localStorage.getItem('pdStyle') || 'classic'}]`).checked = true;
   $('#setNatural').checked = settings.natural; $('#setSpeed').value = settings.speed; showSpeed();
   $('#setFade').checked = settings.fade;
-  $('#setMeet').checked = settings.meet;
+  $('#setMeet').checked = settings.meet; $('#setClaude').checked = settings.claude; $('#setClaudeDone').checked = settings.claudeDone;
   $('#setLabels').checked = settings.labels;
   $('#settings').showModal();
 };
@@ -2412,6 +2422,8 @@ document.querySelectorAll('input[name=look], input[name=style]').forEach(r => r.
 $('#setNatural').onchange = e => { settings.natural = e.target.checked; localStorage.setItem('pdNatural', e.target.checked ? '1' : '0'); };
 const showSpeed = () => { const r = $('#setSpeed'); $('#speedNow').textContent = Number(r.value).toFixed(1) + '×'; r.style.setProperty('--f', (r.value - r.min) / (r.max - r.min)); };
 $('#setSpeed').oninput = e => { settings.speed = Number(e.target.value); localStorage.setItem('pdSpeed', e.target.value); showSpeed(); haptic(4); };
+$('#setClaude').onchange = e => { settings.claude = e.target.checked; localStorage.setItem('pdClaude', e.target.checked ? '1' : '0'); };
+$('#setClaudeDone').onchange = e => { settings.claudeDone = e.target.checked; localStorage.setItem('pdClaudeDone', e.target.checked ? '1' : '0'); };
 $('#setMeet').onchange = e => { settings.meet = e.target.checked; localStorage.setItem('pdMeet', e.target.checked ? '1' : '0'); };
 $('#setWake').onchange = e => { settings.wake = e.target.checked; localStorage.setItem('pdWake', e.target.checked ? '1' : '0'); keepAwake(settings.wake); };
 $('#pcSwitch').onclick = $('#pairSwitch').onclick = () => { drawPCs(); $('#settings').showModal(); $('#pcList').scrollIntoView({ block: 'center' }); };
@@ -2672,7 +2684,11 @@ function showNote(n) {
   if (!n || n.at <= lastNote) return;
   const fresh = Date.now() - n.at < 10 * 60000;   // an old note (from before the phone connected) stays quiet
   lastNote = n.at; localStorage.setItem('pdNoteAt', n.at);
-  if (!fresh) return;
+  if (fresh) banner(n);
+}
+let noteGo = null;   // what a tap on the note opens, if anything
+function banner(n, go) {
+  noteGo = go || null;
   $('#noteTitle').textContent = n.title || 'From your PC';
   $('#noteText').textContent = n.text;
   $('#note').hidden = false; $('#note').classList.remove('go'); void $('#note').offsetWidth; $('#note').classList.add('go');
@@ -2680,7 +2696,68 @@ function showNote(n) {
   clearTimeout(showNote.t); showNote.t = setTimeout(() => { $('#note').hidden = true; }, 8000);
   $('#clNote').textContent = n.text;
 }
-$('#note').onclick = () => { $('#note').hidden = true; };
+$('#note').onclick = () => { $('#note').hidden = true; if (noteGo) noteGo(); };
+
+// ---------- Claude Code: what every session is doing, which one waits for you, and answering it ----------
+let claudeWas = null, claudeDrawn = '';   // sessions as last seen: id -> [state, since]
+const since = ms => { const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} days`; };
+function followClaude() {
+  const c = live.claude || { sessions: [], asks: [] }, now = new Map(c.sessions.map(s => [s.id, s.st]));
+  for (const a of c.asks) now.set('ask' + a.id, 'wait');
+  if (claudeWas) {
+    const was = claudeWas, fresh = c.asks.filter(a => !was.has('ask' + a.id)), waiting = c.sessions.filter(s => s.st === 'wait' && was.get(s.id) !== 'wait');
+    const done = c.sessions.filter(s => s.st === 'idle' && /^(work|wait)$/.test(was.get(s.id)));
+    const ask = fresh[0], s = ask ? c.sessions.find(x => x.id === ask.sid) : waiting[0];
+    if (settings.claude && (ask || s)) {
+      banner({ title: s ? s.name : ask.where || 'Claude', text: ask ? 'Claude asks: ' + ask.what[0].toLowerCase() + ask.what.slice(1) : s.ok ? 'Claude needs your OK' : 'Claude is waiting for you' }, openClaude);
+    } else if (settings.claudeDone && done[0]) banner({ title: done[0].name, text: 'Claude finished' }, openClaude);
+  }
+  claudeWas = now;
+  if ($('#claude').open) drawClaude();
+}
+function openClaude() {
+  if ($('#claude').open || (anyDialogOpen() && !$('#claude').open)) return;
+  claudeDrawn = ''; $('#clAsks').textContent = ''; drawClaude(); $('#clock').hidden = true; wake(); $('#claude').showModal();
+}
+function drawClaude() {
+  const c = live.claude || { sessions: [], asks: [] }, box = $('#clAsks');
+  // a card stays the same element while it waits, so nothing moves under your finger
+  for (const el of [...box.children]) if (!c.asks.some(a => a.id === el.dataset.id)) el.remove();
+  for (const a of c.asks) if (![...box.children].some(el => el.dataset.id === a.id)) box.append(askCard(a, c));
+  const mark = JSON.stringify(c.sessions) + c.answers + Math.floor(Date.now() / 60000);
+  if (mark === claudeDrawn) return; claudeDrawn = mark;
+  const say = s => s.st === 'wait' ? (s.ok ? 'Needs your OK' : 'Waiting for you') : s.st === 'work' ? 'Working' : 'Done';
+  $('#clList').replaceChildren(...c.sessions.map(s => {
+    const li = document.createElement('li'); li.className = 'cl ' + s.st;
+    li.innerHTML = '<i class="dot" aria-hidden="true"></i><span class="pcname"><b></b><small></small></span>';
+    li.querySelector('b').textContent = s.name;
+    li.querySelector('small').textContent = `${say(s)} · ${since(s.at)}${s.st === 'idle' && since(s.at) !== 'just now' ? ' ago' : ''}`;
+    return li;
+  }));
+  const waits = c.sessions.some(s => s.st === 'wait');
+  $('#clHint').textContent = !c.sessions.length ? 'No Claude Code session is open on the computer.' : waits && !c.answers ? 'Answer on the computer. To answer from here, switch it on in Phone Deck’s own page on the computer.' : '';
+  $('#clHint').hidden = !$('#clHint').textContent;
+  $('#clOpen').hidden = !c.sessions.some(s => s.desk);
+}
+function askCard(a, c) {
+  const el = document.createElement('section'), s = c.sessions.find(x => x.id === a.sid); el.className = 'ask'; el.dataset.id = a.id;
+  el.innerHTML = '<h3></h3><p class="who"></p><pre tabindex="0"></pre><p class="hint"></p><div class="two"><button type="button" class="btn ghost no">Deny</button><button type="button" class="btn primary yes">Allow</button></div>';
+  el.querySelector('h3').textContent = a.what;
+  el.querySelector('.who').textContent = s ? s.name : a.where;
+  el.querySelector('pre').textContent = a.text;
+  const hint = el.querySelector('.hint'), yes = el.querySelector('.yes'), no = el.querySelector('.no');
+  if (a.full) hint.remove(); else { yes.remove(); hint.textContent = 'This is only the beginning. It is too long to check here, so allow it on the computer.'; }
+  const both = [yes, no]; both.forEach(b => { b.disabled = true; }); setTimeout(() => both.forEach(b => { b.disabled = false; }), 700);   // not under a finger that was already on its way
+  const send = ok => async () => {
+    haptic(12); both.forEach(b => { b.disabled = true; });
+    try { await api('/api/claude/answer', { id: a.id, ok }); el.remove(); toast(ok ? 'Allowed' : 'Denied'); }
+    catch (e) { toast(e.message === 'Failed to fetch' ? 'Your PC is not reachable' : e.message); both.forEach(b => { b.disabled = false; }); }
+  };
+  yes.onclick = send(true); no.onclick = send(false);
+  return el;
+}
+setInterval(() => { if ($('#claude').open) drawClaude(); }, 20000);
+$('#clOpen').onclick = async () => { haptic(12); try { await api('/api/launch', { app: 'claude' }); $('#claude').close(); } catch (e) { toast(e.message); } };
 
 // ---------- the first minute: show the magic once, step by step ----------
 const TOUR = [
@@ -2844,7 +2921,7 @@ for (const d of document.querySelectorAll('dialog:not(#pad)')) {
   d.addEventListener('cancel', e => { e.preventDefault(); d.close(); });   // the phone's Back
   const form = d.querySelector('form'); if (form) form.addEventListener('submit', e => { if (!e.defaultPrevented) { e.preventDefault(); d.close(); } });
   // a tap beside the ones that hold nothing unsaved closes them too
-  if (/^(settings|macros|choose)$/.test(d.id)) d.addEventListener('click', e => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) d.close(); });
+  if (/^(settings|macros|choose|claude)$/.test(d.id)) d.addEventListener('click', e => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) d.close(); });
   d.addEventListener('pointerdown', e => {
     if (!low() || d._leaving || id !== undefined || d.scrollTop > 0 || e.clientY - d.getBoundingClientRect().top > 60 || e.target.closest('button, input, select, a')) return;
     y0 = e.clientY; id = e.pointerId; dy = 0; trail = []; d.setPointerCapture(id);

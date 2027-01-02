@@ -563,7 +563,7 @@ function uiVersion() {
   }
   return uiNow.v;
 }
-function state() { return JSON.stringify({ ui: uiVersion(), app: fgApp, page: pageFor(fgApp), toggles, status, note, call: callState(), awake: awakeState(), locked: locked || undefined }); }
+function state() { return JSON.stringify({ ui: uiVersion(), app: fgApp, page: pageFor(fgApp), toggles, status, note, call: callState(), claude: claude.state(), awake: awakeState(), locked: locked || undefined }); }
 
 // ---------- calls: a page of its own while a meeting app uses the microphone ----------
 const calls = require('./calls');
@@ -806,6 +806,7 @@ async function pollStatus() {
 }
 setInterval(() => { pollStatus().catch(() => {}); }, 2000);
 setInterval(() => { if (clients.size) pollCall().catch(() => {}); }, 2000);
+const claude = require('./claude')({ file: path.join(DATA, 'claude-link.json'), port: PORT, changed: () => broadcast(), watching: () => clients.size > 0 });
 function broadcast() { const s = 'data: ' + state() + '\n\n'; for (const res of clients) res.write(s); }
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000);
 
@@ -882,7 +883,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 function json(res, code, body) { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); }
 function readBody(req) {
   return new Promise((ok, bad) => {
-    let s = ''; req.on('data', d => { s += d; if (s.length > 1e6) { bad(new Error('too big')); req.destroy(); } });
+    let s = ''; req.setEncoding('utf8'); req.on('data', d => { s += d; if (s.length > 1e6) { bad(new Error('too big')); req.destroy(); } });
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { bad(e); } });
   });
 }
@@ -962,6 +963,19 @@ const server = http.createServer(async (req, res) => {
       note = { text, title: String(b.title || '').trim().slice(0, 40), at: Date.now() };
       broadcast();
       return json(res, 200, { ok: true, phones: clients.size });
+    }
+    // Claude Code asks for permission (its hook calls this); the reply waits until someone answers
+    if (p === '/api/claude/ask') {
+      if (!isLocalhost(ip) || req.method !== 'POST' || !/json/.test(req.headers['content-type'] || '')) { res.writeHead(403); return res.end(); }
+      return claude.ask(req, res, await readBody(req));
+    }
+    if (p === '/api/claude') {   // the switch on the PC's own page
+      if (!isLocalhost(ip)) return json(res, 403, { error: 'Open this on the PC' });
+      if (req.method === 'POST') {
+        if (!/json/.test(req.headers['content-type'] || '')) return json(res, 405, { error: 'JSON only' });
+        claude.turn(!!(await readBody(req)).on);
+      }
+      return json(res, 200, claude.info());
     }
     if (p === '/api/remote') {
       if (!isLocalhost(ip)) return json(res, 403, { error: 'Open this on the PC' });
@@ -1142,6 +1156,7 @@ const server = http.createServer(async (req, res) => {
         if (Array.isArray(b.w)) toHelper(`wh ${n(b.w[0])} ${n(b.w[1])}`);
         return json(res, 200, { ok: true });
       }
+      if (p === '/api/claude/answer' && req.method === 'POST') { const b = await readBody(req); claude.answer(String(b.id || ''), b.ok === true); return json(res, 200, { ok: true }); }
       if (p === '/api/launch' && req.method === 'POST') {
         const body = await readBody(req);
         await launchApp(String(body.app || ''));

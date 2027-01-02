@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/icon-512.png">
 <title>Phone Deck</title>
 <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=86">
+<link rel="stylesheet" href="/style.css?v=87">
 <script>
 // the look, before anything is drawn: dark, light, or whatever the phone uses
 (() => {
@@ -158,6 +158,7 @@
           <option value="batteries">Batteries of headphones and mice</option>
           <option value="level">Sound and mic levels</option>
           <option value="photos">Photos</option>
+          <option value="claude">Claude Code sessions (tap: open)</option>
         </select>
       </label>
       <p class="hint" id="srcHint" hidden></p>
@@ -278,6 +279,8 @@
       <label class="check"><span>Keep the screen on</span><input type="checkbox" id="setWake"></label>
       <label class="check"><span>Quiet when idle<small>Only the buttons stay bright</small></span><input type="checkbox" id="setFade"></label>
       <label class="check"><span>Call page<small>Opens by itself when a call starts</small></span><input type="checkbox" id="setMeet"></label>
+      <label class="check"><span>Claude needs you<small>Buzz and a note while this page is open</small></span><input type="checkbox" id="setClaude"></label>
+      <label class="check"><span>Claude finished<small>Also say when a session is done</small></span><input type="checkbox" id="setClaudeDone"></label>
     </div>
     <h3 class="sec"><span class="ic lu" style="--i:url(/icons/mouse-pointer-2.svg)"></span>Trackpad</h3>
     <div class="group">
@@ -313,6 +316,14 @@
 <dialog id="macros"><form method="dialog"><h2>Ready-made macros</h2><p class="hint">Pick one. Its steps land in the button, ready to change.</p><div id="macroList" class="picks"></div><div class="row"><span class="grow"></span><button class="btn ghost">Cancel</button></div></form></dialog>
 <dialog id="choose"><form method="dialog"><h2 id="chTitle"></h2><div id="chList" class="picks"></div><div class="row"><span class="grow"></span><button class="btn ghost">Cancel</button></div></form></dialog>
 
+<dialog id="claude" aria-labelledby="clTitle"><form method="dialog">
+  <h2 id="clTitle">Claude</h2>
+  <div id="clAsks"></div>
+  <ul id="clList" class="pclist"></ul>
+  <p id="clHint" class="hint"></p>
+  <div class="row"><button type="button" id="clOpen" class="btn ghost">Open Claude on the PC</button><span class="grow"></span><button class="btn calm">Done</button></div>
+</form></dialog>
+
 <dialog id="pad" aria-label="Trackpad">
   <div class="padTop">
     <button type="button" id="padX" class="btn"><span class="ic lu" style="--i:url(/icons/chevron-left.svg)"></span><span>Done</span></button>
@@ -332,6 +343,6 @@
   <output id="padZoom" hidden></output>
   <textarea id="padType" aria-label="Typing goes to the PC" autocapitalize="sentences" autocomplete="off" spellcheck="true" rows="1"></textarea>
 </dialog>
-<script src="/app.js?v=108"></script>
+<script src="/app.js?v=109"></script>
 </body>
 </html>
