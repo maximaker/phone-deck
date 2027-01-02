@@ -68,6 +68,16 @@ function newPin() { return String(crypto.randomInt(100000, 1000000)); }
 // ---------- home-network guard ----------
 function cleanIp(ip) { return (ip || '').replace(/^::ffff:/, ''); }
 function isLocalhost(ip) { ip = cleanIp(ip); return ip === '127.0.0.1' || ip === '::1'; }
+// Only this computer's own pages count as "on the PC": a website can point a name of its own at 127.0.0.1, and it would
+// arrive here from this computer too. So the address asked for must be one of these.
+function localName(host) { return /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host || ''); }
+// a request that another website makes through a browser. Opening Phone Deck from a link is fine.
+function fromOtherSite(req) {
+  const h = req.headers, o = h.origin;
+  if (o !== undefined) { let host = ''; try { host = new URL(o).host; } catch {} if (!host || host !== String(h.host || '').toLowerCase().replace(/:80$/, '')) return true; }
+  const s = h['sec-fetch-site'];
+  return !!s && s !== 'same-origin' && s !== 'none' && !(req.method === 'GET' && h['sec-fetch-mode'] === 'navigate' && h['sec-fetch-dest'] === 'document');
+}
 function isHome(ip) {
   ip = cleanIp(ip);
   if (isLocalhost(ip)) return true;
@@ -911,10 +921,12 @@ function markPressed() { if (setup.pressed) return; setup.pressed = true; fs.wri
 const server = http.createServer(async (req, res) => {
   // through the relay: never local, never "home" (no pairing, no PC-only pages); the phone's token decides
   const viaRelay = req.headers['x-pd-remote'] === REMOTE_MARK && isLocalhost(req.socket.remoteAddress);
-  const ip = viaRelay ? 'relay' : req.socket.remoteAddress;
-  if (!viaRelay && !isHome(ip)) { res.writeHead(403); return res.end('Home network only'); }
+  const from = req.socket.remoteAddress;
+  const ip = viaRelay ? 'relay' : isLocalhost(from) && !localName(req.headers.host) ? 'other name' : from;
+  if (!viaRelay && !isHome(from)) { res.writeHead(403); return res.end('Home network only'); }
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
+  if (!viaRelay && p !== '/api/hello' && fromOtherSite(req)) { res.writeHead(403); return res.end('Not from another website'); }
   if (p === '/' && !viaRelay && !isLocalhost(ip)) opened = Date.now();
   try {
     if (p === '/pc' || p === '/api/pcinfo') {
@@ -953,7 +965,7 @@ const server = http.createServer(async (req, res) => {
     }
     // a note for the phone from anything on this PC: a script, a build, a Claude Code hook.
     // POST with a JSON body only, so a web page in a browser here can't send one.
-    if (p === '/api/trace' && isLocalhost(req.socket.remoteAddress) && !viaRelay) return json(res, 200, trace);
+    if (p === '/api/trace' && isLocalhost(ip)) return json(res, 200, trace);
     if (p === '/api/notify') {
       if (!isLocalhost(ip)) return json(res, 403, { error: 'Only from this PC' });
       if (req.method !== 'POST' || !/json/.test(req.headers['content-type'] || '')) return json(res, 405, { error: 'POST JSON: {"text": "..."}' });

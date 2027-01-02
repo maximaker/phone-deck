@@ -188,10 +188,38 @@ public static class PC {
       }
     }
   }
+  // Newer Windows 11 (from late 2026) no longer keeps that record up to date, so the sound system itself is asked which
+  // programs are recording. Some meeting apps record through a helper program: then the one that started it counts.
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct PE {
+    public uint size, usage, pid; public IntPtr heap; public uint module, threads, parent; public int pri; public uint flags;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string exe;
+  }
+  [DllImport("kernel32.dll")] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr h, ref PE e);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr h, ref PE e);
+  static readonly System.Text.RegularExpressions.Regex HelperExe = new System.Text.RegularExpressions.Regex("^(msedgewebview2|aomhost(64)?|cpthost|ms-teams_modulehost)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+  static void Recording(List<uint> pids, List<string> found) {
+    if (pids.Count == 0) return;
+    var name = new Dictionary<uint, string>(); var parent = new Dictionary<uint, uint>();
+    var snap = CreateToolhelp32Snapshot(2, 0); if (snap == new IntPtr(-1)) return;
+    try {
+      var e = new PE(); e.size = (uint)Marshal.SizeOf(typeof(PE));
+      for (bool ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e)) { name[e.pid] = System.IO.Path.GetFileNameWithoutExtension(e.exe); parent[e.pid] = e.parent; }
+    } finally { CloseHandle(snap); }
+    foreach (var start in pids) {
+      uint p = start; string n;
+      for (int i = 0; i < 6 && name.TryGetValue(p, out n); i++) {
+        if (!HelperExe.IsMatch(n)) { var k = "#" + n + ".exe"; if (!found.Contains(k)) found.Add(k); break; }
+        p = parent[p];
+      }
+    }
+  }
   // lines: "M <key>" app using the mic, "P <process>" a named app that runs, "W <handle> <process> <title>" its windows, front first
-  public static string Calls(string names) {
+  // pids: programs recording now, or null where there is no microphone to ask about (then Windows' record decides)
+  public static string Calls(string names, uint[] recording) {
     var mic = new List<string>();
-    MicKeys(Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"), mic);
+    if (recording != null) Recording(new List<uint>(recording), mic);
+    else MicKeys(Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"), mic);
     if (mic.Count == 0) return "";
     var s = new StringBuilder();
     foreach (var m in mic) s.Append("M " + m + "\n");
@@ -415,6 +443,16 @@ interface IPolicy { int _1(); int _2(); int _3(); int _4(); int _5(); int _6(); 
 [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IMeter { [PreserveSig] int GetPeakValue(out float v); }
 
+[ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMgr2 { int _1(); int _2(); [PreserveSig] int GetSessionEnumerator(out ISess2 e); }
+[ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ISess2 { [PreserveSig] int GetCount(out int n); [PreserveSig] int GetSession(int i, out ICtl2 s); }
+[ComImport, Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ICtl2 {
+  [PreserveSig] int GetState(out int s); int _1(); int _2(); int _3(); int _4(); int _5(); int _6(); int _7(); int _8(); int _9(); int _10();
+  [PreserveSig] int GetProcessId(out uint pid);
+}
+
 public static class Sw {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint f, uint t, out IntPtr r);
   [DllImport("ole32.dll")] static extern int PropVariantClear(ref PVar v);
@@ -463,6 +501,23 @@ public static class Sw {
   }
   // what is coming out of the speakers and into the mic now. It never opens the mic: that side moves only while an app listens
   public static string Levels() { return Mta(() => { var e = Enum(); return Peak(e, 0) + " " + Peak(e, 1); }); }
+
+  // the programs recording from any microphone right now; null when there is none, or it can't be read. It never opens the mic
+  public static uint[] Recording() { try { return Mta(() => {
+    IDevs2 l; uint n; if (Enum().EnumAudioEndpoints(1, 1, out l) != 0 || l.GetCount(out n) != 0) return null;
+    var pids = new List<uint>(); bool read = false;
+    for (uint i = 0; i < n; i++) {
+      IDev2 d; if (l.Item(i, out d) != 0) continue;
+      var g = new Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"); object o; if (d.Activate(ref g, 23, IntPtr.Zero, out o) != 0) continue;
+      ISess2 en; int c; if (((IMgr2)o).GetSessionEnumerator(out en) != 0 || en.GetCount(out c) != 0) continue;
+      read = true;
+      for (int j = 0; j < c; j++) {
+        ICtl2 s; int st; uint pid; if (en.GetSession(j, out s) != 0 || s.GetState(out st) != 0 || st != 1) continue;   // 1 = running, not just open
+        s.GetProcessId(out pid); if (pid != 0 && !pids.Contains(pid)) pids.Add(pid);
+      }
+    }
+    return read ? pids.ToArray() : null;
+  }); } catch { return null; } }
 
   static byte[] Prop(uint d, string g, uint p) { var k = new PKey(g, p); uint t, n = 1024; var b = new byte[1024]; if (CM_Get_DevNode_PropertyW(d, ref k, out t, b, ref n, 0) != 0) return null; Array.Resize(ref b, (int)n); return b; }
   // Bluetooth accessories that tell Windows their battery: "connected", percent, name
@@ -646,7 +701,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($line -eq 'bt') { Answer 'bt' { [Sw]::Batteries() } -Text }
     elseif ($line -match '^sk ([\d.]+)$') { $w = $Matches[1]; Answer 'sk' { Set-Song ([double]::Parse($w, [Globalization.CultureInfo]::InvariantCulture)) } 0 }
     elseif ($line -match '^aw ([01])$') { [PC]::Awake($Matches[1] -eq '1') }
-    elseif ($line -match '^ca ([\w., -]+)$') { $o = ''; try { $o = [PC]::Calls($Matches[1]) } finally { [Console]::Out.WriteLine('ca ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($o))); [Console]::Out.Flush() } }
+    elseif ($line -match '^ca ([\w., -]+)$') { $o = ''; try { $o = [PC]::Calls($Matches[1], [Sw]::Recording()) } finally { [Console]::Out.WriteLine('ca ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($o))); [Console]::Out.Flush() } }
     elseif ($line -eq 'ul') { $o = $false; try { $o = [PC]::Unlock(); if (-not $o) { (New-Object -ComObject Shell.Application).MinimizeAll(); $o = $true } } finally { [Console]::Out.WriteLine('ul ' + [int]$o); [Console]::Out.Flush() } }
     elseif ($line -match '^fw (\d+)$') { $o = $false; try { $o = [PC]::Front([long]$Matches[1]) } finally { [Console]::Out.WriteLine('fw ' + [int]$o); [Console]::Out.Flush() } }
     elseif ($line.StartsWith('t ')) { [PD]::Text([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(2)))) }

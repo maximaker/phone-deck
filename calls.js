@@ -1,5 +1,6 @@
-// Calls: which meeting app is using the microphone right now. Windows keeps that itself (the same record as
-// Settings > Privacy > Microphone); the helper reads it, and this works out which app it is and which page fits.
+// Calls: which meeting app is using the microphone right now. The helper asks Windows' sound system which programs are
+// recording (or, without one, the record behind Settings > Privacy > Microphone); this works out which app it is and
+// which page fits.
 const APPS = [
   { name: 'Zoom', procs: ['Zoom'], page: 'Zoom', title: /meeting|webinar/i },
   { name: 'Teams', procs: ['ms-teams', 'Teams'], pkg: /^MSTeams_|^MicrosoftTeams_/i, page: 'Teams', title: /meeting|call/i },
@@ -26,7 +27,7 @@ function parse(text) {
   }
   return r;
 }
-// key: "C:#Users#me#AppData#Zoom.exe" for ordinary programs, "MSTeams_8wekyb3d8bbwe" for Store apps
+// key: "#Zoom.exe" or "C:#Users#me#AppData#Zoom.exe" for ordinary programs, "MSTeams_8wekyb3d8bbwe" for Store apps
 const exeOf = key => (key.match(/#([^#]+)\.exe$/i) || [])[1];
 
 // -> { name, page, h } or null. `was` is the call so far: a browser call goes on while its tab is out of sight.
